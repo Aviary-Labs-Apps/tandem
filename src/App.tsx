@@ -194,6 +194,8 @@ export default function App() {
   );
   // Maps session.code -> player.id in that session claimed as "Me"
   const [sessionMeOverride, setSessionMeOverride] = useState<Record<string, string>>({});
+  // Tracks draft player IDs marked as "Me" before a SavedPlayer entry exists
+  const [draftMePlayerId, setDraftMePlayerId] = useState<string | null>(null);
 
   // Setup state
   const [title, setTitle] = useState('Open Play Round Robin');
@@ -247,46 +249,78 @@ export default function App() {
     [savedPlayers]
   );
 
-  // Upsert one or more players into local Saved Players roster
-  const upsertSavedPlayers = (
-    entries: Array<{ name: string; dupr?: number; makeMe?: boolean }>
-  ): SavedPlayer[] => {
-    let next = [...savedPlayers];
-    for (const entry of entries) {
-      const cleanName = entry.name.trim();
-      if (!cleanName) continue;
-      const existingIdx = next.findIndex(
-        (sp) => sp.name.toLowerCase() === cleanName.toLowerCase()
-      );
-      if (entry.makeMe) {
-        next = next.map((sp) => ({ ...sp, isMe: false }));
+  // Find a matching SavedPlayer for any Player object
+  const findSavedMatch = (player: Player): SavedPlayer | undefined => {
+    return savedPlayers.find(
+      (sp) =>
+        (player.savedId && sp.id === player.savedId) ||
+        sp.name.trim().toLowerCase() === player.name.trim().toLowerCase()
+    );
+  };
+
+  // Explicitly toggle saving or removing a player in Saved Regulars
+  const handleToggleManualSavePlayer = (
+    player: Player,
+    options?: { isDraft?: boolean; makeMe?: boolean }
+  ) => {
+    const existing = findSavedMatch(player);
+
+    // If already saved and not explicitly setting as Me, toggle off (remove from Saved Regulars)
+    if (existing && !options?.makeMe) {
+      if (editingSavedId === existing.id) setEditingSavedId(null);
+      const next = savedPlayers.filter((sp) => sp.id !== existing.id);
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+
+      if (options?.isDraft) {
+        setDraftPlayers((prev) =>
+          prev.map((dp) => (dp.id === player.id ? { ...dp, savedId: undefined } : dp))
+        );
       }
-      if (existingIdx >= 0) {
-        next[existingIdx] = {
-          ...next[existingIdx],
-          name: cleanName,
-          dupr: entry.dupr !== undefined ? entry.dupr : next[existingIdx].dupr,
-          isMe: entry.makeMe ? true : next[existingIdx].isMe,
-          updatedAt: Date.now(),
-        };
-      } else {
-        next.push({
-          id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: cleanName,
-          dupr: entry.dupr,
-          isMe: Boolean(entry.makeMe),
-          updatedAt: Date.now(),
-        });
-      }
+      return;
     }
+
+    // Save to Saved Regulars (or update if already present)
+    const makeMe = Boolean(options?.makeMe || draftMePlayerId === player.id);
+    let next = makeMe
+      ? savedPlayers.map((sp) => ({ ...sp, isMe: false }))
+      : [...savedPlayers];
+
+    let savedEntry: SavedPlayer;
+    if (existing) {
+      savedEntry = {
+        ...existing,
+        name: player.name.trim(),
+        dupr: player.dupr !== undefined ? player.dupr : existing.dupr,
+        isMe: makeMe ? true : existing.isMe,
+        updatedAt: Date.now(),
+      };
+      next = next.map((sp) => (sp.id === existing.id ? savedEntry : sp));
+    } else {
+      savedEntry = {
+        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: player.name.trim(),
+        dupr: player.dupr,
+        isMe: makeMe,
+        updatedAt: Date.now(),
+      };
+      next.push(savedEntry);
+    }
+
     next.sort((a, b) => {
       if (a.isMe && !b.isMe) return -1;
       if (!a.isMe && b.isMe) return 1;
       return b.updatedAt - a.updatedAt;
     });
+
     setSavedPlayers(next);
     persistSavedPlayers(next);
-    return next;
+
+    if (options?.isDraft) {
+      setDraftPlayers((prev) =>
+        prev.map((dp) => (dp.id === player.id ? { ...dp, savedId: savedEntry.id } : dp))
+      );
+    }
   };
 
   // Start editing a Saved Regular chip
@@ -318,7 +352,6 @@ export default function App() {
     setSavedPlayers(next);
     persistSavedPlayers(next);
 
-    // Also update any matching draft player already added in Setup
     setDraftPlayers((prev) =>
       prev.map((dp) =>
         dp.savedId === editingSavedId
@@ -344,6 +377,25 @@ export default function App() {
     }));
     setSavedPlayers(next);
     persistSavedPlayers(next);
+  };
+
+  // Toggle "Me" on a draft player in Setup (works whether or not they are saved to regulars)
+  const handleToggleDraftPlayerMe = (p: Player) => {
+    const linkedSaved = findSavedMatch(p);
+    if (linkedSaved) {
+      const willBeMe = !linkedSaved.isMe;
+      handleToggleSavedPlayerIsMe(linkedSaved.id);
+      setDraftMePlayerId(willBeMe ? p.id : null);
+      return;
+    }
+
+    const willBeMe = draftMePlayerId !== p.id;
+    setDraftMePlayerId(willBeMe ? p.id : null);
+    if (willBeMe && mySavedProfile) {
+      const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+    }
   };
 
   const handleDeleteSavedPlayer = (e: React.MouseEvent, savedId: string) => {
@@ -375,7 +427,6 @@ export default function App() {
       )
     );
 
-    // If linked to a Saved Regular, keep the saved profile in sync
     if (target?.savedId) {
       const nextSaved = savedPlayers.map((sp) =>
         sp.id === target.savedId
@@ -526,7 +577,7 @@ export default function App() {
     }
   }, [session, activeSessionMeId]);
 
-  // Claim or unclaim a player in an active session as "Me"
+  // Claim or unclaim a player in an active session as "Me" (without auto-adding to Saved Regulars)
   const handleClaimSessionPlayerAsMe = (player: Player) => {
     if (!session) return;
     const isCurrentlyMe = activeSessionMeId === player.id;
@@ -542,7 +593,16 @@ export default function App() {
     }
 
     setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
-    upsertSavedPlayers([{ name: player.name, dupr: player.dupr, makeMe: true }]);
+    // If this player is already in Saved Regulars, update their isMe flag there too
+    const existingSaved = findSavedMatch(player);
+    if (existingSaved) {
+      const next = savedPlayers.map((sp) => ({
+        ...sp,
+        isMe: sp.id === existingSaved.id,
+      }));
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+    }
   };
 
   // Start & Save editing an active session player (Rotating)
@@ -717,6 +777,7 @@ export default function App() {
   const handlePartnerFormatChange = (nextFormat: PartnerFormat) => {
     setDraftPlayers([]);
     setEditingDraftId(null);
+    setDraftMePlayerId(null);
     setNewName('');
     setNewPartnerName('');
     setNewDupr('');
@@ -791,7 +852,7 @@ export default function App() {
     ]);
   };
 
-  // Add single player OR fixed partner pair in setup
+  // Add single player OR fixed partner pair in setup (does NOT auto-save to Saved Regulars)
   const handleAddDraftPlayer = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
@@ -801,12 +862,12 @@ export default function App() {
     if (settings.partnerFormat === 'fixed') {
       const trimmedPartner = newPartnerName.trim();
       if (!trimmedPartner) return;
-      const updatedSaved = upsertSavedPlayers([
-        { name: trimmed, dupr: validDupr },
-        { name: trimmedPartner, dupr: validDupr },
-      ]);
-      const sp1 = updatedSaved.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
-      const sp2 = updatedSaved.find((s) => s.name.toLowerCase() === trimmedPartner.toLowerCase());
+      const existingSp1 = savedPlayers.find(
+        (s) => s.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      const existingSp2 = savedPlayers.find(
+        (s) => s.name.toLowerCase() === trimmedPartner.toLowerCase()
+      );
 
       const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       setDraftPlayers((prev) => [
@@ -817,7 +878,7 @@ export default function App() {
           dupr: validDupr,
           active: true,
           teamId,
-          savedId: sp1?.id,
+          savedId: existingSp1?.id,
         },
         {
           id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
@@ -825,7 +886,7 @@ export default function App() {
           dupr: validDupr,
           active: true,
           teamId,
-          savedId: sp2?.id,
+          savedId: existingSp2?.id,
         },
       ]);
       setNewName('');
@@ -834,8 +895,9 @@ export default function App() {
       return;
     }
 
-    const updatedSaved = upsertSavedPlayers([{ name: trimmed, dupr: validDupr }]);
-    const matchedSaved = updatedSaved.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+    const existingSp = savedPlayers.find(
+      (s) => s.name.toLowerCase() === trimmed.toLowerCase()
+    );
 
     setDraftPlayers((prev) => [
       ...prev,
@@ -844,14 +906,14 @@ export default function App() {
         name: trimmed,
         dupr: validDupr,
         active: true,
-        savedId: matchedSaved?.id,
+        savedId: existingSp?.id,
       },
     ]);
     setNewName('');
     setNewDupr('');
   };
 
-  // Parse bulk paste
+  // Parse bulk paste (does NOT auto-save to Saved Regulars)
   const handleBulkImport = () => {
     const lines = bulkText
       .split('\n')
@@ -860,7 +922,6 @@ export default function App() {
 
     if (settings.partnerFormat === 'fixed') {
       const parsedPairs: Player[] = [];
-      const toSave: Array<{ name: string; dupr?: number }> = [];
 
       lines.forEach((line, i) => {
         const duprMatch = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
@@ -872,7 +933,12 @@ export default function App() {
           .filter(Boolean);
 
         if (parts.length >= 2) {
-          toSave.push({ name: parts[0], dupr: duprVal }, { name: parts[1], dupr: duprVal });
+          const sp1 = savedPlayers.find(
+            (s) => s.name.toLowerCase() === parts[0].toLowerCase()
+          );
+          const sp2 = savedPlayers.find(
+            (s) => s.name.toLowerCase() === parts[1].toLowerCase()
+          );
           const teamId = `team_${Date.now()}_${i}`;
           parsedPairs.push(
             {
@@ -881,6 +947,7 @@ export default function App() {
               dupr: duprVal,
               active: true,
               teamId,
+              savedId: sp1?.id,
             },
             {
               id: `p_${Date.now()}_${i}_b`,
@@ -888,18 +955,14 @@ export default function App() {
               dupr: duprVal,
               active: true,
               teamId,
+              savedId: sp2?.id,
             }
           );
         }
       });
 
       if (parsedPairs.length > 0) {
-        const updatedSaved = upsertSavedPlayers(toSave);
-        const enriched = parsedPairs.map((p) => ({
-          ...p,
-          savedId: updatedSaved.find((s) => s.name.toLowerCase() === p.name.toLowerCase())?.id,
-        }));
-        setDraftPlayers((prev) => [...prev, ...enriched]);
+        setDraftPlayers((prev) => [...prev, ...parsedPairs]);
         setBulkText('');
         setShowBulkPaste(false);
       }
@@ -908,30 +971,22 @@ export default function App() {
 
     const parsed: Player[] = lines.map((line, i) => {
       const match = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
-      if (match) {
-        return {
-          id: `p_${Date.now()}_${i}`,
-          name: match[1].trim(),
-          dupr: Number(parseFloat(match[2]).toFixed(2)),
-          active: true,
-        };
-      }
+      const nameVal = match ? match[1].trim() : line;
+      const duprVal = match ? Number(parseFloat(match[2]).toFixed(2)) : undefined;
+      const existingSp = savedPlayers.find(
+        (s) => s.name.toLowerCase() === nameVal.toLowerCase()
+      );
       return {
         id: `p_${Date.now()}_${i}`,
-        name: line,
+        name: nameVal,
+        dupr: duprVal,
         active: true,
+        savedId: existingSp?.id,
       };
     });
 
     if (parsed.length > 0) {
-      const updatedSaved = upsertSavedPlayers(
-        parsed.map((p) => ({ name: p.name, dupr: p.dupr }))
-      );
-      const enriched = parsed.map((p) => ({
-        ...p,
-        savedId: updatedSaved.find((s) => s.name.toLowerCase() === p.name.toLowerCase())?.id,
-      }));
-      setDraftPlayers((prev) => [...prev, ...enriched]);
+      setDraftPlayers((prev) => [...prev, ...parsed]);
       setBulkText('');
       setShowBulkPaste(false);
     }
@@ -972,6 +1027,12 @@ export default function App() {
         players: draftPlayers,
         rounds: initialRounds,
       });
+
+      // If user marked an unsaved draft player as "Me", carry that override into the live session
+      if (draftMePlayerId) {
+        setSessionMeOverride((prev) => ({ ...prev, [created.code]: draftMePlayerId }));
+        setDraftMePlayerId(null);
+      }
 
       const newUrl = `${window.location.pathname}?code=${created.code}`;
       window.history.pushState({}, '', newUrl);
@@ -1054,7 +1115,7 @@ export default function App() {
     await syncSession(nextSession);
   };
 
-  // Add late player or late fixed team mid-session
+  // Add late player or late fixed team mid-session (does NOT auto-save to Saved Regulars)
   const handleAddLatePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !isHost || !newName.trim()) return;
@@ -1062,14 +1123,10 @@ export default function App() {
 
     if (session.settings.partnerFormat === 'fixed') {
       if (!newPartnerName.trim()) return;
-      const updatedSaved = upsertSavedPlayers([
-        { name: newName.trim(), dupr: validDupr },
-        { name: newPartnerName.trim(), dupr: validDupr },
-      ]);
-      const sp1 = updatedSaved.find(
+      const sp1 = savedPlayers.find(
         (s) => s.name.toLowerCase() === newName.trim().toLowerCase()
       );
-      const sp2 = updatedSaved.find(
+      const sp2 = savedPlayers.find(
         (s) => s.name.toLowerCase() === newPartnerName.trim().toLowerCase()
       );
 
@@ -1102,8 +1159,9 @@ export default function App() {
       return;
     }
 
-    const updatedSaved = upsertSavedPlayers([{ name: newName.trim(), dupr: validDupr }]);
-    const sp = updatedSaved.find((s) => s.name.toLowerCase() === newName.trim().toLowerCase());
+    const sp = savedPlayers.find(
+      (s) => s.name.toLowerCase() === newName.trim().toLowerCase()
+    );
 
     const newPlayer: Player = {
       id: `p_${Date.now()}`,
@@ -1629,7 +1687,7 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + INLINE EDITING + CLAIM "ME" */}
+            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + MANUAL BOOKMARK + INLINE EDITING + CLAIM "ME" */}
             {activeTab === 'players' && (
               <motion.div
                 key="players"
@@ -1836,6 +1894,7 @@ export default function App() {
                       : session.players.map((p) => {
                           const isPlayerMe = activeSessionMeId === p.id;
                           const isEditingThisPlayer = editingActiveId === p.id;
+                          const isSavedRegular = Boolean(findSavedMatch(p));
 
                           if (isEditingThisPlayer && isHost) {
                             return (
@@ -1905,6 +1964,27 @@ export default function App() {
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleManualSavePlayer(p)}
+                                  className={`p-1.5 rounded-full transition cursor-pointer ${
+                                    isSavedRegular
+                                      ? 'text-lime-400 bg-lime-400/15'
+                                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                                  }`}
+                                  title={
+                                    isSavedRegular
+                                      ? 'Saved in Regulars (click to unsave)'
+                                      : 'Save to Regulars'
+                                  }
+                                >
+                                  <Bookmark
+                                    className={`w-3.5 h-3.5 ${
+                                      isSavedRegular ? 'fill-current' : ''
+                                    }`}
+                                  />
+                                </button>
+
                                 <button
                                   type="button"
                                   onClick={() => handleClaimSessionPlayerAsMe(p)}
@@ -2597,7 +2677,7 @@ export default function App() {
                 </form>
               )}
 
-              {/* Animated Auto-Scrolling Roster List with Inline Editing */}
+              {/* Animated Auto-Scrolling Roster List with Manual Bookmark & Inline Editing */}
               {draftPlayers.length === 0 ? (
                 <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-white/10 bg-zinc-950/40">
                   <p className="text-sm text-zinc-400">
@@ -2727,12 +2807,9 @@ export default function App() {
                           );
                         })
                       : draftPlayers.map((p, idx) => {
-                          const linkedSaved = savedPlayers.find(
-                            (sp) =>
-                              sp.id === p.savedId ||
-                              sp.name.toLowerCase() === p.name.toLowerCase()
-                          );
-                          const isMe = Boolean(linkedSaved?.isMe);
+                          const linkedSaved = findSavedMatch(p);
+                          const isSavedRegular = Boolean(linkedSaved);
+                          const isMe = Boolean(linkedSaved?.isMe || draftMePlayerId === p.id);
                           const isEditingThisDraft = editingDraftId === p.id;
 
                           if (isEditingThisDraft) {
@@ -2798,20 +2875,42 @@ export default function App() {
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {linkedSaved && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleSavedPlayerIsMe(linkedSaved.id)}
-                                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                                      isMe
-                                        ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                        : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleToggleManualSavePlayer(p, { isDraft: true })
+                                  }
+                                  className={`p-1.5 rounded-full transition cursor-pointer ${
+                                    isSavedRegular
+                                      ? 'text-lime-400 bg-lime-400/15'
+                                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                                  }`}
+                                  title={
+                                    isSavedRegular
+                                      ? 'Saved in Regulars (click to unsave)'
+                                      : 'Save to Regulars'
+                                  }
+                                >
+                                  <Bookmark
+                                    className={`w-3.5 h-3.5 ${
+                                      isSavedRegular ? 'fill-current' : ''
                                     }`}
-                                    title="Mark as Me to track your lifetime stats"
-                                  >
-                                    {isMe ? 'Me' : 'Mark Me'}
-                                  </button>
-                                )}
+                                  />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleDraftPlayerMe(p)}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                                    isMe
+                                      ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                      : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                  }`}
+                                  title="Mark as Me to track your lifetime stats"
+                                >
+                                  {isMe ? 'Me' : 'Mark Me'}
+                                </button>
+
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditDraftRotating(p)}
@@ -2824,6 +2923,7 @@ export default function App() {
                                   type="button"
                                   onClick={() => {
                                     if (editingDraftId === p.id) setEditingDraftId(null);
+                                    if (draftMePlayerId === p.id) setDraftMePlayerId(null);
                                     setDraftPlayers((prev) =>
                                       prev.filter((item) => item.id !== p.id)
                                     );
