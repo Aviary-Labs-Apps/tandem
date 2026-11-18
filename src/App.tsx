@@ -22,12 +22,15 @@ import {
   ChevronDown,
   X,
   Crown,
+  User,
+  Bookmark,
 } from 'lucide-react';
 import {
   MatchmakingMode,
   PartnerFormat,
   Player,
   RoundGenerationMode,
+  SavedPlayer,
   ScoringFormat,
   SessionSettings,
   TournamentSession,
@@ -52,9 +55,24 @@ interface RecentSession {
   timestamp: number;
 }
 
+interface SessionPersonalSummary {
+  code: string;
+  title: string;
+  playerId: string;
+  wins: number;
+  losses: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  updatedAt: number;
+}
+
+const SAVED_PLAYERS_KEY = 'tandem_saved_players';
+const MY_STATS_KEY = 'tandem_my_stats';
+const RECENT_SESSIONS_KEY = 'tandem_recent_sessions';
+
 function getRecentSessions(): RecentSession[] {
   try {
-    const raw = localStorage.getItem('tandem_recent_sessions');
+    const raw = localStorage.getItem(RECENT_SESSIONS_KEY);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -65,7 +83,7 @@ function saveRecentSession(entry: RecentSession) {
   try {
     const existing = getRecentSessions().filter((item) => item.code !== entry.code);
     const updated = [entry, ...existing].slice(0, 4);
-    localStorage.setItem('tandem_recent_sessions', JSON.stringify(updated));
+    localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(updated));
   } catch {
     // Ignore storage errors
   }
@@ -74,10 +92,56 @@ function saveRecentSession(entry: RecentSession) {
 function removeRecentSessionFromStorage(code: string): RecentSession[] {
   try {
     const updated = getRecentSessions().filter((item) => item.code !== code);
-    localStorage.setItem('tandem_recent_sessions', JSON.stringify(updated));
+    localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(updated));
     return updated;
   } catch {
     return [];
+  }
+}
+
+function getSavedPlayers(): SavedPlayer[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PLAYERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedPlayers(list: SavedPlayer[]) {
+  try {
+    localStorage.setItem(SAVED_PLAYERS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getMySessionSummaries(): Record<string, SessionPersonalSummary> {
+  try {
+    const raw = localStorage.getItem(MY_STATS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMySessionSummary(summary: SessionPersonalSummary) {
+  try {
+    const current = getMySessionSummaries();
+    current[summary.code] = summary;
+    localStorage.setItem(MY_STATS_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function removeMySessionSummary(code: string) {
+  try {
+    const current = getMySessionSummaries();
+    delete current[code];
+    localStorage.setItem(MY_STATS_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -114,6 +178,14 @@ export default function App() {
   const [error, setError] = useState<string>('');
   const [recentSessions, setRecentSessions] = useState<RecentSession[]>(getRecentSessions);
 
+  // Local Saved Players & Personal Lifetime Stats
+  const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>(getSavedPlayers);
+  const [mySummaries, setMySummaries] = useState<Record<string, SessionPersonalSummary>>(
+    getMySessionSummaries
+  );
+  // Maps session.code -> player.id in that session claimed as "Me"
+  const [sessionMeOverride, setSessionMeOverride] = useState<Record<string, string>>({});
+
   // Setup state
   const [title, setTitle] = useState('Open Play Round Robin');
   const [courtNumbersInput, setCourtNumbersInput] = useState('');
@@ -144,6 +216,73 @@ export default function App() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const mySavedProfile = useMemo(
+    () => savedPlayers.find((sp) => sp.isMe),
+    [savedPlayers]
+  );
+
+  // Upsert one or more players into local Saved Players roster
+  const upsertSavedPlayers = (
+    entries: Array<{ name: string; dupr?: number; makeMe?: boolean }>
+  ): SavedPlayer[] => {
+    let next = [...savedPlayers];
+    for (const entry of entries) {
+      const cleanName = entry.name.trim();
+      if (!cleanName) continue;
+      const existingIdx = next.findIndex(
+        (sp) => sp.name.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (entry.makeMe) {
+        next = next.map((sp) => ({ ...sp, isMe: false }));
+      }
+      if (existingIdx >= 0) {
+        next[existingIdx] = {
+          ...next[existingIdx],
+          name: cleanName,
+          dupr: entry.dupr !== undefined ? entry.dupr : next[existingIdx].dupr,
+          isMe: entry.makeMe ? true : next[existingIdx].isMe,
+          updatedAt: Date.now(),
+        };
+      } else {
+        next.push({
+          id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: cleanName,
+          dupr: entry.dupr,
+          isMe: Boolean(entry.makeMe),
+          updatedAt: Date.now(),
+        });
+      }
+    }
+    // Sort "Me" first, then most recently used
+    next.sort((a, b) => {
+      if (a.isMe && !b.isMe) return -1;
+      if (!a.isMe && b.isMe) return 1;
+      return b.updatedAt - a.updatedAt;
+    });
+    setSavedPlayers(next);
+    persistSavedPlayers(next);
+    return next;
+  };
+
+  const handleToggleSavedPlayerIsMe = (savedId: string) => {
+    const target = savedPlayers.find((sp) => sp.id === savedId);
+    if (!target) return;
+    const willBeMe = !target.isMe;
+    const next = savedPlayers.map((sp) => ({
+      ...sp,
+      isMe: sp.id === savedId ? willBeMe : false,
+    }));
+    setSavedPlayers(next);
+    persistSavedPlayers(next);
+  };
+
+  const handleDeleteSavedPlayer = (e: React.MouseEvent, savedId: string) => {
+    e.stopPropagation();
+    const next = savedPlayers.filter((sp) => sp.id !== savedId);
+    setSavedPlayers(next);
+    persistSavedPlayers(next);
+  };
+
   // Auto-scroll player roster box to bottom whenever a player/team is added
   useEffect(() => {
     if (draftPlayers.length > prevPlayerCountRef.current && rosterListRef.current) {
@@ -171,6 +310,83 @@ export default function App() {
   }, [session]);
 
   const canEditScores = isHost || Boolean(session?.settings.crowdScoring);
+
+  // Identify which player ID in the active session represents "Me"
+  const activeSessionMeId = useMemo(() => {
+    if (!session) return undefined;
+    if (sessionMeOverride[session.code]) return sessionMeOverride[session.code];
+    if (mySummaries[session.code]?.playerId) {
+      const exists = session.players.some((p) => p.id === mySummaries[session.code].playerId);
+      if (exists) return mySummaries[session.code].playerId;
+    }
+    if (mySavedProfile) {
+      const bySavedId = session.players.find((p) => p.savedId === mySavedProfile.id);
+      if (bySavedId) return bySavedId.id;
+      const byName = session.players.find(
+        (p) => p.name.trim().toLowerCase() === mySavedProfile.name.trim().toLowerCase()
+      );
+      if (byName) return byName.id;
+    }
+    return undefined;
+  }, [session, sessionMeOverride, mySummaries, mySavedProfile]);
+
+  // Sync "Me" match stats into localStorage whenever active session scores update
+  useEffect(() => {
+    if (!session || !activeSessionMeId) return;
+    let wins = 0;
+    let losses = 0;
+    let pointsFor = 0;
+    let pointsAgainst = 0;
+
+    for (const r of session.rounds) {
+      for (const m of r.matches) {
+        if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) continue;
+        const onA = m.teamA.includes(activeSessionMeId);
+        const onB = m.teamB.includes(activeSessionMeId);
+        if (!onA && !onB) continue;
+
+        const myScore = onA ? m.scoreA : m.scoreB;
+        const oppScore = onA ? m.scoreB : m.scoreA;
+        pointsFor += myScore;
+        pointsAgainst += oppScore;
+        if (myScore > oppScore) wins++;
+        else losses++;
+      }
+    }
+
+    if (wins + losses > 0) {
+      saveMySessionSummary({
+        code: session.code,
+        title: session.title,
+        playerId: activeSessionMeId,
+        wins,
+        losses,
+        pointsFor,
+        pointsAgainst,
+        updatedAt: Date.now(),
+      });
+      setMySummaries(getMySessionSummaries());
+    }
+  }, [session, activeSessionMeId]);
+
+  // Claim or unclaim a player in an active session as "Me"
+  const handleClaimSessionPlayerAsMe = (player: Player) => {
+    if (!session) return;
+    const isCurrentlyMe = activeSessionMeId === player.id;
+    if (isCurrentlyMe) {
+      setSessionMeOverride((prev) => {
+        const next = { ...prev };
+        delete next[session.code];
+        return next;
+      });
+      removeMySessionSummary(session.code);
+      setMySummaries(getMySessionSummaries());
+      return;
+    }
+
+    setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
+    upsertSavedPlayers([{ name: player.name, dupr: player.dupr, makeMe: true }]);
+  };
 
   // Subscribe to live Firestore session
   useEffect(() => {
@@ -255,6 +471,70 @@ export default function App() {
     }));
   };
 
+  // Quick-add a saved player chip in Setup
+  const handleQuickAddSavedPlayer = (sp: SavedPlayer) => {
+    if (settings.partnerFormat === 'fixed') {
+      if (!newName.trim()) {
+        setNewName(sp.name);
+        if (sp.dupr && !newDupr) setNewDupr(sp.dupr.toString());
+        return;
+      }
+      if (!newPartnerName.trim() && newName.trim().toLowerCase() !== sp.name.toLowerCase()) {
+        const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const firstSaved = savedPlayers.find(
+          (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
+        );
+        const parsedDupr = parseFloat(newDupr);
+        const teamDupr =
+          !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
+            ? Number(parsedDupr.toFixed(2))
+            : sp.dupr;
+
+        setDraftPlayers((prev) => [
+          ...prev,
+          {
+            id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
+            name: newName.trim(),
+            dupr: firstSaved?.dupr ?? teamDupr,
+            active: true,
+            teamId,
+            savedId: firstSaved?.id,
+          },
+          {
+            id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
+            name: sp.name,
+            dupr: sp.dupr ?? teamDupr,
+            active: true,
+            teamId,
+            savedId: sp.id,
+          },
+        ]);
+        setNewName('');
+        setNewPartnerName('');
+        setNewDupr('');
+        return;
+      }
+      return;
+    }
+
+    // Rotating mode: add directly to roster if not already added
+    const alreadyAdded = draftPlayers.some(
+      (p) => p.savedId === sp.id || p.name.toLowerCase() === sp.name.toLowerCase()
+    );
+    if (alreadyAdded) return;
+
+    setDraftPlayers((prev) => [
+      ...prev,
+      {
+        id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: sp.name,
+        dupr: sp.dupr,
+        active: true,
+        savedId: sp.id,
+      },
+    ]);
+  };
+
   // Add single player OR fixed partner pair in setup
   const handleAddDraftPlayer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,6 +550,13 @@ export default function App() {
     if (settings.partnerFormat === 'fixed') {
       const trimmedPartner = newPartnerName.trim();
       if (!trimmedPartner) return;
+      const updatedSaved = upsertSavedPlayers([
+        { name: trimmed, dupr: validDupr },
+        { name: trimmedPartner, dupr: validDupr },
+      ]);
+      const sp1 = updatedSaved.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+      const sp2 = updatedSaved.find((s) => s.name.toLowerCase() === trimmedPartner.toLowerCase());
+
       const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       setDraftPlayers((prev) => [
         ...prev,
@@ -279,6 +566,7 @@ export default function App() {
           dupr: validDupr,
           active: true,
           teamId,
+          savedId: sp1?.id,
         },
         {
           id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
@@ -286,6 +574,7 @@ export default function App() {
           dupr: validDupr,
           active: true,
           teamId,
+          savedId: sp2?.id,
         },
       ]);
       setNewName('');
@@ -294,6 +583,9 @@ export default function App() {
       return;
     }
 
+    const updatedSaved = upsertSavedPlayers([{ name: trimmed, dupr: validDupr }]);
+    const matchedSaved = updatedSaved.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+
     setDraftPlayers((prev) => [
       ...prev,
       {
@@ -301,6 +593,7 @@ export default function App() {
         name: trimmed,
         dupr: validDupr,
         active: true,
+        savedId: matchedSaved?.id,
       },
     ]);
     setNewName('');
@@ -316,6 +609,8 @@ export default function App() {
 
     if (settings.partnerFormat === 'fixed') {
       const parsedPairs: Player[] = [];
+      const toSave: Array<{ name: string; dupr?: number }> = [];
+
       lines.forEach((line, i) => {
         const duprMatch = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
         const rawNames = duprMatch ? duprMatch[1].trim() : line;
@@ -326,6 +621,7 @@ export default function App() {
           .filter(Boolean);
 
         if (parts.length >= 2) {
+          toSave.push({ name: parts[0], dupr: duprVal }, { name: parts[1], dupr: duprVal });
           const teamId = `team_${Date.now()}_${i}`;
           parsedPairs.push(
             {
@@ -347,7 +643,12 @@ export default function App() {
       });
 
       if (parsedPairs.length > 0) {
-        setDraftPlayers((prev) => [...prev, ...parsedPairs]);
+        const updatedSaved = upsertSavedPlayers(toSave);
+        const enriched = parsedPairs.map((p) => ({
+          ...p,
+          savedId: updatedSaved.find((s) => s.name.toLowerCase() === p.name.toLowerCase())?.id,
+        }));
+        setDraftPlayers((prev) => [...prev, ...enriched]);
         setBulkText('');
         setShowBulkPaste(false);
       }
@@ -372,7 +673,14 @@ export default function App() {
     });
 
     if (parsed.length > 0) {
-      setDraftPlayers((prev) => [...prev, ...parsed]);
+      const updatedSaved = upsertSavedPlayers(
+        parsed.map((p) => ({ name: p.name, dupr: p.dupr }))
+      );
+      const enriched = parsed.map((p) => ({
+        ...p,
+        savedId: updatedSaved.find((s) => s.name.toLowerCase() === p.name.toLowerCase())?.id,
+      }));
+      setDraftPlayers((prev) => [...prev, ...enriched]);
       setBulkText('');
       setShowBulkPaste(false);
     }
@@ -507,6 +815,17 @@ export default function App() {
 
     if (session.settings.partnerFormat === 'fixed') {
       if (!newPartnerName.trim()) return;
+      const updatedSaved = upsertSavedPlayers([
+        { name: newName.trim(), dupr: validDupr },
+        { name: newPartnerName.trim(), dupr: validDupr },
+      ]);
+      const sp1 = updatedSaved.find(
+        (s) => s.name.toLowerCase() === newName.trim().toLowerCase()
+      );
+      const sp2 = updatedSaved.find(
+        (s) => s.name.toLowerCase() === newPartnerName.trim().toLowerCase()
+      );
+
       const teamId = `team_${Date.now()}`;
       const p1: Player = {
         id: `p_${Date.now()}_a`,
@@ -514,6 +833,7 @@ export default function App() {
         dupr: validDupr,
         active: true,
         teamId,
+        savedId: sp1?.id,
       };
       const p2: Player = {
         id: `p_${Date.now()}_b`,
@@ -521,6 +841,7 @@ export default function App() {
         dupr: validDupr,
         active: true,
         teamId,
+        savedId: sp2?.id,
       };
       const nextSession = {
         ...session,
@@ -534,11 +855,15 @@ export default function App() {
       return;
     }
 
+    const updatedSaved = upsertSavedPlayers([{ name: newName.trim(), dupr: validDupr }]);
+    const sp = updatedSaved.find((s) => s.name.toLowerCase() === newName.trim().toLowerCase());
+
     const newPlayer: Player = {
       id: `p_${Date.now()}`,
       name: newName.trim(),
       dupr: validDupr,
       active: true,
+      savedId: sp?.id,
     };
     const nextSession = {
       ...session,
@@ -588,6 +913,26 @@ export default function App() {
     }
     return teams;
   }, [draftPlayers]);
+
+  // Aggregate lifetime stats for "Me" across all stored sessions
+  const lifetimeMeStats = useMemo(() => {
+    const list = Object.values(mySummaries);
+    if (list.length === 0) return null;
+    const wins = list.reduce((acc, s) => acc + s.wins, 0);
+    const losses = list.reduce((acc, s) => acc + s.losses, 0);
+    const pointsFor = list.reduce((acc, s) => acc + s.pointsFor, 0);
+    const pointsAgainst = list.reduce((acc, s) => acc + s.pointsAgainst, 0);
+    const games = wins + losses;
+    if (games === 0) return null;
+    return {
+      wins,
+      losses,
+      games,
+      winPct: Math.round((wins / games) * 100),
+      pointDiff: pointsFor - pointsAgainst,
+      sessionsCount: list.length,
+    };
+  }, [mySummaries]);
 
   const shareUrl = session
     ? `${window.location.origin}${window.location.pathname}?code=${session.code}`
@@ -813,22 +1158,30 @@ export default function App() {
                                   1st Serve
                                 </span>
                               )}
-                              {[pA1, pA2].map((p, idx) => (
-                                <div key={idx} className="flex items-center gap-2">
-                                  <span
-                                    className={`font-medium text-sm transition-colors ${
-                                      aWon ? 'text-white font-semibold' : 'text-zinc-200'
-                                    }`}
-                                  >
-                                    {p?.name || 'Unknown'}
-                                  </span>
-                                  {p?.dupr && (
-                                    <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
-                                      {p.dupr.toFixed(2)}
+                              {[pA1, pA2].map((p, idx) => {
+                                const isMe = p && p.id === activeSessionMeId;
+                                return (
+                                  <div key={idx} className="flex items-center gap-1.5">
+                                    <span
+                                      className={`font-medium text-sm transition-colors ${
+                                        aWon ? 'text-white font-semibold' : 'text-zinc-200'
+                                      }`}
+                                    >
+                                      {p?.name || 'Unknown'}
                                     </span>
-                                  )}
-                                </div>
-                              ))}
+                                    {isMe && (
+                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
+                                        You
+                                      </span>
+                                    )}
+                                    {p?.dupr && (
+                                      <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
+                                        {p.dupr.toFixed(2)}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
 
                             <input
@@ -859,22 +1212,30 @@ export default function App() {
                                   1st Serve
                                 </span>
                               )}
-                              {[pB1, pB2].map((p, idx) => (
-                                <div key={idx} className="flex items-center gap-2">
-                                  <span
-                                    className={`font-medium text-sm transition-colors ${
-                                      bWon ? 'text-white font-semibold' : 'text-zinc-200'
-                                    }`}
-                                  >
-                                    {p?.name || 'Unknown'}
-                                  </span>
-                                  {p?.dupr && (
-                                    <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
-                                      {p.dupr.toFixed(2)}
+                              {[pB1, pB2].map((p, idx) => {
+                                const isMe = p && p.id === activeSessionMeId;
+                                return (
+                                  <div key={idx} className="flex items-center gap-1.5">
+                                    <span
+                                      className={`font-medium text-sm transition-colors ${
+                                        bWon ? 'text-white font-semibold' : 'text-zinc-200'
+                                      }`}
+                                    >
+                                      {p?.name || 'Unknown'}
                                     </span>
-                                  )}
-                                </div>
-                              ))}
+                                    {isMe && (
+                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
+                                        You
+                                      </span>
+                                    )}
+                                    {p?.dupr && (
+                                      <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
+                                        {p.dupr.toFixed(2)}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
 
                             <input
@@ -909,9 +1270,14 @@ export default function App() {
                     {currentRound.byes.map((id) => (
                       <span
                         key={id}
-                        className="px-3 py-1 bg-zinc-800 border border-white/10 rounded-full text-xs font-medium text-zinc-200"
+                        className={`px-3 py-1 rounded-full text-xs font-medium border ${
+                          id === activeSessionMeId
+                            ? 'bg-lime-400/15 border-lime-400/35 text-lime-300'
+                            : 'bg-zinc-800 border-white/10 text-zinc-200'
+                        }`}
                       >
                         {playerLookup[id]?.name}
+                        {id === activeSessionMeId ? ' (You)' : ''}
                       </span>
                     ))}
                   </motion.div>
@@ -953,60 +1319,70 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 text-sm">
-                      {leaderboard.map((row, idx) => (
-                        <motion.tr
-                          layout
-                          transition={springSmooth}
-                          key={row.playerId}
-                          className="hover:bg-white/[0.03]"
-                        >
-                          <td className="py-3.5 px-4 font-bold text-zinc-500">
-                            {idx === 0 && row.gamesPlayed > 0 ? '🥇' : idx + 1}
-                          </td>
-                          <td className="py-3.5 px-3">
-                            <div className="font-semibold text-zinc-100">{row.name}</div>
-                            {row.dupr && (
-                              <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                                DUPR {row.dupr.toFixed(2)}
-                                {row.duprDelta !== undefined && row.gamesPlayed > 0 && (
-                                  <span
-                                    className={`ml-1.5 font-semibold ${
-                                      row.duprDelta >= 0 ? 'text-lime-400' : 'text-rose-400'
-                                    }`}
-                                  >
-                                    ({row.duprDelta >= 0 ? '+' : ''}
-                                    {row.duprDelta.toFixed(2)})
+                      {leaderboard.map((row, idx) => {
+                        const isMe = row.playerId === activeSessionMeId;
+                        return (
+                          <motion.tr
+                            layout
+                            transition={springSmooth}
+                            key={row.playerId}
+                            className={isMe ? 'bg-lime-400/[0.06]' : 'hover:bg-white/[0.03]'}
+                          >
+                            <td className="py-3.5 px-4 font-bold text-zinc-500">
+                              {idx === 0 && row.gamesPlayed > 0 ? '🥇' : idx + 1}
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-zinc-100">{row.name}</span>
+                                {isMe && (
+                                  <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
+                                    You
                                   </span>
                                 )}
                               </div>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-3 text-center font-medium text-zinc-300">
-                            {row.wins}-{row.losses}
-                          </td>
-                          <td className="py-3.5 px-3 text-center font-bold text-white">
-                            {Math.round(row.winPct * 100)}%
-                          </td>
-                          <td
-                            className={`py-3.5 px-4 text-right font-mono font-bold ${
-                              row.pointDiff > 0
-                                ? 'text-lime-400'
-                                : row.pointDiff < 0
-                                ? 'text-rose-400'
-                                : 'text-zinc-500'
-                            }`}
-                          >
-                            {row.pointDiff > 0 ? `+${row.pointDiff}` : row.pointDiff}
-                          </td>
-                        </motion.tr>
-                      ))}
+                              {row.dupr && (
+                                <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
+                                  DUPR {row.dupr.toFixed(2)}
+                                  {row.duprDelta !== undefined && row.gamesPlayed > 0 && (
+                                    <span
+                                      className={`ml-1.5 font-semibold ${
+                                        row.duprDelta >= 0 ? 'text-lime-400' : 'text-rose-400'
+                                      }`}
+                                    >
+                                      ({row.duprDelta >= 0 ? '+' : ''}
+                                      {row.duprDelta.toFixed(2)})
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-medium text-zinc-300">
+                              {row.wins}-{row.losses}
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-bold text-white">
+                              {Math.round(row.winPct * 100)}%
+                            </td>
+                            <td
+                              className={`py-3.5 px-4 text-right font-mono font-bold ${
+                                row.pointDiff > 0
+                                  ? 'text-lime-400'
+                                  : row.pointDiff < 0
+                                  ? 'text-rose-400'
+                                  : 'text-zinc-500'
+                              }`}
+                            >
+                              {row.pointDiff > 0 ? `+${row.pointDiff}` : row.pointDiff}
+                            </td>
+                          </motion.tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </motion.div>
             )}
 
-            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT */}
+            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + CLAIM "ME" */}
             {activeTab === 'players' && (
               <motion.div
                 key="players"
@@ -1074,7 +1450,7 @@ export default function App() {
                                 transition={{ duration: 0.22 }}
                                 className="p-4 flex items-center justify-between gap-2"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
                                   <span
                                     className={`font-medium text-sm truncate transition-colors ${
                                       p1.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
@@ -1089,17 +1465,108 @@ export default function App() {
                                   )}
                                 </div>
 
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {[p1, p2].map((member) => {
+                                    const isMemberMe = activeSessionMeId === member.id;
+                                    return (
+                                      <button
+                                        key={member.id}
+                                        type="button"
+                                        onClick={() => handleClaimSessionPlayerAsMe(member)}
+                                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                                          isMemberMe
+                                            ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                            : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                        }`}
+                                        title={`Track ${member.name} as Me`}
+                                      >
+                                        {isMemberMe ? 'Me ✓' : member.name.split(' ')[0]}
+                                      </button>
+                                    );
+                                  })}
+
+                                  {isHost ? (
+                                    <motion.button
+                                      whileTap={{ scale: 0.93 }}
+                                      onClick={() => handleTogglePlayerActive(p1)}
+                                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                                        p1.active
+                                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                                          : 'bg-zinc-800 text-zinc-400 border border-white/10'
+                                      }`}
+                                    >
+                                      {p1.active ? (
+                                        <>
+                                          <UserCheck className="w-3.5 h-3.5" /> Active
+                                        </>
+                                      ) : (
+                                        <>
+                                          <UserX className="w-3.5 h-3.5" /> Resting
+                                        </>
+                                      )}
+                                    </motion.button>
+                                  ) : (
+                                    <span className="text-xs text-zinc-400">
+                                      {p1.active ? 'Playing' : 'Resting'}
+                                    </span>
+                                  )}
+                                </div>
+                              </motion.div>
+                            );
+                          }
+                        )
+                      : session.players.map((p) => {
+                          const isPlayerMe = activeSessionMeId === p.id;
+                          return (
+                            <motion.div
+                              key={p.id}
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.22 }}
+                              className="p-4 flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`font-medium text-sm truncate transition-colors ${
+                                    p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                                  }`}
+                                >
+                                  {p.name}
+                                </span>
+                                {p.dupr && (
+                                  <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
+                                    {p.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleClaimSessionPlayerAsMe(p)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                                    isPlayerMe
+                                      ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                      : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                  }`}
+                                  title="Track this player's stats as Me"
+                                >
+                                  <User className="w-3 h-3" />
+                                  <span>{isPlayerMe ? 'Me' : 'Mark Me'}</span>
+                                </button>
+
                                 {isHost ? (
                                   <motion.button
                                     whileTap={{ scale: 0.93 }}
-                                    onClick={() => handleTogglePlayerActive(p1)}
-                                    className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                                      p1.active
+                                    onClick={() => handleTogglePlayerActive(p)}
+                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                                      p.active
                                         ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
                                         : 'bg-zinc-800 text-zinc-400 border border-white/10'
                                     }`}
                                   >
-                                    {p1.active ? (
+                                    {p.active ? (
                                       <>
                                         <UserCheck className="w-3.5 h-3.5" /> Active
                                       </>
@@ -1110,65 +1577,14 @@ export default function App() {
                                     )}
                                   </motion.button>
                                 ) : (
-                                  <span className="text-xs text-zinc-400 shrink-0">
-                                    {p1.active ? 'Playing' : 'Resting'}
+                                  <span className="text-xs text-zinc-400">
+                                    {p.active ? 'Playing' : 'Resting'}
                                   </span>
                                 )}
-                              </motion.div>
-                            );
-                          }
-                        )
-                      : session.players.map((p) => (
-                          <motion.div
-                            key={p.id}
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.22 }}
-                            className="p-4 flex items-center justify-between gap-2"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className={`font-medium text-sm truncate transition-colors ${
-                                  p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
-                                }`}
-                              >
-                                {p.name}
-                              </span>
-                              {p.dupr && (
-                                <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
-                                  {p.dupr.toFixed(2)}
-                                </span>
-                              )}
-                            </div>
-
-                            {isHost ? (
-                              <motion.button
-                                whileTap={{ scale: 0.93 }}
-                                onClick={() => handleTogglePlayerActive(p)}
-                                className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                                  p.active
-                                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                                    : 'bg-zinc-800 text-zinc-400 border border-white/10'
-                                }`}
-                              >
-                                {p.active ? (
-                                  <>
-                                    <UserCheck className="w-3.5 h-3.5" /> Active
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserX className="w-3.5 h-3.5" /> Resting
-                                  </>
-                                )}
-                              </motion.button>
-                            ) : (
-                              <span className="text-xs text-zinc-400 shrink-0">
-                                {p.active ? 'Playing' : 'Resting'}
-                              </span>
-                            )}
-                          </motion.div>
-                        ))}
+                              </div>
+                            </motion.div>
+                          );
+                        })}
                   </AnimatePresence>
                 </div>
               </motion.div>
@@ -1250,6 +1666,14 @@ export default function App() {
     const isKotc = settings.mode === 'king_of_the_court';
     const neededPlayers = Math.max(0, 4 - draftPlayers.length);
     const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
+
+    // Filter saved players that aren't already in draftPlayers
+    const availableSavedPlayers = savedPlayers.filter(
+      (sp) =>
+        !draftPlayers.some(
+          (dp) => dp.savedId === sp.id || dp.name.toLowerCase() === sp.name.toLowerCase()
+        )
+    );
 
     return (
       <motion.div
@@ -1484,7 +1908,6 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* Round Generation Schedule Customization (hidden for King of the Court since it advances round-by-round) */}
                       {!isKotc && (
                         <div className="grid sm:grid-cols-2 gap-3.5 items-end">
                           <div
@@ -1594,6 +2017,61 @@ export default function App() {
                   {showBulkPaste ? 'Single Entry' : 'Paste List from Text'}
                 </button>
               </div>
+
+              {/* Saved Regulars Quick-Add Chips */}
+              {!showBulkPaste && availableSavedPlayers.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                    <Bookmark className="w-3 h-3 text-lime-400/80" />
+                    <span>
+                      Saved Regulars{' '}
+                      {isFixed ? '(tap 2 to pair)' : '(tap to quick-add)'}:
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    {availableSavedPlayers.map((sp) => (
+                      <div
+                        key={sp.id}
+                        onClick={() => handleQuickAddSavedPlayer(sp)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleQuickAddSavedPlayer(sp);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap transition cursor-pointer shrink-0 ${
+                          sp.isMe
+                            ? 'bg-lime-400/15 border-lime-400/35 text-lime-300 hover:bg-lime-400/25'
+                            : 'bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        <Plus className="w-3 h-3 text-lime-400" />
+                        <span>{sp.name}</span>
+                        {sp.isMe && (
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded-full bg-lime-400 text-zinc-950">
+                            Me
+                          </span>
+                        )}
+                        {sp.dupr && (
+                          <span className="text-[10px] font-mono text-zinc-500">
+                            {sp.dupr.toFixed(2)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteSavedPlayer(e, sp.id)}
+                          className="p-0.5 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                          title={`Remove ${sp.name} from saved players`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {showBulkPaste ? (
                 <div className="space-y-2.5">
@@ -1743,37 +2221,64 @@ export default function App() {
                             </button>
                           </motion.div>
                         ))
-                      : draftPlayers.map((p, idx) => (
-                          <motion.div
-                            key={p.id}
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
-                                {idx + 1}.
-                              </span>
-                              <span className="font-medium text-zinc-100 truncate">{p.name}</span>
-                              {p.dupr && (
-                                <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
-                                  {p.dupr.toFixed(2)}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDraftPlayers((prev) => prev.filter((item) => item.id !== p.id))
-                              }
-                              className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition shrink-0"
+                      : draftPlayers.map((p, idx) => {
+                          const linkedSaved = savedPlayers.find(
+                            (sp) =>
+                              sp.id === p.savedId ||
+                              sp.name.toLowerCase() === p.name.toLowerCase()
+                          );
+                          const isMe = Boolean(linkedSaved?.isMe);
+
+                          return (
+                            <motion.div
+                              key={p.id}
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </motion.div>
-                        ))}
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                                  {idx + 1}.
+                                </span>
+                                <span className="font-medium text-zinc-100 truncate">{p.name}</span>
+                                {p.dupr && (
+                                  <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                                    {p.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {linkedSaved && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleSavedPlayerIsMe(linkedSaved.id)}
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                                      isMe
+                                        ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                        : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                    }`}
+                                    title="Mark as Me to track your lifetime stats"
+                                  >
+                                    {isMe ? 'Me' : 'Mark Me'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftPlayers((prev) =>
+                                      prev.filter((item) => item.id !== p.id)
+                                    )
+                                  }
+                                  className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </motion.div>
+                          );
+                        })}
                   </AnimatePresence>
                 </div>
               )}
@@ -1828,7 +2333,7 @@ export default function App() {
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: easeApple }}
-        className="max-w-md w-full mx-auto space-y-8 relative z-10"
+        className="max-w-md w-full mx-auto space-y-7 relative z-10"
       >
         {/* Hero Brand Mark */}
         <div className="text-center space-y-3">
@@ -1848,6 +2353,64 @@ export default function App() {
             Smart DUPR-aware matchups, real-time court boards, and live standings—no accounts required.
           </p>
         </div>
+
+        {/* Personal Lifetime Stats Card (Shown once "Me" has played completed games) */}
+        <AnimatePresence>
+          {lifetimeMeStats && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="p-4 rounded-3xl bg-zinc-900/90 border border-lime-400/25 shadow-lg shadow-black/25"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400">
+                  <User className="w-3.5 h-3.5" />
+                  <span>
+                    {mySavedProfile ? `${mySavedProfile.name}'s Stats` : 'Your Lifetime Stats'}
+                  </span>
+                </div>
+                <span className="text-[11px] text-zinc-500">
+                  {lifetimeMeStats.sessionsCount} session
+                  {lifetimeMeStats.sessionsCount === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
+                  <div className="text-base sm:text-lg font-extrabold text-white">
+                    {lifetimeMeStats.wins}-{lifetimeMeStats.losses}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                    Record
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
+                  <div className="text-base sm:text-lg font-extrabold text-lime-400">
+                    {lifetimeMeStats.winPct}%
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                    Win Rate
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
+                  <div
+                    className={`text-base sm:text-lg font-extrabold font-mono ${
+                      lifetimeMeStats.pointDiff >= 0 ? 'text-zinc-100' : 'text-rose-400'
+                    }`}
+                  >
+                    {lifetimeMeStats.pointDiff > 0
+                      ? `+${lifetimeMeStats.pointDiff}`
+                      : lifetimeMeStats.pointDiff}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                    Pt Diff
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {error && (
