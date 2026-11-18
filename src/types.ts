@@ -1,5 +1,6 @@
 export type MatchmakingMode = 'balanced_dupr' | 'tiered_dupr' | 'social_mix';
 export type ScoringFormat = '11_win2' | '11_cap' | '15_win2' | '15_cap' | '21_win2';
+export type RoundGenerationMode = 'endless' | 'fixed_count' | 'all_combinations';
 
 export interface Player {
   id: string;
@@ -13,6 +14,7 @@ export interface Match {
   court: number;
   teamA: [string, string]; // Player IDs
   teamB: [string, string]; // Player IDs
+  firstServe: 'A' | 'B';
   scoreA: number | null;
   scoreB: number | null;
   completed: boolean;
@@ -28,6 +30,8 @@ export interface SessionSettings {
   courts: number;
   mode: MatchmakingMode;
   scoring: ScoringFormat;
+  roundMode: RoundGenerationMode;
+  targetRounds: number; // Used when roundMode === 'fixed_count'
   crowdScoring: boolean; // Allow viewers with code to enter court scores
 }
 
