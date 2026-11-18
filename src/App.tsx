@@ -24,6 +24,7 @@ import {
   Crown,
   User,
   Bookmark,
+  Pencil,
 } from 'lucide-react';
 import {
   MatchmakingMode,
@@ -153,6 +154,14 @@ function parseCourtLabels(input: string, count: number): string[] {
   return Array.from({ length: count }, (_, idx) => parts[idx] || String(idx + 1));
 }
 
+function parseOptionalDupr(raw: string): number | undefined {
+  const parsed = parseFloat(raw);
+  if (!isNaN(parsed) && parsed >= 2.0 && parsed <= 8.0) {
+    return Number(parsed.toFixed(2));
+  }
+  return undefined;
+}
+
 const springSmooth = {
   type: 'spring' as const,
   stiffness: 380,
@@ -196,6 +205,23 @@ export default function App() {
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [showRules, setShowRules] = useState(false);
+
+  // Inline Editing State — Saved Regulars
+  const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
+  const [editSavedName, setEditSavedName] = useState('');
+  const [editSavedDupr, setEditSavedDupr] = useState('');
+
+  // Inline Editing State — Setup Draft Players / Teams
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editDraftName, setEditDraftName] = useState('');
+  const [editDraftPartnerName, setEditDraftPartnerName] = useState('');
+  const [editDraftDupr, setEditDraftDupr] = useState('');
+
+  // Inline Editing State — Active Session Players / Teams
+  const [editingActiveId, setEditingActiveId] = useState<string | null>(null);
+  const [editActiveName, setEditActiveName] = useState('');
+  const [editActivePartnerName, setEditActivePartnerName] = useState('');
+  const [editActiveDupr, setEditActiveDupr] = useState('');
 
   const rosterListRef = useRef<HTMLDivElement | null>(null);
   const prevPlayerCountRef = useRef<number>(0);
@@ -253,7 +279,6 @@ export default function App() {
         });
       }
     }
-    // Sort "Me" first, then most recently used
     next.sort((a, b) => {
       if (a.isMe && !b.isMe) return -1;
       if (!a.isMe && b.isMe) return 1;
@@ -262,6 +287,51 @@ export default function App() {
     setSavedPlayers(next);
     persistSavedPlayers(next);
     return next;
+  };
+
+  // Start editing a Saved Regular chip
+  const handleStartEditSavedPlayer = (e: React.MouseEvent, sp: SavedPlayer) => {
+    e.stopPropagation();
+    setEditingSavedId(sp.id);
+    setEditSavedName(sp.name);
+    setEditSavedDupr(sp.dupr !== undefined ? sp.dupr.toString() : '');
+  };
+
+  // Commit edits to a Saved Regular chip
+  const handleSaveEditedSavedPlayer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSavedId) return;
+    const cleanName = editSavedName.trim();
+    if (!cleanName) return;
+    const validDupr = parseOptionalDupr(editSavedDupr);
+
+    const next = savedPlayers.map((sp) =>
+      sp.id === editingSavedId
+        ? {
+            ...sp,
+            name: cleanName,
+            dupr: validDupr,
+            updatedAt: Date.now(),
+          }
+        : sp
+    );
+    setSavedPlayers(next);
+    persistSavedPlayers(next);
+
+    // Also update any matching draft player already added in Setup
+    setDraftPlayers((prev) =>
+      prev.map((dp) =>
+        dp.savedId === editingSavedId
+          ? {
+              ...dp,
+              name: cleanName,
+              dupr: validDupr,
+            }
+          : dp
+      )
+    );
+
+    setEditingSavedId(null);
   };
 
   const handleToggleSavedPlayerIsMe = (savedId: string) => {
@@ -278,9 +348,96 @@ export default function App() {
 
   const handleDeleteSavedPlayer = (e: React.MouseEvent, savedId: string) => {
     e.stopPropagation();
+    if (editingSavedId === savedId) setEditingSavedId(null);
     const next = savedPlayers.filter((sp) => sp.id !== savedId);
     setSavedPlayers(next);
     persistSavedPlayers(next);
+  };
+
+  // Start editing a draft player (rotating) or draft team (fixed) in Setup
+  const handleStartEditDraftRotating = (p: Player) => {
+    setEditingDraftId(p.id);
+    setEditDraftName(p.name);
+    setEditDraftDupr(p.dupr !== undefined ? p.dupr.toString() : '');
+  };
+
+  const handleSaveEditDraftRotating = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDraftId) return;
+    const cleanName = editDraftName.trim();
+    if (!cleanName) return;
+    const validDupr = parseOptionalDupr(editDraftDupr);
+
+    const target = draftPlayers.find((p) => p.id === editingDraftId);
+    setDraftPlayers((prev) =>
+      prev.map((p) =>
+        p.id === editingDraftId ? { ...p, name: cleanName, dupr: validDupr } : p
+      )
+    );
+
+    // If linked to a Saved Regular, keep the saved profile in sync
+    if (target?.savedId) {
+      const nextSaved = savedPlayers.map((sp) =>
+        sp.id === target.savedId
+          ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
+          : sp
+      );
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
+    }
+
+    setEditingDraftId(null);
+  };
+
+  const handleStartEditDraftFixedTeam = (teamId: string, p1: Player, p2: Player) => {
+    setEditingDraftId(teamId);
+    setEditDraftName(p1.name);
+    setEditDraftPartnerName(p2.name);
+    setEditDraftDupr(p1.dupr !== undefined ? p1.dupr.toString() : '');
+  };
+
+  const handleSaveEditDraftFixedTeam = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDraftId) return;
+    const cleanP1 = editDraftName.trim();
+    const cleanP2 = editDraftPartnerName.trim();
+    if (!cleanP1 || !cleanP2) return;
+    const validDupr = parseOptionalDupr(editDraftDupr);
+
+    let memberIndex = 0;
+    let p1SavedId: string | undefined;
+    let p2SavedId: string | undefined;
+
+    setDraftPlayers((prev) =>
+      prev.map((p) => {
+        if (p.teamId !== editingDraftId) return p;
+        const isFirst = memberIndex === 0;
+        memberIndex++;
+        if (isFirst) p1SavedId = p.savedId;
+        else p2SavedId = p.savedId;
+        return {
+          ...p,
+          name: isFirst ? cleanP1 : cleanP2,
+          dupr: validDupr,
+        };
+      })
+    );
+
+    if (p1SavedId || p2SavedId) {
+      const nextSaved = savedPlayers.map((sp) => {
+        if (sp.id === p1SavedId) {
+          return { ...sp, name: cleanP1, dupr: validDupr, updatedAt: Date.now() };
+        }
+        if (sp.id === p2SavedId) {
+          return { ...sp, name: cleanP2, dupr: validDupr, updatedAt: Date.now() };
+        }
+        return sp;
+      });
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
+    }
+
+    setEditingDraftId(null);
   };
 
   // Auto-scroll player roster box to bottom whenever a player/team is added
@@ -388,6 +545,107 @@ export default function App() {
     upsertSavedPlayers([{ name: player.name, dupr: player.dupr, makeMe: true }]);
   };
 
+  // Start & Save editing an active session player (Rotating)
+  const handleStartEditActiveRotating = (p: Player) => {
+    setEditingActiveId(p.id);
+    setEditActiveName(p.name);
+    setEditActiveDupr(p.dupr !== undefined ? p.dupr.toString() : '');
+  };
+
+  const handleSaveEditActiveRotating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !isHost || !editingActiveId) return;
+    const cleanName = editActiveName.trim();
+    if (!cleanName) return;
+    const validDupr = parseOptionalDupr(editActiveDupr);
+
+    const target = session.players.find((p) => p.id === editingActiveId);
+    const updatedPlayers = session.players.map((p) => {
+      if (p.id !== editingActiveId) return p;
+      const nextPlayer: Player = { ...p, name: cleanName };
+      if (validDupr !== undefined) {
+        nextPlayer.dupr = validDupr;
+      } else {
+        delete nextPlayer.dupr;
+      }
+      return nextPlayer;
+    });
+
+    if (target?.savedId) {
+      const nextSaved = savedPlayers.map((sp) =>
+        sp.id === target.savedId
+          ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
+          : sp
+      );
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
+    }
+
+    const nextSession = { ...session, players: updatedPlayers };
+    setEditingActiveId(null);
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
+  // Start & Save editing an active session team (Fixed Partners)
+  const handleStartEditActiveFixedTeam = (teamKey: string, p1: Player, p2: Player) => {
+    setEditingActiveId(teamKey);
+    setEditActiveName(p1.name);
+    setEditActivePartnerName(p2.name);
+    setEditActiveDupr(p1.dupr !== undefined ? p1.dupr.toString() : '');
+  };
+
+  const handleSaveEditActiveFixedTeam = async (
+    e: React.FormEvent,
+    p1Id: string,
+    p2Id: string
+  ) => {
+    e.preventDefault();
+    if (!session || !isHost || !editingActiveId) return;
+    const cleanP1 = editActiveName.trim();
+    const cleanP2 = editActivePartnerName.trim();
+    if (!cleanP1 || !cleanP2) return;
+    const validDupr = parseOptionalDupr(editActiveDupr);
+
+    const p1Orig = session.players.find((p) => p.id === p1Id);
+    const p2Orig = session.players.find((p) => p.id === p2Id);
+
+    const updatedPlayers = session.players.map((p) => {
+      if (p.id === p1Id || p.id === p2Id) {
+        const nextPlayer: Player = {
+          ...p,
+          name: p.id === p1Id ? cleanP1 : cleanP2,
+        };
+        if (validDupr !== undefined) {
+          nextPlayer.dupr = validDupr;
+        } else {
+          delete nextPlayer.dupr;
+        }
+        return nextPlayer;
+      }
+      return p;
+    });
+
+    if (p1Orig?.savedId || p2Orig?.savedId) {
+      const nextSaved = savedPlayers.map((sp) => {
+        if (sp.id === p1Orig?.savedId) {
+          return { ...sp, name: cleanP1, dupr: validDupr, updatedAt: Date.now() };
+        }
+        if (sp.id === p2Orig?.savedId) {
+          return { ...sp, name: cleanP2, dupr: validDupr, updatedAt: Date.now() };
+        }
+        return sp;
+      });
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
+    }
+
+    const nextSession = { ...session, players: updatedPlayers };
+    setEditingActiveId(null);
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
   // Subscribe to live Firestore session
   useEffect(() => {
     if (!activeCode) return;
@@ -445,6 +703,7 @@ export default function App() {
     setActiveCode('');
     setSession(null);
     setError('');
+    setEditingActiveId(null);
     setView('landing');
   };
 
@@ -457,6 +716,7 @@ export default function App() {
   // Switch between Rotating & Fixed partner modes cleanly
   const handlePartnerFormatChange = (nextFormat: PartnerFormat) => {
     setDraftPlayers([]);
+    setEditingDraftId(null);
     setNewName('');
     setNewPartnerName('');
     setNewDupr('');
@@ -473,6 +733,7 @@ export default function App() {
 
   // Quick-add a saved player chip in Setup
   const handleQuickAddSavedPlayer = (sp: SavedPlayer) => {
+    if (editingSavedId === sp.id) return;
     if (settings.partnerFormat === 'fixed') {
       if (!newName.trim()) {
         setNewName(sp.name);
@@ -484,11 +745,7 @@ export default function App() {
         const firstSaved = savedPlayers.find(
           (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
         );
-        const parsedDupr = parseFloat(newDupr);
-        const teamDupr =
-          !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
-            ? Number(parsedDupr.toFixed(2))
-            : sp.dupr;
+        const teamDupr = parseOptionalDupr(newDupr) ?? sp.dupr;
 
         setDraftPlayers((prev) => [
           ...prev,
@@ -517,7 +774,6 @@ export default function App() {
       return;
     }
 
-    // Rotating mode: add directly to roster if not already added
     const alreadyAdded = draftPlayers.some(
       (p) => p.savedId === sp.id || p.name.toLowerCase() === sp.name.toLowerCase()
     );
@@ -540,12 +796,7 @@ export default function App() {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
-
-    const parsedDupr = parseFloat(newDupr);
-    const validDupr =
-      !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
-        ? Number(parsedDupr.toFixed(2))
-        : undefined;
+    const validDupr = parseOptionalDupr(newDupr);
 
     if (settings.partnerFormat === 'fixed') {
       const trimmedPartner = newPartnerName.trim();
@@ -600,7 +851,7 @@ export default function App() {
     setNewDupr('');
   };
 
-  // Parse bulk paste (supports single players or "Alex & Jordan 3.85" / "Alex / Jordan" in fixed mode)
+  // Parse bulk paste
   const handleBulkImport = () => {
     const lines = bulkText
       .split('\n')
@@ -807,11 +1058,7 @@ export default function App() {
   const handleAddLatePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !isHost || !newName.trim()) return;
-    const parsedDupr = parseFloat(newDupr);
-    const validDupr =
-      !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
-        ? Number(parsedDupr.toFixed(2))
-        : undefined;
+    const validDupr = parseOptionalDupr(newDupr);
 
     if (session.settings.partnerFormat === 'fixed') {
       if (!newPartnerName.trim()) return;
@@ -1382,7 +1629,7 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + CLAIM "ME" */}
+            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + INLINE EDITING + CLAIM "ME" */}
             {activeTab === 'players' && (
               <motion.div
                 key="players"
@@ -1441,14 +1688,72 @@ export default function App() {
                             const p1 = session.players[idx * 2];
                             const p2 = session.players[idx * 2 + 1];
                             if (!p1 || !p2) return null;
+                            const teamKey = p1.teamId || `${p1.id}_${p2.id}`;
+                            const isEditingThisTeam = editingActiveId === teamKey;
+
+                            if (isEditingThisTeam && isHost) {
+                              return (
+                                <form
+                                  key={teamKey}
+                                  onSubmit={(e) =>
+                                    handleSaveEditActiveFixedTeam(e, p1.id, p2.id)
+                                  }
+                                  className="p-3.5 bg-zinc-950/80 space-y-2"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      value={editActiveName}
+                                      onChange={(e) => setEditActiveName(e.target.value)}
+                                      placeholder="Player 1"
+                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                      autoFocus
+                                    />
+                                    <input
+                                      type="text"
+                                      value={editActivePartnerName}
+                                      onChange={(e) => setEditActivePartnerName(e.target.value)}
+                                      placeholder="Player 2"
+                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min="2"
+                                      max="8"
+                                      value={editActiveDupr}
+                                      onChange={(e) => setEditActiveDupr(e.target.value)}
+                                      placeholder="Team DUPR (opt)"
+                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingActiveId(null)}
+                                      className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </form>
+                              );
+                            }
+
                             return (
                               <motion.div
-                                key={p1.teamId || p1.id}
+                                key={teamKey}
                                 initial={{ opacity: 0, height: 0 }}
                                 animate={{ opacity: 1, height: 'auto' }}
                                 exit={{ opacity: 0, height: 0 }}
                                 transition={{ duration: 0.22 }}
-                                className="p-4 flex items-center justify-between gap-2"
+                                className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
                               >
                                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                                   <span
@@ -1485,6 +1790,19 @@ export default function App() {
                                     );
                                   })}
 
+                                  {isHost && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleStartEditActiveFixedTeam(teamKey, p1, p2)
+                                      }
+                                      className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                      title="Edit team names or DUPR"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+
                                   {isHost ? (
                                     <motion.button
                                       whileTap={{ scale: 0.93 }}
@@ -1517,6 +1835,51 @@ export default function App() {
                         )
                       : session.players.map((p) => {
                           const isPlayerMe = activeSessionMeId === p.id;
+                          const isEditingThisPlayer = editingActiveId === p.id;
+
+                          if (isEditingThisPlayer && isHost) {
+                            return (
+                              <form
+                                key={p.id}
+                                onSubmit={handleSaveEditActiveRotating}
+                                className="p-3.5 bg-zinc-950/80 flex items-center gap-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={editActiveName}
+                                  onChange={(e) => setEditActiveName(e.target.value)}
+                                  placeholder="Player name"
+                                  className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                  autoFocus
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="2"
+                                  max="8"
+                                  value={editActiveDupr}
+                                  onChange={(e) => setEditActiveDupr(e.target.value)}
+                                  placeholder="DUPR"
+                                  className="w-20 shrink-0 px-2.5 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                />
+                                <button
+                                  type="submit"
+                                  className="shrink-0 px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingActiveId(null)}
+                                  className="shrink-0 p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl cursor-pointer"
+                                  title="Cancel"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </form>
+                            );
+                          }
+
                           return (
                             <motion.div
                               key={p.id}
@@ -1541,7 +1904,7 @@ export default function App() {
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleClaimSessionPlayerAsMe(p)}
@@ -1555,6 +1918,17 @@ export default function App() {
                                   <User className="w-3 h-3" />
                                   <span>{isPlayerMe ? 'Me' : 'Mark Me'}</span>
                                 </button>
+
+                                {isHost && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditActiveRotating(p)}
+                                    className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                    title="Edit player name or DUPR"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
 
                                 {isHost ? (
                                   <motion.button
@@ -2018,9 +2392,9 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Saved Regulars Quick-Add Chips */}
+              {/* Saved Regulars Quick-Add Chips + Inline Editor */}
               {!showBulkPaste && availableSavedPlayers.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
                     <Bookmark className="w-3 h-3 text-lime-400/80" />
                     <span>
@@ -2042,7 +2416,9 @@ export default function App() {
                           }
                         }}
                         className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap transition cursor-pointer shrink-0 ${
-                          sp.isMe
+                          editingSavedId === sp.id
+                            ? 'bg-zinc-800 border-lime-400 text-white'
+                            : sp.isMe
                             ? 'bg-lime-400/15 border-lime-400/35 text-lime-300 hover:bg-lime-400/25'
                             : 'bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
                         }`}
@@ -2061,6 +2437,14 @@ export default function App() {
                         )}
                         <button
                           type="button"
+                          onClick={(e) => handleStartEditSavedPlayer(e, sp)}
+                          className="p-0.5 rounded-full text-zinc-500 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                          title={`Edit ${sp.name}`}
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={(e) => handleDeleteSavedPlayer(e, sp.id)}
                           className="p-0.5 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
                           title={`Remove ${sp.name} from saved players`}
@@ -2070,6 +2454,57 @@ export default function App() {
                       </div>
                     ))}
                   </div>
+
+                  {/* Inline Editor Bar for Selected Saved Regular */}
+                  {editingSavedId && (
+                    <form
+                      onSubmit={handleSaveEditedSavedPlayer}
+                      className="p-2.5 rounded-2xl bg-zinc-950 border border-lime-400/40 flex items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={editSavedName}
+                        onChange={(e) => setEditSavedName(e.target.value)}
+                        placeholder="Saved name"
+                        className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                        autoFocus
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="2.0"
+                        max="8.0"
+                        value={editSavedDupr}
+                        onChange={(e) => setEditSavedDupr(e.target.value)}
+                        placeholder="DUPR"
+                        className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSavedPlayerIsMe(editingSavedId)}
+                        className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                          savedPlayers.find((s) => s.id === editingSavedId)?.isMe
+                            ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                            : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-white'
+                        }`}
+                      >
+                        Me
+                      </button>
+                      <button
+                        type="submit"
+                        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSavedId(null)}
+                        className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
 
@@ -2162,7 +2597,7 @@ export default function App() {
                 </form>
               )}
 
-              {/* Animated Auto-Scrolling Roster List */}
+              {/* Animated Auto-Scrolling Roster List with Inline Editing */}
               {draftPlayers.length === 0 ? (
                 <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-white/10 bg-zinc-950/40">
                   <p className="text-sm text-zinc-400">
@@ -2186,41 +2621,111 @@ export default function App() {
                 >
                   <AnimatePresence initial={false}>
                     {isFixed
-                      ? draftFixedTeams.map((team, idx) => (
-                          <motion.div
-                            key={team.teamId}
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            exit={{ opacity: 0, height: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
-                                {idx + 1}.
-                              </span>
-                              <span className="font-medium text-zinc-100 truncate">
-                                {team.p1.name} & {team.p2.name}
-                              </span>
-                              {team.p1.dupr && (
-                                <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
-                                  {team.p1.dupr.toFixed(2)}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDraftPlayers((prev) =>
-                                  prev.filter((item) => item.teamId !== team.teamId)
-                                )
-                              }
-                              className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition shrink-0"
+                      ? draftFixedTeams.map((team, idx) => {
+                          const isEditingThisTeam = editingDraftId === team.teamId;
+
+                          if (isEditingThisTeam) {
+                            return (
+                              <form
+                                key={team.teamId}
+                                onSubmit={handleSaveEditDraftFixedTeam}
+                                className="p-3 bg-zinc-900 space-y-2"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={editDraftName}
+                                    onChange={(e) => setEditDraftName(e.target.value)}
+                                    placeholder="Player 1"
+                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                    autoFocus
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editDraftPartnerName}
+                                    onChange={(e) => setEditDraftPartnerName(e.target.value)}
+                                    placeholder="Player 2"
+                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="2.0"
+                                    max="8.0"
+                                    value={editDraftDupr}
+                                    onChange={(e) => setEditDraftDupr(e.target.value)}
+                                    placeholder="Team DUPR (opt)"
+                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingDraftId(null)}
+                                    className="px-2.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            );
+                          }
+
+                          return (
+                            <motion.div
+                              key={team.teamId}
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </motion.div>
-                        ))
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                                  {idx + 1}.
+                                </span>
+                                <span className="font-medium text-zinc-100 truncate">
+                                  {team.p1.name} & {team.p2.name}
+                                </span>
+                                {team.p1.dupr && (
+                                  <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                                    {team.p1.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleStartEditDraftFixedTeam(team.teamId, team.p1, team.p2)
+                                  }
+                                  className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
+                                  title="Edit team"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingDraftId === team.teamId) setEditingDraftId(null);
+                                    setDraftPlayers((prev) =>
+                                      prev.filter((item) => item.teamId !== team.teamId)
+                                    );
+                                  }}
+                                  className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </motion.div>
+                          );
+                        })
                       : draftPlayers.map((p, idx) => {
                           const linkedSaved = savedPlayers.find(
                             (sp) =>
@@ -2228,6 +2733,49 @@ export default function App() {
                               sp.name.toLowerCase() === p.name.toLowerCase()
                           );
                           const isMe = Boolean(linkedSaved?.isMe);
+                          const isEditingThisDraft = editingDraftId === p.id;
+
+                          if (isEditingThisDraft) {
+                            return (
+                              <form
+                                key={p.id}
+                                onSubmit={handleSaveEditDraftRotating}
+                                className="p-3 bg-zinc-900 flex items-center gap-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={editDraftName}
+                                  onChange={(e) => setEditDraftName(e.target.value)}
+                                  placeholder="Player name"
+                                  className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                  autoFocus
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="2.0"
+                                  max="8.0"
+                                  value={editDraftDupr}
+                                  onChange={(e) => setEditDraftDupr(e.target.value)}
+                                  placeholder="DUPR"
+                                  className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                />
+                                <button
+                                  type="submit"
+                                  className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingDraftId(null)}
+                                  className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </form>
+                            );
+                          }
 
                           return (
                             <motion.div
@@ -2266,11 +2814,20 @@ export default function App() {
                                 )}
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => handleStartEditDraftRotating(p)}
+                                  className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
+                                  title="Edit player"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingDraftId === p.id) setEditingDraftId(null);
                                     setDraftPlayers((prev) =>
                                       prev.filter((item) => item.id !== p.id)
-                                    )
-                                  }
+                                    );
+                                  }}
                                   className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
                                 >
                                   <Trash2 className="w-4 h-4" />
