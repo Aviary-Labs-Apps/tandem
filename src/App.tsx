@@ -77,10 +77,17 @@ interface DraftSetupSnapshot {
   updatedAt: number;
 }
 
+interface MeProfile {
+  name: string;
+  dupr?: number;
+  savedId?: string;
+}
+
 const SAVED_PLAYERS_KEY = 'tandem_saved_players';
 const MY_STATS_KEY = 'tandem_my_stats';
 const RECENT_SESSIONS_KEY = 'tandem_recent_sessions';
 const DRAFT_SETUP_KEY = 'tandem_draft_setup';
+const ME_PROFILE_KEY = 'tandem_me_profile';
 
 const DEFAULT_TITLE = 'Open Play Round Robin';
 
@@ -93,6 +100,27 @@ const DEFAULT_SETTINGS: SessionSettings = {
   targetRounds: 6,
   crowdScoring: false,
 };
+
+function getSavedMeProfile(): MeProfile | null {
+  try {
+    const raw = localStorage.getItem(ME_PROFILE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistMeProfile(profile: MeProfile | null) {
+  try {
+    if (!profile) {
+      localStorage.removeItem(ME_PROFILE_KEY);
+    } else {
+      localStorage.setItem(ME_PROFILE_KEY, JSON.stringify(profile));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function getSavedDraftSetup(): DraftSetupSnapshot | null {
   try {
@@ -240,6 +268,13 @@ export default function App() {
   const [sessionMeOverride, setSessionMeOverride] = useState<Record<string, string>>({});
   // Tracks draft player IDs marked as "Me" before a SavedPlayer entry exists
   const [draftMePlayerId, setDraftMePlayerId] = useState<string | null>(null);
+  // Persisted "Me" identity (survives even if user marked "Me" during setup and hit back without bookmarking)
+  const [meProfile, setMeProfile] = useState<MeProfile | null>(() => {
+    const stored = getSavedMeProfile();
+    if (stored) return stored;
+    const savedMe = getSavedPlayers().find((sp) => sp.isMe);
+    return savedMe ? { name: savedMe.name, dupr: savedMe.dupr, savedId: savedMe.id } : null;
+  });
 
   // In-progress setup snapshot (preserved only when exiting setup via back arrow)
   const [savedDraftSetup, setSavedDraftSetup] = useState<DraftSetupSnapshot | null>(
@@ -289,6 +324,23 @@ export default function App() {
     () => savedPlayers.find((sp) => sp.isMe),
     [savedPlayers]
   );
+
+  // Unified active "Me" identity (preferring SavedPlayer marked isMe, falling back to persisted meProfile)
+  const resolvedMeProfile = useMemo<MeProfile | null>(() => {
+    if (mySavedProfile) {
+      return {
+        name: mySavedProfile.name,
+        dupr: mySavedProfile.dupr,
+        savedId: mySavedProfile.id,
+      };
+    }
+    return meProfile;
+  }, [mySavedProfile, meProfile]);
+
+  const updateMeProfile = (next: MeProfile | null) => {
+    setMeProfile(next);
+    persistMeProfile(next);
+  };
 
   const resetSetupFormState = () => {
     setTitle(DEFAULT_TITLE);
@@ -396,6 +448,10 @@ export default function App() {
       setSavedPlayers(next);
       persistSavedPlayers(next);
 
+      if (existing.isMe) {
+        updateMeProfile({ name: existing.name, dupr: existing.dupr });
+      }
+
       if (options?.isDraft) {
         setDraftPlayers((prev) =>
           prev.map((dp) => (dp.id === player.id ? { ...dp, savedId: undefined } : dp))
@@ -405,8 +461,13 @@ export default function App() {
     }
 
     // Save to Saved Regulars (or update if already present)
-    const makeMe = Boolean(options?.makeMe || draftMePlayerId === player.id);
-    let next = makeMe
+    const isThisPlayerMe = Boolean(
+      options?.makeMe ||
+        draftMePlayerId === player.id ||
+        (resolvedMeProfile &&
+          resolvedMeProfile.name.trim().toLowerCase() === player.name.trim().toLowerCase())
+    );
+    let next = isThisPlayerMe
       ? savedPlayers.map((sp) => ({ ...sp, isMe: false }))
       : [...savedPlayers];
 
@@ -416,7 +477,7 @@ export default function App() {
         ...existing,
         name: player.name.trim(),
         dupr: player.dupr !== undefined ? player.dupr : existing.dupr,
-        isMe: makeMe ? true : existing.isMe,
+        isMe: isThisPlayerMe ? true : existing.isMe,
         updatedAt: Date.now(),
       };
       next = next.map((sp) => (sp.id === existing.id ? savedEntry : sp));
@@ -425,10 +486,18 @@ export default function App() {
         id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         name: player.name.trim(),
         dupr: player.dupr,
-        isMe: makeMe,
+        isMe: isThisPlayerMe,
         updatedAt: Date.now(),
       };
       next.push(savedEntry);
+    }
+
+    if (isThisPlayerMe) {
+      updateMeProfile({
+        name: savedEntry.name,
+        dupr: savedEntry.dupr,
+        savedId: savedEntry.id,
+      });
     }
 
     next.sort((a, b) => {
@@ -463,6 +532,7 @@ export default function App() {
     if (!cleanName) return;
     const validDupr = parseOptionalDupr(editSavedDupr);
 
+    const targetSp = savedPlayers.find((sp) => sp.id === editingSavedId);
     const next = savedPlayers.map((sp) =>
       sp.id === editingSavedId
         ? {
@@ -475,6 +545,10 @@ export default function App() {
     );
     setSavedPlayers(next);
     persistSavedPlayers(next);
+
+    if (targetSp?.isMe) {
+      updateMeProfile({ name: cleanName, dupr: validDupr, savedId: targetSp.id });
+    }
 
     setDraftPlayers((prev) =>
       prev.map((dp) =>
@@ -501,9 +575,15 @@ export default function App() {
     }));
     setSavedPlayers(next);
     persistSavedPlayers(next);
+
+    if (willBeMe) {
+      updateMeProfile({ name: target.name, dupr: target.dupr, savedId: target.id });
+    } else {
+      updateMeProfile(null);
+    }
   };
 
-  // Toggle "Me" on a draft player in Setup (works whether or not they are saved to regulars)
+  // Toggle "Me" on a draft player in Setup (persists meProfile even if user hits back without saving to regulars)
   const handleToggleDraftPlayerMe = (p: Player) => {
     const linkedSaved = findSavedMatch(p);
     if (linkedSaved) {
@@ -513,21 +593,47 @@ export default function App() {
       return;
     }
 
-    const willBeMe = draftMePlayerId !== p.id;
+    const isCurrentlyMe =
+      draftMePlayerId === p.id ||
+      (!mySavedProfile &&
+        resolvedMeProfile?.name.trim().toLowerCase() === p.name.trim().toLowerCase());
+    const willBeMe = !isCurrentlyMe;
+
     setDraftMePlayerId(willBeMe ? p.id : null);
-    if (willBeMe && mySavedProfile) {
-      const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
+    if (willBeMe) {
+      updateMeProfile({ name: p.name.trim(), dupr: p.dupr });
+      if (mySavedProfile) {
+        const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
+        setSavedPlayers(next);
+        persistSavedPlayers(next);
+      }
+    } else {
+      updateMeProfile(null);
     }
   };
 
   const handleDeleteSavedPlayer = (e: React.MouseEvent, savedId: string) => {
     e.stopPropagation();
     if (editingSavedId === savedId) setEditingSavedId(null);
+    const removed = savedPlayers.find((sp) => sp.id === savedId);
     const next = savedPlayers.filter((sp) => sp.id !== savedId);
     setSavedPlayers(next);
     persistSavedPlayers(next);
+
+    if (removed?.isMe) {
+      updateMeProfile(null);
+    }
+  };
+
+  const handleClearMeProfile = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    updateMeProfile(null);
+    setDraftMePlayerId(null);
+    if (mySavedProfile) {
+      const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+    }
   };
 
   // Start editing a draft player (rotating) or draft team (fixed) in Setup
@@ -550,6 +656,14 @@ export default function App() {
         p.id === editingDraftId ? { ...p, name: cleanName, dupr: validDupr } : p
       )
     );
+
+    if (
+      target &&
+      (draftMePlayerId === target.id ||
+        resolvedMeProfile?.name.trim().toLowerCase() === target.name.trim().toLowerCase())
+    ) {
+      updateMeProfile({ name: cleanName, dupr: validDupr, savedId: target.savedId });
+    }
 
     if (target?.savedId) {
       const nextSaved = savedPlayers.map((sp) =>
@@ -651,16 +765,18 @@ export default function App() {
       const exists = session.players.some((p) => p.id === mySummaries[session.code].playerId);
       if (exists) return mySummaries[session.code].playerId;
     }
-    if (mySavedProfile) {
-      const bySavedId = session.players.find((p) => p.savedId === mySavedProfile.id);
-      if (bySavedId) return bySavedId.id;
+    if (resolvedMeProfile) {
+      if (resolvedMeProfile.savedId) {
+        const bySavedId = session.players.find((p) => p.savedId === resolvedMeProfile.savedId);
+        if (bySavedId) return bySavedId.id;
+      }
       const byName = session.players.find(
-        (p) => p.name.trim().toLowerCase() === mySavedProfile.name.trim().toLowerCase()
+        (p) => p.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase()
       );
       if (byName) return byName.id;
     }
     return undefined;
-  }, [session, sessionMeOverride, mySummaries, mySavedProfile]);
+  }, [session, sessionMeOverride, mySummaries, resolvedMeProfile]);
 
   // Sync "Me" match stats into localStorage whenever active session scores update
   useEffect(() => {
@@ -718,6 +834,12 @@ export default function App() {
 
     setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
     const existingSaved = findSavedMatch(player);
+    updateMeProfile({
+      name: player.name.trim(),
+      dupr: player.dupr,
+      savedId: existingSaved?.id,
+    });
+
     if (existingSaved) {
       const next = savedPlayers.map((sp) => ({
         ...sp,
@@ -753,6 +875,10 @@ export default function App() {
       }
       return nextPlayer;
     });
+
+    if (target?.id === activeSessionMeId) {
+      updateMeProfile({ name: cleanName, dupr: validDupr, savedId: target.savedId });
+    }
 
     if (target?.savedId) {
       const nextSaved = savedPlayers.map((sp) =>
@@ -915,6 +1041,76 @@ export default function App() {
     }));
   };
 
+  // Quick-add "Me" profile chip in Setup (works even if "Me" isn't in Saved Regulars)
+  const handleQuickAddMeProfile = () => {
+    if (!resolvedMeProfile) return;
+    if (settings.partnerFormat === 'fixed') {
+      if (!newName.trim()) {
+        setNewName(resolvedMeProfile.name);
+        if (resolvedMeProfile.dupr && !newDupr) {
+          setNewDupr(resolvedMeProfile.dupr.toString());
+        }
+        return;
+      }
+      if (
+        !newPartnerName.trim() &&
+        newName.trim().toLowerCase() !== resolvedMeProfile.name.trim().toLowerCase()
+      ) {
+        const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const firstSaved = savedPlayers.find(
+          (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
+        );
+        const teamDupr = parseOptionalDupr(newDupr) ?? resolvedMeProfile.dupr;
+        const mePlayerId = `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`;
+
+        setDraftPlayers((prev) => [
+          ...prev,
+          {
+            id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
+            name: newName.trim(),
+            dupr: firstSaved?.dupr ?? teamDupr,
+            active: true,
+            teamId,
+            savedId: firstSaved?.id,
+          },
+          {
+            id: mePlayerId,
+            name: resolvedMeProfile.name,
+            dupr: resolvedMeProfile.dupr ?? teamDupr,
+            active: true,
+            teamId,
+            savedId: resolvedMeProfile.savedId,
+          },
+        ]);
+        setDraftMePlayerId(mePlayerId);
+        setNewName('');
+        setNewPartnerName('');
+        setNewDupr('');
+      }
+      return;
+    }
+
+    const alreadyAdded = draftPlayers.some(
+      (p) =>
+        (resolvedMeProfile.savedId && p.savedId === resolvedMeProfile.savedId) ||
+        p.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase()
+    );
+    if (alreadyAdded) return;
+
+    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setDraftPlayers((prev) => [
+      ...prev,
+      {
+        id: newId,
+        name: resolvedMeProfile.name,
+        dupr: resolvedMeProfile.dupr,
+        active: true,
+        savedId: resolvedMeProfile.savedId,
+      },
+    ]);
+    setDraftMePlayerId(newId);
+  };
+
   // Quick-add a saved player chip in Setup
   const handleQuickAddSavedPlayer = (sp: SavedPlayer) => {
     if (editingSavedId === sp.id) return;
@@ -963,16 +1159,20 @@ export default function App() {
     );
     if (alreadyAdded) return;
 
+    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setDraftPlayers((prev) => [
       ...prev,
       {
-        id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: newId,
         name: sp.name,
         dupr: sp.dupr,
         active: true,
         savedId: sp.id,
       },
     ]);
+    if (sp.isMe) {
+      setDraftMePlayerId(newId);
+    }
   };
 
   // Add single player OR fixed partner pair in setup (does NOT auto-save to Saved Regulars)
@@ -1022,16 +1222,23 @@ export default function App() {
       (s) => s.name.toLowerCase() === trimmed.toLowerCase()
     );
 
+    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setDraftPlayers((prev) => [
       ...prev,
       {
-        id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: newId,
         name: trimmed,
         dupr: validDupr,
         active: true,
         savedId: existingSp?.id,
       },
     ]);
+    if (
+      resolvedMeProfile &&
+      resolvedMeProfile.name.trim().toLowerCase() === trimmed.toLowerCase()
+    ) {
+      setDraftMePlayerId(newId);
+    }
     setNewName('');
     setNewDupr('');
   };
@@ -1155,9 +1362,18 @@ export default function App() {
       setSavedDraftSetup(null);
       persistDraftSetup(null);
 
-      // If user marked an unsaved draft player as "Me", carry that override into the live session
+      // Carry "Me" override into the live session if marked
       if (draftMePlayerId) {
         setSessionMeOverride((prev) => ({ ...prev, [created.code]: draftMePlayerId }));
+      } else if (resolvedMeProfile) {
+        const matched = created.players.find(
+          (p) =>
+            (resolvedMeProfile.savedId && p.savedId === resolvedMeProfile.savedId) ||
+            p.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase()
+        );
+        if (matched) {
+          setSessionMeOverride((prev) => ({ ...prev, [created.code]: matched.id }));
+        }
       }
 
       resetSetupFormState();
@@ -2249,9 +2465,26 @@ export default function App() {
     const neededPlayers = Math.max(0, 4 - draftPlayers.length);
     const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
 
-    // Filter saved players that aren't already in draftPlayers
+    // Check whether the resolved "Me" profile is already added to draftPlayers
+    const isMeAlreadyInDraft = resolvedMeProfile
+      ? draftPlayers.some(
+          (dp) =>
+            (resolvedMeProfile.savedId && dp.savedId === resolvedMeProfile.savedId) ||
+            dp.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase()
+        )
+      : false;
+
+    const showStandaloneMeChip = Boolean(resolvedMeProfile && !isMeAlreadyInDraft);
+
+    // Filter saved players that aren't already in draftPlayers (and exclude duplicate if shown via standalone Me chip)
     const availableSavedPlayers = savedPlayers.filter(
       (sp) =>
+        !(
+          showStandaloneMeChip &&
+          resolvedMeProfile &&
+          (sp.id === resolvedMeProfile.savedId ||
+            sp.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase())
+        ) &&
         !draftPlayers.some(
           (dp) => dp.savedId === sp.id || dp.name.toLowerCase() === sp.name.toLowerCase()
         )
@@ -2600,17 +2833,54 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Saved Regulars Quick-Add Chips + Inline Editor */}
-              {!showBulkPaste && availableSavedPlayers.length > 0 && (
+              {/* Quick-Add Bar: Distinct "Me" Chip + Saved Regulars Chips */}
+              {!showBulkPaste && (showStandaloneMeChip || availableSavedPlayers.length > 0) && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
                     <Bookmark className="w-3 h-3 text-lime-400/80" />
                     <span>
-                      Saved Regulars{' '}
-                      {isFixed ? '(tap 2 to pair)' : '(tap to quick-add)'}:
+                      Quick-Add{' '}
+                      {isFixed ? '(tap 2 to pair)' : '(tap to add to roster)'}:
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {/* Distinct "Me" Quick-Add Chip (persists even if not bookmarked to Regulars) */}
+                    {showStandaloneMeChip && resolvedMeProfile && (
+                      <div
+                        onClick={handleQuickAddMeProfile}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleQuickAddMeProfile();
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-semibold border border-lime-400/60 bg-lime-400/20 text-lime-200 hover:bg-lime-400/30 shadow-sm shadow-lime-400/10 whitespace-nowrap transition cursor-pointer shrink-0"
+                        title="Quick-add yourself to the roster"
+                      >
+                        <User className="w-3.5 h-3.5 text-lime-300" />
+                        <span>{resolvedMeProfile.name}</span>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-lime-400 text-zinc-950">
+                          Me
+                        </span>
+                        {resolvedMeProfile.dupr && (
+                          <span className="text-[10px] font-mono text-lime-300/80">
+                            {resolvedMeProfile.dupr.toFixed(2)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleClearMeProfile}
+                          className="p-0.5 rounded-full text-lime-300/70 hover:text-rose-300 hover:bg-black/20 transition cursor-pointer"
+                          title="Clear saved Me profile"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Standard Saved Regulars Chips */}
                     {availableSavedPlayers.map((sp) => (
                       <div
                         key={sp.id}
@@ -2626,18 +2896,11 @@ export default function App() {
                         className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap transition cursor-pointer shrink-0 ${
                           editingSavedId === sp.id
                             ? 'bg-zinc-800 border-lime-400 text-white'
-                            : sp.isMe
-                            ? 'bg-lime-400/15 border-lime-400/35 text-lime-300 hover:bg-lime-400/25'
                             : 'bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
                         }`}
                       >
                         <Plus className="w-3 h-3 text-lime-400" />
                         <span>{sp.name}</span>
-                        {sp.isMe && (
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.2 rounded-full bg-lime-400 text-zinc-950">
-                            Me
-                          </span>
-                        )}
                         {sp.dupr && (
                           <span className="text-[10px] font-mono text-zinc-500">
                             {sp.dupr.toFixed(2)}
@@ -2937,7 +3200,13 @@ export default function App() {
                       : draftPlayers.map((p, idx) => {
                           const linkedSaved = findSavedMatch(p);
                           const isSavedRegular = Boolean(linkedSaved);
-                          const isMe = Boolean(linkedSaved?.isMe || draftMePlayerId === p.id);
+                          const isMe = Boolean(
+                            linkedSaved?.isMe ||
+                              draftMePlayerId === p.id ||
+                              (resolvedMeProfile &&
+                                resolvedMeProfile.name.trim().toLowerCase() ===
+                                  p.name.trim().toLowerCase())
+                          );
                           const isEditingThisDraft = editingDraftId === p.id;
 
                           if (isEditingThisDraft) {
@@ -3152,7 +3421,9 @@ export default function App() {
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400">
                   <User className="w-3.5 h-3.5" />
                   <span>
-                    {mySavedProfile ? `${mySavedProfile.name}'s Stats` : 'Your Lifetime Stats'}
+                    {resolvedMeProfile
+                      ? `${resolvedMeProfile.name}'s Stats`
+                      : 'Your Lifetime Stats'}
                   </span>
                 </div>
                 <span className="text-[11px] text-zinc-500">
