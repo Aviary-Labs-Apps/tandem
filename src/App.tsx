@@ -21,9 +21,11 @@ import {
   Clock,
   ChevronDown,
   X,
+  Crown,
 } from 'lucide-react';
 import {
   MatchmakingMode,
+  PartnerFormat,
   Player,
   RoundGenerationMode,
   ScoringFormat,
@@ -79,6 +81,14 @@ function removeRecentSessionFromStorage(code: string): RecentSession[] {
   }
 }
 
+function parseCourtLabels(input: string, count: number): string[] {
+  const parts = input
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Array.from({ length: count }, (_, idx) => parts[idx] || String(idx + 1));
+}
+
 const springSmooth = {
   type: 'spring' as const,
   stiffness: 380,
@@ -104,10 +114,12 @@ export default function App() {
   const [error, setError] = useState<string>('');
   const [recentSessions, setRecentSessions] = useState<RecentSession[]>(getRecentSessions);
 
-  // Setup state (starts clean with empty player list)
+  // Setup state
   const [title, setTitle] = useState('Open Play Round Robin');
+  const [courtNumbersInput, setCourtNumbersInput] = useState('');
   const [draftPlayers, setDraftPlayers] = useState<Player[]>([]);
   const [newName, setNewName] = useState('');
+  const [newPartnerName, setNewPartnerName] = useState('');
   const [newDupr, setNewDupr] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
@@ -118,6 +130,7 @@ export default function App() {
 
   const [settings, setSettings] = useState<SessionSettings>({
     courts: 2,
+    partnerFormat: 'rotating',
     mode: 'balanced_dupr',
     scoring: '11_win2',
     roundMode: 'endless',
@@ -131,7 +144,7 @@ export default function App() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Auto-scroll player roster box to bottom whenever a player is added
+  // Auto-scroll player roster box to bottom whenever a player/team is added
   useEffect(() => {
     if (draftPlayers.length > prevPlayerCountRef.current && rosterListRef.current) {
       const el = rosterListRef.current;
@@ -201,10 +214,15 @@ export default function App() {
 
   // Keep selected round synced when new round is added
   useEffect(() => {
-    if (session && session.rounds.length > 0 && session.settings.roundMode === 'endless') {
+    if (
+      session &&
+      session.rounds.length > 0 &&
+      (session.settings.roundMode === 'endless' ||
+        session.settings.mode === 'king_of_the_court')
+    ) {
       setSelectedRoundIdx(session.rounds.length - 1);
     }
-  }, [session?.rounds.length, session?.settings.roundMode]);
+  }, [session?.rounds.length, session?.settings.roundMode, session?.settings.mode]);
 
   const handleReturnHome = () => {
     window.history.pushState({}, '', window.location.pathname);
@@ -220,16 +238,61 @@ export default function App() {
     setRecentSessions(updated);
   };
 
-  // Add single player in setup
+  // Switch between Rotating & Fixed partner modes cleanly
+  const handlePartnerFormatChange = (nextFormat: PartnerFormat) => {
+    setDraftPlayers([]);
+    setNewName('');
+    setNewPartnerName('');
+    setNewDupr('');
+    setSettings((s) => ({
+      ...s,
+      partnerFormat: nextFormat,
+      mode:
+        nextFormat === 'fixed' &&
+        (s.mode === 'balanced_dupr' || s.mode === 'tiered_dupr')
+          ? 'social_mix'
+          : s.mode,
+    }));
+  };
+
+  // Add single player OR fixed partner pair in setup
   const handleAddDraftPlayer = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
+
     const parsedDupr = parseFloat(newDupr);
     const validDupr =
       !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
         ? Number(parsedDupr.toFixed(2))
         : undefined;
+
+    if (settings.partnerFormat === 'fixed') {
+      const trimmedPartner = newPartnerName.trim();
+      if (!trimmedPartner) return;
+      const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      setDraftPlayers((prev) => [
+        ...prev,
+        {
+          id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
+          name: trimmed,
+          dupr: validDupr,
+          active: true,
+          teamId,
+        },
+        {
+          id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
+          name: trimmedPartner,
+          dupr: validDupr,
+          active: true,
+          teamId,
+        },
+      ]);
+      setNewName('');
+      setNewPartnerName('');
+      setNewDupr('');
+      return;
+    }
 
     setDraftPlayers((prev) => [
       ...prev,
@@ -244,12 +307,52 @@ export default function App() {
     setNewDupr('');
   };
 
-  // Parse bulk paste (e.g. "Alex 3.85" or "Jordan")
+  // Parse bulk paste (supports single players or "Alex & Jordan 3.85" / "Alex / Jordan" in fixed mode)
   const handleBulkImport = () => {
     const lines = bulkText
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
+
+    if (settings.partnerFormat === 'fixed') {
+      const parsedPairs: Player[] = [];
+      lines.forEach((line, i) => {
+        const duprMatch = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
+        const rawNames = duprMatch ? duprMatch[1].trim() : line;
+        const duprVal = duprMatch ? Number(parseFloat(duprMatch[2]).toFixed(2)) : undefined;
+        const parts = rawNames
+          .split(/\s*(?:&|\/|\+|,|\band\b)\s*/i)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        if (parts.length >= 2) {
+          const teamId = `team_${Date.now()}_${i}`;
+          parsedPairs.push(
+            {
+              id: `p_${Date.now()}_${i}_a`,
+              name: parts[0],
+              dupr: duprVal,
+              active: true,
+              teamId,
+            },
+            {
+              id: `p_${Date.now()}_${i}_b`,
+              name: parts[1],
+              dupr: duprVal,
+              active: true,
+              teamId,
+            }
+          );
+        }
+      });
+
+      if (parsedPairs.length > 0) {
+        setDraftPlayers((prev) => [...prev, ...parsedPairs]);
+        setBulkText('');
+        setShowBulkPaste(false);
+      }
+      return;
+    }
 
     const parsed: Player[] = lines.map((line, i) => {
       const match = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
@@ -278,22 +381,35 @@ export default function App() {
   // Create session & generate initial round(s)
   const handleStartRoundRobin = async () => {
     if (draftPlayers.length < 4) {
-      setError('Add at least 4 players to start a doubles round robin.');
+      setError(
+        settings.partnerFormat === 'fixed'
+          ? 'Add at least 2 fixed teams (4 players) to start.'
+          : 'Add at least 4 players to start a doubles round robin.'
+      );
       return;
     }
     setLoading(true);
     setError('');
     try {
+      const labels = parseCourtLabels(courtNumbersInput, settings.courts);
+      const finalSettings: SessionSettings = {
+        ...settings,
+        courtLabels: labels,
+      };
+
       const initialRounds = generateInitialRounds(
         draftPlayers,
-        settings.courts,
-        settings.mode,
-        settings.roundMode,
-        settings.targetRounds
+        finalSettings.courts,
+        finalSettings.mode,
+        finalSettings.roundMode,
+        finalSettings.targetRounds,
+        finalSettings.partnerFormat,
+        labels
       );
+
       const created = await createSession({
         title: title.trim() || 'Tandem Round Robin',
-        settings,
+        settings: finalSettings,
         players: draftPlayers,
         rounds: initialRounds,
       });
@@ -351,7 +467,9 @@ export default function App() {
       session.players,
       session.rounds,
       session.settings.courts,
-      session.settings.mode
+      session.settings.mode,
+      session.settings.partnerFormat || 'rotating',
+      session.settings.courtLabels
     );
     const nextSession = {
       ...session,
@@ -362,18 +480,22 @@ export default function App() {
     await syncSession(nextSession);
   };
 
-  // Toggle player active/resting mid-session
-  const handleTogglePlayerActive = async (playerId: string) => {
+  // Toggle player (or fixed team) active/resting mid-session
+  const handleTogglePlayerActive = async (player: Player) => {
     if (!session || !isHost) return;
-    const updatedPlayers = session.players.map((p) =>
-      p.id === playerId ? { ...p, active: !p.active } : p
-    );
+    const nextState = !player.active;
+    const updatedPlayers = session.players.map((p) => {
+      if (player.teamId && p.teamId === player.teamId) {
+        return { ...p, active: nextState };
+      }
+      return p.id === player.id ? { ...p, active: nextState } : p;
+    });
     const nextSession = { ...session, players: updatedPlayers };
     setSession(nextSession);
     await syncSession(nextSession);
   };
 
-  // Add late player mid-session
+  // Add late player or late fixed team mid-session
   const handleAddLatePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !isHost || !newName.trim()) return;
@@ -382,6 +504,35 @@ export default function App() {
       !isNaN(parsedDupr) && parsedDupr >= 2.0 && parsedDupr <= 8.0
         ? Number(parsedDupr.toFixed(2))
         : undefined;
+
+    if (session.settings.partnerFormat === 'fixed') {
+      if (!newPartnerName.trim()) return;
+      const teamId = `team_${Date.now()}`;
+      const p1: Player = {
+        id: `p_${Date.now()}_a`,
+        name: newName.trim(),
+        dupr: validDupr,
+        active: true,
+        teamId,
+      };
+      const p2: Player = {
+        id: `p_${Date.now()}_b`,
+        name: newPartnerName.trim(),
+        dupr: validDupr,
+        active: true,
+        teamId,
+      };
+      const nextSession = {
+        ...session,
+        players: [...session.players, p1, p2],
+      };
+      setNewName('');
+      setNewPartnerName('');
+      setNewDupr('');
+      setSession(nextSession);
+      await syncSession(nextSession);
+      return;
+    }
 
     const newPlayer: Player = {
       id: `p_${Date.now()}`,
@@ -425,6 +576,19 @@ export default function App() {
     return map;
   }, [session]);
 
+  // Group draft players into fixed teams for Setup preview
+  const draftFixedTeams = useMemo(() => {
+    const teams: Array<{ teamId: string; p1: Player; p2: Player }> = [];
+    for (let i = 0; i + 1 < draftPlayers.length; i += 2) {
+      teams.push({
+        teamId: draftPlayers[i].teamId || `t_${i}`,
+        p1: draftPlayers[i],
+        p2: draftPlayers[i + 1],
+      });
+    }
+    return teams;
+  }, [draftPlayers]);
+
   const shareUrl = session
     ? `${window.location.origin}${window.location.pathname}?code=${session.code}`
     : '';
@@ -440,11 +604,18 @@ export default function App() {
   // ============================================================================
   if (view === 'session' && session) {
     const currentRound = session.rounds[selectedRoundIdx];
+    const isFixedSession = session.settings.partnerFormat === 'fixed';
+    const isKotcSession = session.settings.mode === 'king_of_the_court';
 
     const tabs = [
       { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
       { id: 'standings' as const, label: 'Leaderboard' },
-      { id: 'players' as const, label: `Players (${session.players.length})` },
+      {
+        id: 'players' as const,
+        label: isFixedSession
+          ? `Teams (${Math.floor(session.players.length / 2)})`
+          : `Players (${session.players.length})`,
+      },
     ];
 
     return (
@@ -471,7 +642,7 @@ export default function App() {
                     {session.code}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-zinc-400 mt-0.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5">
                   {isHost ? (
                     <span className="inline-flex items-center gap-1 text-lime-400 font-medium">
                       <ShieldCheck className="w-3.5 h-3.5" /> Host
@@ -482,7 +653,17 @@ export default function App() {
                     </span>
                   )}
                   <span className="text-zinc-600">•</span>
-                  <span>{session.players.filter((p) => p.active).length} active</span>
+                  <span>
+                    {isFixedSession
+                      ? `${Math.floor(session.players.filter((p) => p.active).length / 2)} active teams`
+                      : `${session.players.filter((p) => p.active).length} active`}
+                  </span>
+                  {isKotcSession && (
+                    <>
+                      <span className="text-zinc-600">•</span>
+                      <span className="text-amber-300 font-medium">King of the Court</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -491,7 +672,7 @@ export default function App() {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => setShowShareModal(true)}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
             >
               <Share2 className="w-4 h-4 text-lime-400" />
               <span>Share</span>
@@ -569,6 +750,12 @@ export default function App() {
                     const bWon =
                       match.scoreA !== null && match.scoreB !== null && match.scoreB > match.scoreA;
                     const servingTeam = match.firstServe || 'A';
+                    const displayCourt =
+                      match.courtLabel ||
+                      session.settings.courtLabels?.[match.court - 1] ||
+                      String(match.court);
+                    const isChallenge =
+                      match.isChallengeCourt ?? (isKotcSession && matchIdx === 0);
 
                     return (
                       <motion.div
@@ -580,13 +767,22 @@ export default function App() {
                           delay: matchIdx * 0.05,
                           ease: easeApple,
                         }}
-                        className="bg-zinc-900/90 rounded-3xl border border-white/10 shadow-lg shadow-black/20 overflow-hidden"
+                        className={`bg-zinc-900/90 rounded-3xl border shadow-lg shadow-black/20 overflow-hidden ${
+                          isChallenge ? 'border-amber-400/35' : 'border-white/10'
+                        }`}
                       >
                         {/* Court Card Header */}
-                        <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between bg-white/[0.02]">
-                          <span className="text-xs font-bold uppercase tracking-wider text-lime-400">
-                            Court {match.court}
-                          </span>
+                        <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between gap-2 bg-white/[0.02]">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-lime-400">
+                              Court {displayCourt}
+                            </span>
+                            {isChallenge && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                                <Crown className="w-3 h-3" /> Challenge Court
+                              </span>
+                            )}
+                          </div>
                           <AnimatePresence>
                             {match.completed && (
                               <motion.span
@@ -721,7 +917,7 @@ export default function App() {
                   </motion.div>
                 )}
 
-                {/* Host Next Round Pill CTA (Text Only) */}
+                {/* Host Next Round Pill CTA */}
                 {isHost && selectedRoundIdx === session.rounds.length - 1 && (
                   <motion.button
                     whileHover={{ scale: 1.01 }}
@@ -823,15 +1019,24 @@ export default function App() {
                 {isHost && (
                   <form
                     onSubmit={handleAddLatePlayer}
-                    className="bg-zinc-900/90 p-3.5 rounded-3xl border border-white/10 flex gap-2"
+                    className="bg-zinc-900/90 p-3.5 rounded-3xl border border-white/10 flex flex-wrap sm:flex-nowrap gap-2"
                   >
                     <input
                       type="text"
-                      placeholder="Add late player..."
+                      placeholder={isFixedSession ? 'Player 1...' : 'Add late player...'}
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      className="flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                      className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
                     />
+                    {isFixedSession && (
+                      <input
+                        type="text"
+                        placeholder="Player 2..."
+                        value={newPartnerName}
+                        onChange={(e) => setNewPartnerName(e.target.value)}
+                        className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                      />
+                    )}
                     <input
                       type="number"
                       step="0.01"
@@ -840,12 +1045,12 @@ export default function App() {
                       placeholder="DUPR"
                       value={newDupr}
                       onChange={(e) => setNewDupr(e.target.value)}
-                      className="w-20 px-3 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                      className="w-20 shrink-0 px-3 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
                     />
                     <motion.button
                       whileTap={{ scale: 0.95 }}
                       type="submit"
-                      className="px-4 py-2.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-2xl text-sm font-bold cursor-pointer transition"
+                      className="shrink-0 px-4 py-2.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-2xl text-sm font-bold cursor-pointer transition"
                     >
                       Add
                     </motion.button>
@@ -854,57 +1059,116 @@ export default function App() {
 
                 <div className="bg-zinc-900/90 rounded-3xl border border-white/10 divide-y divide-white/5 overflow-hidden">
                   <AnimatePresence initial={false}>
-                    {session.players.map((p) => (
-                      <motion.div
-                        key={p.id}
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className="p-4 flex items-center justify-between"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`font-medium text-sm transition-colors ${
-                              p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
-                            }`}
-                          >
-                            {p.name}
-                          </span>
-                          {p.dupr && (
-                            <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md">
-                              {p.dupr.toFixed(2)}
-                            </span>
-                          )}
-                        </div>
+                    {isFixedSession
+                      ? Array.from({ length: Math.floor(session.players.length / 2) }).map(
+                          (_, idx) => {
+                            const p1 = session.players[idx * 2];
+                            const p2 = session.players[idx * 2 + 1];
+                            if (!p1 || !p2) return null;
+                            return (
+                              <motion.div
+                                key={p1.teamId || p1.id}
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.22 }}
+                                className="p-4 flex items-center justify-between gap-2"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span
+                                    className={`font-medium text-sm truncate transition-colors ${
+                                      p1.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                                    }`}
+                                  >
+                                    {p1.name} & {p2.name}
+                                  </span>
+                                  {p1.dupr && (
+                                    <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
+                                      {p1.dupr.toFixed(2)}
+                                    </span>
+                                  )}
+                                </div>
 
-                        {isHost ? (
-                          <motion.button
-                            whileTap={{ scale: 0.93 }}
-                            onClick={() => handleTogglePlayerActive(p.id)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                              p.active
-                                ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                                : 'bg-zinc-800 text-zinc-400 border border-white/10'
-                            }`}
+                                {isHost ? (
+                                  <motion.button
+                                    whileTap={{ scale: 0.93 }}
+                                    onClick={() => handleTogglePlayerActive(p1)}
+                                    className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                                      p1.active
+                                        ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                                        : 'bg-zinc-800 text-zinc-400 border border-white/10'
+                                    }`}
+                                  >
+                                    {p1.active ? (
+                                      <>
+                                        <UserCheck className="w-3.5 h-3.5" /> Active
+                                      </>
+                                    ) : (
+                                      <>
+                                        <UserX className="w-3.5 h-3.5" /> Resting
+                                      </>
+                                    )}
+                                  </motion.button>
+                                ) : (
+                                  <span className="text-xs text-zinc-400 shrink-0">
+                                    {p1.active ? 'Playing' : 'Resting'}
+                                  </span>
+                                )}
+                              </motion.div>
+                            );
+                          }
+                        )
+                      : session.players.map((p) => (
+                          <motion.div
+                            key={p.id}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.22 }}
+                            className="p-4 flex items-center justify-between gap-2"
                           >
-                            {p.active ? (
-                              <>
-                                <UserCheck className="w-3.5 h-3.5" /> Active
-                              </>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`font-medium text-sm truncate transition-colors ${
+                                  p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                                }`}
+                              >
+                                {p.name}
+                              </span>
+                              {p.dupr && (
+                                <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
+                                  {p.dupr.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+
+                            {isHost ? (
+                              <motion.button
+                                whileTap={{ scale: 0.93 }}
+                                onClick={() => handleTogglePlayerActive(p)}
+                                className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                                  p.active
+                                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                                    : 'bg-zinc-800 text-zinc-400 border border-white/10'
+                                }`}
+                              >
+                                {p.active ? (
+                                  <>
+                                    <UserCheck className="w-3.5 h-3.5" /> Active
+                                  </>
+                                ) : (
+                                  <>
+                                    <UserX className="w-3.5 h-3.5" /> Resting
+                                  </>
+                                )}
+                              </motion.button>
                             ) : (
-                              <>
-                                <UserX className="w-3.5 h-3.5" /> Resting
-                              </>
+                              <span className="text-xs text-zinc-400 shrink-0">
+                                {p.active ? 'Playing' : 'Resting'}
+                              </span>
                             )}
-                          </motion.button>
-                        ) : (
-                          <span className="text-xs text-zinc-400">
-                            {p.active ? 'Playing' : 'Resting'}
-                          </span>
-                        )}
-                      </motion.div>
-                    ))}
+                          </motion.div>
+                        ))}
                   </AnimatePresence>
                 </div>
               </motion.div>
@@ -982,6 +1246,11 @@ export default function App() {
   // VIEW 2: CREATE ROUND ROBIN SETUP SCREEN
   // ============================================================================
   if (view === 'setup') {
+    const isFixed = settings.partnerFormat === 'fixed';
+    const isKotc = settings.mode === 'king_of_the_court';
+    const neededPlayers = Math.max(0, 4 - draftPlayers.length);
+    const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
+
     return (
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -1071,6 +1340,58 @@ export default function App() {
               </div>
             </div>
 
+            {/* Optional Custom Court Numbers */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Court Numbers <span className="text-zinc-500 font-normal">(Optional)</span>
+                </label>
+                {isKotc && (
+                  <span className="text-[11px] text-amber-300 font-medium">
+                    1st court = Challenge Court
+                  </span>
+                )}
+              </div>
+              <input
+                type="text"
+                placeholder={`e.g. ${Array.from({ length: settings.courts }, (_, i) => i + 4).join(', ')} (defaults to 1–${settings.courts})`}
+                value={courtNumbersInput}
+                onChange={(e) => setCourtNumbersInput(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-lime-400"
+              />
+            </div>
+
+            {/* Partner Format Segmented Pill (Rotating vs Fixed Partners) */}
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                Partner Format
+              </label>
+              <div className="grid grid-cols-2 gap-1 bg-zinc-950 p-1 rounded-2xl border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => handlePartnerFormatChange('rotating')}
+                  className={`py-2 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
+                    !isFixed
+                      ? 'bg-zinc-800 text-white shadow-sm border border-white/10'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Rotating Partners
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePartnerFormatChange('fixed')}
+                  className={`py-2 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
+                    isFixed
+                      ? 'bg-zinc-800 text-white shadow-sm border border-white/10'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Fixed Partners
+                </button>
+              </div>
+            </div>
+
             {/* Smooth Animated Format & Rules Accordion */}
             <div className="border border-white/10 rounded-2xl overflow-hidden bg-zinc-950/60">
               <button
@@ -1105,98 +1426,134 @@ export default function App() {
                           <label className="block text-xs font-medium text-zinc-400 mb-1.5">
                             Matchmaking Mode
                           </label>
-                          <select
-                            value={settings.mode}
-                            onChange={(e) =>
-                              setSettings({ ...settings, mode: e.target.value as MatchmakingMode })
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          >
-                            <option value="balanced_dupr">DUPR Balanced Teams</option>
-                            <option value="tiered_dupr">DUPR Grouped Courts</option>
-                            <option value="social_mix">Pure Social Mix</option>
-                          </select>
+                          <div className="relative">
+                            <select
+                              value={settings.mode}
+                              onChange={(e) =>
+                                setSettings({ ...settings, mode: e.target.value as MatchmakingMode })
+                              }
+                              className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                            >
+                              {!isFixed && (
+                                <>
+                                  <option value="balanced_dupr">DUPR Balanced Teams</option>
+                                  <option value="tiered_dupr">DUPR Grouped Courts</option>
+                                </>
+                              )}
+                              <option value="social_mix">
+                                {isFixed ? 'Standard Round Robin' : 'Pure Social Mix'}
+                              </option>
+                              <option value="king_of_the_court">
+                                King of the Court (Bump Up/Down)
+                              </option>
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+                          </div>
                         </div>
 
                         <div>
                           <label className="block text-xs font-medium text-zinc-400 mb-1.5">
                             Scoring Format
                           </label>
-                          <select
-                            value={settings.scoring}
-                            onChange={(e) =>
-                              setSettings({ ...settings, scoring: e.target.value as ScoringFormat })
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          >
-                            <option value="11_win2">Game to 11 (Win by 2)</option>
-                            <option value="11_cap">Game to 11 (Hard Cap)</option>
-                            <option value="15_win2">Game to 15 (Win by 2)</option>
-                            <option value="15_cap">Game to 15 (Hard Cap)</option>
-                            <option value="21_win2">Game to 21 (Win by 2)</option>
-                          </select>
+                          <div className="relative">
+                            <select
+                              value={settings.scoring}
+                              onChange={(e) =>
+                                setSettings({ ...settings, scoring: e.target.value as ScoringFormat })
+                              }
+                              className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                            >
+                              <option value="11_win2">Game to 11 (Win by 2)</option>
+                              <option value="11_cap">Game to 11 (Hard Cap)</option>
+                              <option value="15_win2">Game to 15 (Win by 2)</option>
+                              <option value="15_cap">Game to 15 (Hard Cap)</option>
+                              <option value="21_win2">Game to 21 (Win by 2)</option>
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+                          </div>
                         </div>
                       </div>
 
-                      {/* Round Generation Schedule Customization */}
-                      <div className="grid sm:grid-cols-2 gap-3.5 items-end">
-                        <div className={settings.roundMode === 'fixed_count' ? '' : 'sm:col-span-2'}>
-                          <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                            Number of Rounds
-                          </label>
-                          <select
-                            value={settings.roundMode}
-                            onChange={(e) =>
-                              setSettings({
-                                ...settings,
-                                roundMode: e.target.value as RoundGenerationMode,
-                              })
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          >
-                            <option value="endless">Round-by-Round (Endless)</option>
-                            <option value="fixed_count">Fixed Number of Rounds</option>
-                            <option value="all_combinations">All Partner Combinations</option>
-                          </select>
+                      {isKotc && (
+                        <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/25 text-xs text-amber-200/90 leading-relaxed">
+                          Winners move up a court (winners on the Challenge Court stay on top);
+                          losers move down a court (losers on the bottom court stay).{' '}
+                          {isFixed
+                            ? 'Fixed partners stay paired together as they move courts.'
+                            : 'Partners split after every match and pair with new partners on their new court.'}
                         </div>
+                      )}
 
-                        {settings.roundMode === 'fixed_count' && (
-                          <div>
+                      {/* Round Generation Schedule Customization (hidden for King of the Court since it advances round-by-round) */}
+                      {!isKotc && (
+                        <div className="grid sm:grid-cols-2 gap-3.5 items-end">
+                          <div
+                            className={settings.roundMode === 'fixed_count' ? '' : 'sm:col-span-2'}
+                          >
                             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                              Total Rounds
+                              Number of Rounds
                             </label>
-                            <div className="flex items-center border border-white/10 bg-zinc-950 rounded-xl overflow-hidden h-[42px]">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSettings((s) => ({
-                                    ...s,
-                                    targetRounds: Math.max(1, s.targetRounds - 1),
-                                  }))
+                            <div className="relative">
+                              <select
+                                value={settings.roundMode}
+                                onChange={(e) =>
+                                  setSettings({
+                                    ...settings,
+                                    roundMode: e.target.value as RoundGenerationMode,
+                                  })
                                 }
-                                className="px-3.5 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer"
+                                className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
                               >
-                                −
-                              </button>
-                              <div className="flex-1 text-center font-bold text-sm text-white">
-                                {settings.targetRounds}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSettings((s) => ({
-                                    ...s,
-                                    targetRounds: Math.min(25, s.targetRounds + 1),
-                                  }))
-                                }
-                                className="px-3.5 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer"
-                              >
-                                +
-                              </button>
+                                <option value="endless">Round-by-Round (Endless)</option>
+                                <option value="fixed_count">Fixed Number of Rounds</option>
+                                <option value="all_combinations">
+                                  {isFixed
+                                    ? 'Full Round Robin (Play Every Team)'
+                                    : 'All Partner Combinations'}
+                                </option>
+                              </select>
+                              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
                             </div>
                           </div>
-                        )}
-                      </div>
+
+                          {settings.roundMode === 'fixed_count' && (
+                            <div>
+                              <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                                Total Rounds
+                              </label>
+                              <div className="flex items-center border border-white/10 bg-zinc-950 rounded-xl overflow-hidden h-[42px]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSettings((s) => ({
+                                      ...s,
+                                      targetRounds: Math.max(1, s.targetRounds - 1),
+                                    }))
+                                  }
+                                  className="px-3.5 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer"
+                                >
+                                  −
+                                </button>
+                                <div className="flex-1 text-center font-bold text-sm text-white">
+                                  {settings.targetRounds}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSettings((s) => ({
+                                      ...s,
+                                      targetRounds: Math.min(25, s.targetRounds + 1),
+                                    }))
+                                  }
+                                  className="px-3.5 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       <label className="flex items-center justify-between pt-1 cursor-pointer">
                         <div>
@@ -1220,11 +1577,14 @@ export default function App() {
               </AnimatePresence>
             </div>
 
-            {/* Player Roster Section */}
+            {/* Player / Fixed Team Roster Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  <Users className="w-3.5 h-3.5 text-lime-400" /> Players ({draftPlayers.length})
+                  <Users className="w-3.5 h-3.5 text-lime-400" />{' '}
+                  {isFixed
+                    ? `Fixed Teams (${draftFixedTeams.length})`
+                    : `Players (${draftPlayers.length})`}
                 </label>
                 <button
                   type="button"
@@ -1239,7 +1599,11 @@ export default function App() {
                 <div className="space-y-2.5">
                   <textarea
                     rows={5}
-                    placeholder={`One player per line (optional DUPR after name):\nAlex 3.85\nJordan 4.10\nTaylor`}
+                    placeholder={
+                      isFixed
+                        ? `One team per line (optional DUPR at end):\nAlex & Jordan 3.85\nTaylor & Casey 4.10\nMorgan & Riley`
+                        : `One player per line (optional DUPR after name):\nAlex 3.85\nJordan 4.10\nTaylor`
+                    }
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                     className="w-full p-3.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
@@ -1250,17 +1614,55 @@ export default function App() {
                     onClick={handleBulkImport}
                     className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white text-xs font-semibold rounded-full cursor-pointer transition"
                   >
-                    Add Pasted Players
+                    {isFixed ? 'Add Pasted Teams' : 'Add Pasted Players'}
                   </motion.button>
                 </div>
+              ) : isFixed ? (
+                <form onSubmit={handleAddDraftPlayer} className="space-y-2">
+                  <div className="flex items-center gap-2 w-full">
+                    <input
+                      type="text"
+                      placeholder="Player 1"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Player 2"
+                      value={newPartnerName}
+                      onChange={(e) => setNewPartnerName(e.target.value)}
+                      className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 w-full">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="2.0"
+                      max="8.0"
+                      placeholder="Team DUPR (opt)"
+                      value={newDupr}
+                      onChange={(e) => setNewDupr(e.target.value)}
+                      className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                    />
+                    <motion.button
+                      whileTap={{ scale: 0.95 }}
+                      type="submit"
+                      className="shrink-0 px-4 py-3 bg-white/10 hover:bg-white/15 text-white rounded-2xl font-semibold text-sm inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Plus className="w-4 h-4" /> Add Team
+                    </motion.button>
+                  </div>
+                </form>
               ) : (
-                <form onSubmit={handleAddDraftPlayer} className="flex gap-2">
+                <form onSubmit={handleAddDraftPlayer} className="flex items-center gap-2 w-full">
                   <input
                     type="text"
                     placeholder="Player name"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    className="flex-1 px-4 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                    className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
                   />
                   <input
                     type="number"
@@ -1270,24 +1672,33 @@ export default function App() {
                     placeholder="DUPR"
                     value={newDupr}
                     onChange={(e) => setNewDupr(e.target.value)}
-                    className="w-24 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                    className="w-20 sm:w-24 shrink-0 px-3 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
                   />
                   <motion.button
                     whileTap={{ scale: 0.95 }}
                     type="submit"
-                    className="px-4 py-3 bg-white/10 hover:bg-white/15 text-white rounded-2xl font-semibold text-sm inline-flex items-center gap-1 cursor-pointer transition"
+                    className="shrink-0 px-3.5 py-3 bg-white/10 hover:bg-white/15 text-white rounded-2xl font-semibold text-sm inline-flex items-center gap-1 cursor-pointer transition"
                   >
                     <Plus className="w-4 h-4" /> Add
                   </motion.button>
                 </form>
               )}
 
-              {/* Animated Auto-Scrolling Player Roster List */}
+              {/* Animated Auto-Scrolling Roster List */}
               {draftPlayers.length === 0 ? (
                 <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-white/10 bg-zinc-950/40">
                   <p className="text-sm text-zinc-400">
-                    Add at least <span className="text-zinc-200 font-medium">4 players</span> to
-                    generate your first round.
+                    {isFixed ? (
+                      <>
+                        Add at least <span className="text-zinc-200 font-medium">2 teams</span> to
+                        generate your first round.
+                      </>
+                    ) : (
+                      <>
+                        Add at least <span className="text-zinc-200 font-medium">4 players</span> to
+                        generate your first round.
+                      </>
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1296,35 +1707,73 @@ export default function App() {
                   className="max-h-64 overflow-y-auto divide-y divide-white/5 border border-white/10 rounded-2xl bg-zinc-950/60"
                 >
                   <AnimatePresence initial={false}>
-                    {draftPlayers.map((p, idx) => (
-                      <motion.div
-                        key={p.id}
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-xs font-mono text-zinc-500 w-5">{idx + 1}.</span>
-                          <span className="font-medium text-zinc-100">{p.name}</span>
-                          {p.dupr && (
-                            <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md">
-                              {p.dupr.toFixed(2)}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftPlayers((prev) => prev.filter((item) => item.id !== p.id))
-                          }
-                          className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </motion.div>
-                    ))}
+                    {isFixed
+                      ? draftFixedTeams.map((team, idx) => (
+                          <motion.div
+                            key={team.teamId}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-medium text-zinc-100 truncate">
+                                {team.p1.name} & {team.p2.name}
+                              </span>
+                              {team.p1.dupr && (
+                                <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                                  {team.p1.dupr.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPlayers((prev) =>
+                                  prev.filter((item) => item.teamId !== team.teamId)
+                                )
+                              }
+                              className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </motion.div>
+                        ))
+                      : draftPlayers.map((p, idx) => (
+                          <motion.div
+                            key={p.id}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-medium text-zinc-100 truncate">{p.name}</span>
+                              {p.dupr && (
+                                <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                                  {p.dupr.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPlayers((prev) => prev.filter((item) => item.id !== p.id))
+                              }
+                              className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </motion.div>
+                        ))}
                   </AnimatePresence>
                 </div>
               )}
@@ -1343,10 +1792,10 @@ export default function App() {
               <span>
                 {loading
                   ? 'Creating Courts...'
-                  : draftPlayers.length < 4
-                  ? `Add ${4 - draftPlayers.length} More Player${
-                      4 - draftPlayers.length === 1 ? '' : 's'
-                    }`
+                  : isFixed && neededTeams > 0
+                  ? `Add ${neededTeams} More Team${neededTeams === 1 ? '' : 's'}`
+                  : !isFixed && neededPlayers > 0
+                  ? `Add ${neededPlayers} More Player${neededPlayers === 1 ? '' : 's'}`
                   : 'Start Round Robin'}
               </span>
             </motion.button>
@@ -1467,13 +1916,13 @@ export default function App() {
                 placeholder="e.g. K7P9M2"
                 value={joinInput}
                 onChange={(e) => setJoinInput(e.target.value.toUpperCase())}
-                className="flex-1 px-4 py-3 rounded-2xl bg-zinc-950 border border-white/10 font-mono font-bold tracking-widest uppercase text-base text-white placeholder:text-zinc-600 placeholder:font-sans placeholder:tracking-normal placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-lime-400"
+                className="min-w-0 flex-1 px-4 py-3 rounded-2xl bg-zinc-950 border border-white/10 font-mono font-bold tracking-widest uppercase text-base text-white placeholder:text-zinc-600 placeholder:font-sans placeholder:tracking-normal placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-lime-400"
               />
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 type="submit"
                 disabled={joinInput.trim().length < 4}
-                className="px-5 py-3 rounded-2xl bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-30 font-bold text-sm inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="shrink-0 px-5 py-3 rounded-2xl bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-30 font-bold text-sm inline-flex items-center gap-1.5 transition cursor-pointer"
               >
                 <span>Join</span>
                 <ArrowRight className="w-4 h-4" />
