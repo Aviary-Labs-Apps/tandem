@@ -24,6 +24,15 @@ export interface Player {
   dupr?: number;
   active: boolean;
   teamId?: string; // Shared between two players when partnerFormat === 'fixed'
+  savedId?: string; // Links player to a local SavedPlayer profile
+}
+
+export interface SavedPlayer {
+  id: string;
+  name: string;
+  dupr?: number;
+  isMe?: boolean;
+  updatedAt: number;
 }
 
 export interface SessionSettings {
