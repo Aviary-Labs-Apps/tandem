@@ -61,7 +61,7 @@ export interface TournamentSession {
   hostToken: string;
   title: string;
   createdAt: number;
-  expiresAt?: number;
+  expiresAt?: Date | number;
   settings: SessionSettings;
   players: Player[];
   rounds: Round[];
