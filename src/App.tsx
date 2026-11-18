@@ -25,6 +25,7 @@ import {
   User,
   Bookmark,
   Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import {
   MatchmakingMode,
@@ -67,9 +68,52 @@ interface SessionPersonalSummary {
   updatedAt: number;
 }
 
+interface DraftSetupSnapshot {
+  title: string;
+  courtNumbersInput: string;
+  draftPlayers: Player[];
+  settings: SessionSettings;
+  draftMePlayerId: string | null;
+  updatedAt: number;
+}
+
 const SAVED_PLAYERS_KEY = 'tandem_saved_players';
 const MY_STATS_KEY = 'tandem_my_stats';
 const RECENT_SESSIONS_KEY = 'tandem_recent_sessions';
+const DRAFT_SETUP_KEY = 'tandem_draft_setup';
+
+const DEFAULT_TITLE = 'Open Play Round Robin';
+
+const DEFAULT_SETTINGS: SessionSettings = {
+  courts: 2,
+  partnerFormat: 'rotating',
+  mode: 'balanced_dupr',
+  scoring: '11_win2',
+  roundMode: 'endless',
+  targetRounds: 6,
+  crowdScoring: false,
+};
+
+function getSavedDraftSetup(): DraftSetupSnapshot | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_SETUP_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistDraftSetup(snapshot: DraftSetupSnapshot | null) {
+  try {
+    if (!snapshot) {
+      localStorage.removeItem(DRAFT_SETUP_KEY);
+    } else {
+      localStorage.setItem(DRAFT_SETUP_KEY, JSON.stringify(snapshot));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function getRecentSessions(): RecentSession[] {
   try {
@@ -197,8 +241,13 @@ export default function App() {
   // Tracks draft player IDs marked as "Me" before a SavedPlayer entry exists
   const [draftMePlayerId, setDraftMePlayerId] = useState<string | null>(null);
 
+  // In-progress setup snapshot (preserved only when exiting setup via back arrow)
+  const [savedDraftSetup, setSavedDraftSetup] = useState<DraftSetupSnapshot | null>(
+    getSavedDraftSetup
+  );
+
   // Setup state
-  const [title, setTitle] = useState('Open Play Round Robin');
+  const [title, setTitle] = useState(DEFAULT_TITLE);
   const [courtNumbersInput, setCourtNumbersInput] = useState('');
   const [draftPlayers, setDraftPlayers] = useState<Player[]>([]);
   const [newName, setNewName] = useState('');
@@ -228,15 +277,7 @@ export default function App() {
   const rosterListRef = useRef<HTMLDivElement | null>(null);
   const prevPlayerCountRef = useRef<number>(0);
 
-  const [settings, setSettings] = useState<SessionSettings>({
-    courts: 2,
-    partnerFormat: 'rotating',
-    mode: 'balanced_dupr',
-    scoring: '11_win2',
-    roundMode: 'endless',
-    targetRounds: 6,
-    crowdScoring: false,
-  });
+  const [settings, setSettings] = useState<SessionSettings>({ ...DEFAULT_SETTINGS });
 
   // Active Tournament UI state
   const [activeTab, setActiveTab] = useState<'courts' | 'standings' | 'players'>('courts');
@@ -248,6 +289,89 @@ export default function App() {
     () => savedPlayers.find((sp) => sp.isMe),
     [savedPlayers]
   );
+
+  const resetSetupFormState = () => {
+    setTitle(DEFAULT_TITLE);
+    setCourtNumbersInput('');
+    setDraftPlayers([]);
+    setSettings({ ...DEFAULT_SETTINGS });
+    setDraftMePlayerId(null);
+    setNewName('');
+    setNewPartnerName('');
+    setNewDupr('');
+    setShowBulkPaste(false);
+    setBulkText('');
+    setShowRules(false);
+    setEditingSavedId(null);
+    setEditingDraftId(null);
+  };
+
+  // Start a brand-new round robin setup (discards any previous in-progress draft)
+  const handleStartFreshSetup = () => {
+    setError('');
+    resetSetupFormState();
+    setSavedDraftSetup(null);
+    persistDraftSetup(null);
+    setView('setup');
+  };
+
+  // Resume the previously paused round robin setup
+  const handleResumeSavedDraft = () => {
+    if (!savedDraftSetup) return;
+    setError('');
+    setTitle(savedDraftSetup.title);
+    setCourtNumbersInput(savedDraftSetup.courtNumbersInput);
+    setDraftPlayers(savedDraftSetup.draftPlayers);
+    setSettings({ ...savedDraftSetup.settings });
+    setDraftMePlayerId(savedDraftSetup.draftMePlayerId);
+    setNewName('');
+    setNewPartnerName('');
+    setNewDupr('');
+    setShowBulkPaste(false);
+    setBulkText('');
+    setShowRules(false);
+    setEditingSavedId(null);
+    setEditingDraftId(null);
+    setView('setup');
+  };
+
+  const handleDismissSavedDraft = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSavedDraftSetup(null);
+    persistDraftSetup(null);
+  };
+
+  // Exit setup via back arrow: snapshot in-progress setup if user customized anything
+  const handleExitSetupToLanding = () => {
+    const hasCustomizations =
+      draftPlayers.length > 0 ||
+      title.trim() !== DEFAULT_TITLE ||
+      courtNumbersInput.trim() !== '' ||
+      settings.courts !== DEFAULT_SETTINGS.courts ||
+      settings.partnerFormat !== DEFAULT_SETTINGS.partnerFormat ||
+      settings.mode !== DEFAULT_SETTINGS.mode ||
+      settings.scoring !== DEFAULT_SETTINGS.scoring ||
+      settings.roundMode !== DEFAULT_SETTINGS.roundMode ||
+      settings.targetRounds !== DEFAULT_SETTINGS.targetRounds ||
+      settings.crowdScoring !== DEFAULT_SETTINGS.crowdScoring;
+
+    if (hasCustomizations) {
+      const snapshot: DraftSetupSnapshot = {
+        title: title.trim() || DEFAULT_TITLE,
+        courtNumbersInput,
+        draftPlayers,
+        settings: { ...settings },
+        draftMePlayerId,
+        updatedAt: Date.now(),
+      };
+      setSavedDraftSetup(snapshot);
+      persistDraftSetup(snapshot);
+    }
+
+    resetSetupFormState();
+    setError('');
+    setView('landing');
+  };
 
   // Find a matching SavedPlayer for any Player object
   const findSavedMatch = (player: Player): SavedPlayer | undefined => {
@@ -593,7 +717,6 @@ export default function App() {
     }
 
     setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
-    // If this player is already in Saved Regulars, update their isMe flag there too
     const existingSaved = findSavedMatch(player);
     if (existingSaved) {
       const next = savedPlayers.map((sp) => ({
@@ -1028,11 +1151,16 @@ export default function App() {
         rounds: initialRounds,
       });
 
+      // Clear any saved in-progress draft since the session is now live
+      setSavedDraftSetup(null);
+      persistDraftSetup(null);
+
       // If user marked an unsaved draft player as "Me", carry that override into the live session
       if (draftMePlayerId) {
         setSessionMeOverride((prev) => ({ ...prev, [created.code]: draftMePlayerId }));
-        setDraftMePlayerId(null);
       }
+
+      resetSetupFormState();
 
       const newUrl = `${window.location.pathname}?code=${created.code}`;
       window.history.pushState({}, '', newUrl);
@@ -2141,9 +2269,9 @@ export default function App() {
           <div className="flex items-center gap-3">
             <motion.button
               whileTap={{ scale: 0.92 }}
-              onClick={handleReturnHome}
+              onClick={handleExitSetupToLanding}
               className="p-2.5 rounded-full bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
-              title="Back"
+              title="Save draft & return home"
             >
               <ArrowLeft className="w-5 h-5" />
             </motion.button>
@@ -3083,16 +3211,75 @@ export default function App() {
         </AnimatePresence>
 
         {/* Primary Action Cards */}
-        <div className="space-y-4">
-          {/* Action 1: Create New Round Robin */}
+        <div className="space-y-3.5">
+          {/* Continue In-Progress Round Robin Setup (Shown only when user backed out of setup) */}
+          <AnimatePresence>
+            {savedDraftSetup && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, height: 0, scale: 0.96 }}
+                transition={springSmooth}
+                onClick={handleResumeSavedDraft}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleResumeSavedDraft();
+                  }
+                }}
+                className="group w-full p-4 rounded-3xl bg-lime-400/10 hover:bg-lime-400/15 border border-lime-400/35 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-lime-400/20 border border-lime-400/30 text-lime-300 flex items-center justify-center shrink-0">
+                    <RotateCcw className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold uppercase tracking-wider text-lime-300">
+                      Continue Setup
+                    </div>
+                    <div className="text-sm font-semibold text-white truncate">
+                      {savedDraftSetup.title}
+                    </div>
+                    <div className="text-xs text-zinc-400">
+                      {savedDraftSetup.settings.partnerFormat === 'fixed'
+                        ? `${Math.floor(savedDraftSetup.draftPlayers.length / 2)} team${
+                            Math.floor(savedDraftSetup.draftPlayers.length / 2) === 1 ? '' : 's'
+                          }`
+                        : `${savedDraftSetup.draftPlayers.length} player${
+                            savedDraftSetup.draftPlayers.length === 1 ? '' : 's'
+                          }`}{' '}
+                      • {savedDraftSetup.settings.courts} court
+                      {savedDraftSetup.settings.courts === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-bold text-lime-300 px-2.5 py-1 rounded-full bg-lime-400/15">
+                    Resume
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDismissSavedDraft}
+                    className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                    title="Discard saved draft"
+                    aria-label="Discard saved draft"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Action 1: Create New Round Robin (Always starts fresh) */}
           <motion.button
             whileHover={{ scale: 1.015, y: -2 }}
             whileTap={{ scale: 0.985 }}
             transition={springSmooth}
-            onClick={() => {
-              setError('');
-              setView('setup');
-            }}
+            onClick={handleStartFreshSetup}
             className="w-full group text-left p-5 rounded-3xl bg-zinc-900/90 hover:bg-zinc-900 border border-white/10 hover:border-lime-400/40 shadow-xl shadow-black/30 transition-colors flex items-center justify-between gap-4 cursor-pointer"
           >
             <div className="space-y-1">
