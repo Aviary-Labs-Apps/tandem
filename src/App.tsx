@@ -4007,7 +4007,7 @@ export default function App() {
                     onSubmit={handleSaveMeFromStatsCard}
                     className="overflow-hidden"
                   >
-                    <div className="pt-2.5 border-t border-white/10 flex items-center gap-2">
+                    <div className="p-1 pt-3 mt-2.5 border-t border-white/10 flex items-center gap-2">
                       <input
                         type="text"
                         value={editMeName}
