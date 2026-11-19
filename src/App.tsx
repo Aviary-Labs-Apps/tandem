@@ -1,3 +1,4 @@
+import { InstallPrompt } from './components/InstallPrompt';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -4470,6 +4471,7 @@ export default function App() {
               </motion.button>
             </form>
           </motion.div>
+          <InstallPrompt/>
         </div>
 
         {/* Expandable/Collapsible Saved Roster Section (Only visible when saved players exist) */}
