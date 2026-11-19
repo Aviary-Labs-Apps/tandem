@@ -877,7 +877,7 @@ export default function App() {
     });
 
     if (target?.id === activeSessionMeId) {
-      updateMeProfile({ name: cleanName, dupr: validDupr, savedId: target.savedId });
+      updateMeProfile({ name: cleanName, dupr: validDupr, savedId: target?.savedId });
     }
 
     if (target?.savedId) {
