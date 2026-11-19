@@ -1,5 +1,4 @@
 import {
-  LeaderboardRow,
   Match,
   MatchmakingMode,
   PartnerFormat,
@@ -8,107 +7,471 @@ import {
   RoundGenerationMode,
 } from '../types';
 
-function pairKey(id1: string, id2: string): string {
-  return id1 < id2 ? `${id1}::${id2}` : `${id2}::${id1}`;
+export interface LeaderboardRow {
+  playerId: string;
+  name: string;
+  dupr?: number;
+  duprDelta?: number;
+  gamesPlayed: number;
+  wins: number;
+  losses: number;
+  winPct: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  pointDiff: number;
 }
 
-function getCourtMeta(courtIndex: number, courtLabels?: string[]) {
-  const custom = courtLabels?.[courtIndex]?.trim();
-  return {
-    court: courtIndex + 1,
-    courtLabel: custom || String(courtIndex + 1),
-  };
-}
-
-interface FixedTeamUnit {
-  teamId: string;
-  players: [Player, Player];
+interface TeamUnit {
+  id: string;
+  playerIds: [string, string];
   avgDupr: number;
 }
 
-function buildFixedTeams(activePlayers: Player[]): FixedTeamUnit[] {
-  const byTeam = new Map<string, Player[]>();
-  const ungrouped: Player[] = [];
+const DEFAULT_DUPR = 3.5;
 
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}::${b}` : `${b}::${a}`;
+}
+
+function buildHistoryMaps(previousRounds: Round[]) {
+  const gamesPlayed: Record<string, number> = {};
+  const byeCount: Record<string, number> = {};
+  const partnerCounts: Record<string, number> = {};
+  const opponentCounts: Record<string, number> = {};
+
+  for (const round of previousRounds) {
+    for (const id of round.byes) {
+      byeCount[id] = (byeCount[id] || 0) + 1;
+    }
+
+    for (const match of round.matches) {
+      const [a1, a2] = match.teamA;
+      const [b1, b2] = match.teamB;
+
+      for (const id of [a1, a2, b1, b2]) {
+        gamesPlayed[id] = (gamesPlayed[id] || 0) + 1;
+      }
+
+      const kA = pairKey(a1, a2);
+      const kB = pairKey(b1, b2);
+      partnerCounts[kA] = (partnerCounts[kA] || 0) + 1;
+      partnerCounts[kB] = (partnerCounts[kB] || 0) + 1;
+
+      for (const pA of [a1, a2]) {
+        for (const pB of [b1, b2]) {
+          const oppK = pairKey(pA, pB);
+          opponentCounts[oppK] = (opponentCounts[oppK] || 0) + 1;
+        }
+      }
+    }
+  }
+
+  return { gamesPlayed, byeCount, partnerCounts, opponentCounts };
+}
+
+function buildFixedTeams(activePlayers: Player[]): {
+  teams: TeamUnit[];
+  unpairedPlayerIds: string[];
+} {
+  const teams: TeamUnit[] = [];
+  const unpairedPlayerIds: string[] = [];
+  const usedIds = new Set<string>();
+
+  // Group players sharing an explicit teamId first
+  const byTeamId = new Map<string, Player[]>();
   for (const p of activePlayers) {
     if (p.teamId) {
-      const list = byTeam.get(p.teamId) || [];
+      const list = byTeamId.get(p.teamId) || [];
       list.push(p);
-      byTeam.set(p.teamId, list);
-    } else {
-      ungrouped.push(p);
+      byTeamId.set(p.teamId, list);
     }
   }
 
-  const teams: FixedTeamUnit[] = [];
-
-  for (const [teamId, members] of byTeam.entries()) {
+  for (const [teamId, members] of byTeamId.entries()) {
     if (members.length >= 2) {
-      const p1 = members[0];
-      const p2 = members[1];
-      const d1 = p1.dupr ?? 3.5;
-      const d2 = p2.dupr ?? 3.5;
+      const [p1, p2] = members;
+      usedIds.add(p1.id);
+      usedIds.add(p2.id);
+      const d1 = p1.dupr ?? DEFAULT_DUPR;
+      const d2 = p2.dupr ?? DEFAULT_DUPR;
       teams.push({
-        teamId,
-        players: [p1, p2],
+        id: teamId,
+        playerIds: [p1.id, p2.id],
         avgDupr: (d1 + d2) / 2,
       });
-    } else if (members.length === 1) {
-      ungrouped.push(members[0]);
     }
   }
 
-  // Pair any ungrouped late players sequentially
-  for (let i = 0; i + 1 < ungrouped.length; i += 2) {
-    const p1 = ungrouped[i];
-    const p2 = ungrouped[i + 1];
+  // Pair remaining active players sequentially if any
+  const remaining = activePlayers.filter((p) => !usedIds.has(p.id));
+  for (let i = 0; i + 1 < remaining.length; i += 2) {
+    const p1 = remaining[i];
+    const p2 = remaining[i + 1];
+    const d1 = p1.dupr ?? DEFAULT_DUPR;
+    const d2 = p2.dupr ?? DEFAULT_DUPR;
     teams.push({
-      teamId: `auto_${p1.id}_${p2.id}`,
-      players: [p1, p2],
-      avgDupr: ((p1.dupr ?? 3.5) + (p2.dupr ?? 3.5)) / 2,
+      id: p1.teamId || `team_${p1.id}_${p2.id}`,
+      playerIds: [p1.id, p2.id],
+      avgDupr: (d1 + d2) / 2,
     });
   }
 
-  return teams;
+  if (remaining.length % 2 === 1) {
+    unpairedPlayerIds.push(remaining[remaining.length - 1].id);
+  }
+
+  return { teams, unpairedPlayerIds };
 }
 
-/**
- * Generates the initial round(s) when a session starts.
- */
-export function generateInitialRounds(
-  players: Player[],
-  courts: number,
+function splitFourIntoBestTeams(
+  four: Player[],
   mode: MatchmakingMode,
-  roundMode: RoundGenerationMode,
-  targetRounds: number,
-  partnerFormat: PartnerFormat = 'rotating',
-  courtLabels?: string[]
-): Round[] {
-  // King of the Court depends on match winners/losers, so it always generates round-by-round
-  if (mode === 'king_of_the_court' || roundMode === 'endless') {
-    return [generateNextRound(players, [], courts, mode, partnerFormat, courtLabels)];
+  partnerCounts: Record<string, number>,
+  opponentCounts: Record<string, number>
+): { teamA: [string, string]; teamB: [string, string] } {
+  const splits: Array<[[Player, Player], [Player, Player]]> = [
+    [
+      [four[0], four[1]],
+      [four[2], four[3]],
+    ],
+    [
+      [four[0], four[2]],
+      [four[1], four[3]],
+    ],
+    [
+      [four[0], four[3]],
+      [four[1], four[2]],
+    ],
+  ];
+
+  let bestSplit = splits[0];
+  let bestPenalty = Infinity;
+
+  for (const [tA, tB] of splits) {
+    const repeatPartners =
+      (partnerCounts[pairKey(tA[0].id, tA[1].id)] || 0) +
+      (partnerCounts[pairKey(tB[0].id, tB[1].id)] || 0);
+
+    const repeatOpponents =
+      (opponentCounts[pairKey(tA[0].id, tB[0].id)] || 0) +
+      (opponentCounts[pairKey(tA[0].id, tB[1].id)] || 0) +
+      (opponentCounts[pairKey(tA[1].id, tB[0].id)] || 0) +
+      (opponentCounts[pairKey(tA[1].id, tB[1].id)] || 0);
+
+    const duprA = (tA[0].dupr ?? DEFAULT_DUPR) + (tA[1].dupr ?? DEFAULT_DUPR);
+    const duprB = (tB[0].dupr ?? DEFAULT_DUPR) + (tB[1].dupr ?? DEFAULT_DUPR);
+    const skillGap = Math.abs(duprA - duprB);
+
+    let penalty = repeatPartners * 100 + repeatOpponents * 18;
+    if (mode === 'balanced_dupr' || mode === 'tiered_dupr') {
+      penalty += skillGap * 35;
+    } else {
+      penalty += skillGap * 4;
+    }
+
+    if (penalty < bestPenalty) {
+      bestPenalty = penalty;
+      bestSplit = [tA, tB];
+    }
   }
 
-  const activeCount = players.filter((p) => p.active).length;
-  const maxRounds =
-    roundMode === 'all_combinations'
-      ? partnerFormat === 'fixed'
-        ? Math.min(20, Math.max(1, Math.floor(activeCount / 2) - 1))
-        : Math.min(20, Math.max(1, activeCount - 1))
-      : Math.max(1, Math.min(25, targetRounds));
-
-  const generated: Round[] = [];
-  for (let i = 0; i < maxRounds; i++) {
-    generated.push(
-      generateNextRound(players, generated, courts, mode, partnerFormat, courtLabels)
-    );
-  }
-  return generated;
+  return {
+    teamA: [bestSplit[0][0].id, bestSplit[0][1].id],
+    teamB: [bestSplit[1][0].id, bestSplit[1][1].id],
+  };
 }
 
-/**
- * Generates the next round for Rotating Partners, Fixed Partners, or King of the Court.
- */
+function generateKingOfTheCourtRound(
+  activePlayers: Player[],
+  previousRounds: Round[],
+  courts: number,
+  partnerFormat: PartnerFormat,
+  courtLabels?: string[]
+): Round {
+  const roundNumber = previousRounds.length + 1;
+  const { gamesPlayed, byeCount, partnerCounts, opponentCounts } =
+    buildHistoryMaps(previousRounds);
+  const activeMap = new Map(activePlayers.map((p) => [p.id, p]));
+
+  if (partnerFormat === 'fixed') {
+    const { teams, unpairedPlayerIds } = buildFixedTeams(activePlayers);
+    const usableCourts = Math.min(courts, Math.floor(teams.length / 2));
+
+    if (usableCourts === 0) {
+      return {
+        roundNumber,
+        matches: [],
+        byes: activePlayers.map((p) => p.id),
+      };
+    }
+
+    // Seed Round 1 by DUPR descending
+    if (previousRounds.length === 0) {
+      const seeded = [...teams].sort((a, b) => b.avgDupr - a.avgDupr);
+      const playingTeams = seeded.slice(0, usableCourts * 2);
+      const byeTeams = seeded.slice(usableCourts * 2);
+      const matches: Match[] = [];
+
+      for (let c = 0; c < usableCourts; c++) {
+        const tA = playingTeams[c * 2];
+        const tB = playingTeams[c * 2 + 1];
+        matches.push({
+          id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+          court: c + 1,
+          courtLabel: courtLabels?.[c] || String(c + 1),
+          isChallengeCourt: c === 0,
+          teamA: tA.playerIds,
+          teamB: tB.playerIds,
+          scoreA: null,
+          scoreB: null,
+          completed: false,
+          firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
+        });
+      }
+
+      return {
+        roundNumber,
+        matches,
+        byes: [...byeTeams.flatMap((t) => t.playerIds), ...unpairedPlayerIds],
+      };
+    }
+
+    // Bump winners up, losers down from last round
+    const lastRound = previousRounds[previousRounds.length - 1];
+    const teamByPlayer = new Map<string, TeamUnit>();
+    for (const t of teams) {
+      teamByPlayer.set(t.playerIds[0], t);
+      teamByPlayer.set(t.playerIds[1], t);
+    }
+
+    const courtBuckets: TeamUnit[][] = Array.from({ length: usableCourts }, () => []);
+    const assignedTeamIds = new Set<string>();
+
+    lastRound.matches.forEach((m, idx) => {
+      const tA = teamByPlayer.get(m.teamA[0]);
+      const tB = teamByPlayer.get(m.teamB[0]);
+      if (!tA || !tB) return;
+
+      const aWon = (m.scoreA ?? 0) >= (m.scoreB ?? 0);
+      const winner = aWon ? tA : tB;
+      const loser = aWon ? tB : tA;
+
+      const upCourt = Math.max(0, idx - 1);
+      const downCourt = Math.min(usableCourts - 1, idx + 1);
+
+      if (!assignedTeamIds.has(winner.id)) {
+        courtBuckets[upCourt].push(winner);
+        assignedTeamIds.add(winner.id);
+      }
+      if (!assignedTeamIds.has(loser.id)) {
+        courtBuckets[downCourt].push(loser);
+        assignedTeamIds.add(loser.id);
+      }
+    });
+
+    // Prioritize teams that sat out or played fewest games
+    const remainingTeams = teams
+      .filter((t) => !assignedTeamIds.has(t.id))
+      .sort((a, b) => {
+        const byeDiff = (byeCount[b.playerIds[0]] || 0) - (byeCount[a.playerIds[0]] || 0);
+        if (byeDiff !== 0) return byeDiff;
+        return (gamesPlayed[a.playerIds[0]] || 0) - (gamesPlayed[b.playerIds[0]] || 0);
+      });
+
+    const orderedTeams: TeamUnit[] = [];
+    for (let c = 0; c < usableCourts; c++) {
+      for (const t of courtBuckets[c]) {
+        if (orderedTeams.length < usableCourts * 2) {
+          orderedTeams.push(t);
+        }
+      }
+    }
+    for (const t of remainingTeams) {
+      if (orderedTeams.length < usableCourts * 2) {
+        orderedTeams.push(t);
+      }
+    }
+
+    const usedFinal = new Set(orderedTeams.map((t) => t.id));
+    const byeTeams = teams.filter((t) => !usedFinal.has(t.id));
+
+    const matches: Match[] = [];
+    for (let c = 0; c < usableCourts; c++) {
+      const tA = orderedTeams[c * 2];
+      const tB = orderedTeams[c * 2 + 1];
+      if (!tA || !tB) continue;
+      matches.push({
+        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        court: c + 1,
+        courtLabel: courtLabels?.[c] || String(c + 1),
+        isChallengeCourt: c === 0,
+        teamA: tA.playerIds,
+        teamB: tB.playerIds,
+        scoreA: null,
+        scoreB: null,
+        completed: false,
+        firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
+      });
+    }
+
+    return {
+      roundNumber,
+      matches,
+      byes: [...byeTeams.flatMap((t) => t.playerIds), ...unpairedPlayerIds],
+    };
+  }
+
+  // Rotating Partners King of the Court
+  const usableCourts = Math.min(courts, Math.floor(activePlayers.length / 4));
+  if (usableCourts === 0) {
+    return {
+      roundNumber,
+      matches: [],
+      byes: activePlayers.map((p) => p.id),
+    };
+  }
+
+  if (previousRounds.length === 0) {
+    const seeded = [...activePlayers].sort(
+      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+    );
+    const playing = seeded.slice(0, usableCourts * 4);
+    const byes = seeded.slice(usableCourts * 4).map((p) => p.id);
+    const matches: Match[] = [];
+
+    for (let c = 0; c < usableCourts; c++) {
+      const quartet = playing.slice(c * 4, c * 4 + 4);
+      const { teamA, teamB } = splitFourIntoBestTeams(
+        quartet,
+        'balanced_dupr',
+        partnerCounts,
+        opponentCounts
+      );
+      matches.push({
+        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        court: c + 1,
+        courtLabel: courtLabels?.[c] || String(c + 1),
+        isChallengeCourt: c === 0,
+        teamA,
+        teamB,
+        scoreA: null,
+        scoreB: null,
+        completed: false,
+        firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
+      });
+    }
+
+    return { roundNumber, matches, byes };
+  }
+
+  const lastRound = previousRounds[previousRounds.length - 1];
+  const courtBuckets: Player[][] = Array.from({ length: usableCourts }, () => []);
+  const assignedIds = new Set<string>();
+
+  lastRound.matches.forEach((m, idx) => {
+    const aWon = (m.scoreA ?? 0) >= (m.scoreB ?? 0);
+    const winners = (aWon ? m.teamA : m.teamB)
+      .map((id) => activeMap.get(id))
+      .filter((p): p is Player => Boolean(p));
+    const losers = (aWon ? m.teamB : m.teamA)
+      .map((id) => activeMap.get(id))
+      .filter((p): p is Player => Boolean(p));
+
+    const upCourt = Math.max(0, idx - 1);
+    const downCourt = Math.min(usableCourts - 1, idx + 1);
+
+    for (const w of winners) {
+      if (!assignedIds.has(w.id)) {
+        courtBuckets[upCourt].push(w);
+        assignedIds.add(w.id);
+      }
+    }
+    for (const l of losers) {
+      if (!assignedIds.has(l.id)) {
+        courtBuckets[downCourt].push(l);
+        assignedIds.add(l.id);
+      }
+    }
+  });
+
+  // Prioritize players who sat out previously
+  const waitingPlayers = activePlayers
+    .filter((p) => !assignedIds.has(p.id))
+    .sort((a, b) => {
+      const byeDiff = (byeCount[b.id] || 0) - (byeCount[a.id] || 0);
+      if (byeDiff !== 0) return byeDiff;
+      return (gamesPlayed[a.id] || 0) - (gamesPlayed[b.id] || 0);
+    });
+
+  // Ensure prior-round sit-outs rotate into the bottom court if needed
+  const orderedPlayers: Player[] = [];
+  const totalSlots = usableCourts * 4;
+  const slotsReservedForWaiters = Math.min(waitingPlayers.length, totalSlots);
+  const bumpSlots = totalSlots - slotsReservedForWaiters;
+
+  for (let c = 0; c < usableCourts; c++) {
+    for (const p of courtBuckets[c]) {
+      if (orderedPlayers.length < bumpSlots) {
+        orderedPlayers.push(p);
+      }
+    }
+  }
+  for (const p of waitingPlayers) {
+    if (orderedPlayers.length < totalSlots) {
+      orderedPlayers.push(p);
+    }
+  }
+  // Fill any remaining slots if needed
+  for (let c = 0; c < usableCourts; c++) {
+    for (const p of courtBuckets[c]) {
+      if (
+        orderedPlayers.length < totalSlots &&
+        !orderedPlayers.some((existing) => existing.id === p.id)
+      ) {
+        orderedPlayers.push(p);
+      }
+    }
+  }
+
+  const playingSet = new Set(orderedPlayers.map((p) => p.id));
+  const byes = activePlayers.filter((p) => !playingSet.has(p.id)).map((p) => p.id);
+
+  const matches: Match[] = [];
+  for (let c = 0; c < usableCourts; c++) {
+    const quartet = orderedPlayers.slice(c * 4, c * 4 + 4);
+    if (quartet.length < 4) continue;
+    const { teamA, teamB } = splitFourIntoBestTeams(
+      quartet,
+      'social_mix',
+      partnerCounts,
+      opponentCounts
+    );
+    matches.push({
+      id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+      court: c + 1,
+      courtLabel: courtLabels?.[c] || String(c + 1),
+      isChallengeCourt: c === 0,
+      teamA,
+      teamB,
+      scoreA: null,
+      scoreB: null,
+      completed: false,
+      firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
+    });
+  }
+
+  return { roundNumber, matches, byes };
+}
+
 export function generateNextRound(
   players: Player[],
   previousRounds: Round[],
@@ -120,627 +483,225 @@ export function generateNextRound(
   const activePlayers = players.filter((p) => p.active);
   const roundNumber = previousRounds.length + 1;
 
-  if (partnerFormat === 'fixed') {
-    if (mode === 'king_of_the_court') {
-      return generateFixedKotcRound(activePlayers, previousRounds, courts, roundNumber, courtLabels);
-    }
-    return generateFixedRoundRobinRound(activePlayers, previousRounds, courts, roundNumber, courtLabels);
-  }
-
   if (mode === 'king_of_the_court') {
-    return generateRotatingKotcRound(activePlayers, previousRounds, courts, roundNumber, courtLabels);
+    return generateKingOfTheCourtRound(
+      activePlayers,
+      previousRounds,
+      courts,
+      partnerFormat,
+      courtLabels
+    );
   }
 
-  return generateRotatingRoundRobinRound(
-    activePlayers,
-    previousRounds,
-    courts,
-    mode,
-    roundNumber,
-    courtLabels
-  );
-}
+  const { gamesPlayed, byeCount, partnerCounts, opponentCounts } =
+    buildHistoryMaps(previousRounds);
 
-// ============================================================================
-// 1. ROTATING PARTNERS — STANDARD ROUND ROBIN
-// ============================================================================
-function generateRotatingRoundRobinRound(
-  activePlayers: Player[],
-  previousRounds: Round[],
-  courts: number,
-  mode: MatchmakingMode,
-  roundNumber: number,
-  courtLabels?: string[]
-): Round {
-  const maxPlayablePlayers = Math.min(
-    activePlayers.length - (activePlayers.length % 4),
-    courts * 4
-  );
+  // FIXED PARTNERS ROUND GENERATION
+  if (partnerFormat === 'fixed') {
+    const { teams, unpairedPlayerIds } = buildFixedTeams(activePlayers);
+    const usableCourts = Math.min(courts, Math.floor(teams.length / 2));
 
-  if (maxPlayablePlayers < 4) {
-    return {
-      roundNumber,
-      matches: [],
-      byes: activePlayers.map((p) => p.id),
-    };
-  }
-
-  const byeCounts: Record<string, number> = {};
-  const gamesCounts: Record<string, number> = {};
-  const partnerHistory: Record<string, number> = {};
-  const opponentHistory: Record<string, number> = {};
-
-  for (const p of activePlayers) {
-    byeCounts[p.id] = 0;
-    gamesCounts[p.id] = 0;
-  }
-
-  for (const r of previousRounds) {
-    for (const id of r.byes) {
-      if (byeCounts[id] !== undefined) byeCounts[id]++;
+    if (usableCourts === 0) {
+      return {
+        roundNumber,
+        matches: [],
+        byes: activePlayers.map((p) => p.id),
+      };
     }
-    for (const m of r.matches) {
-      const allFour = [...m.teamA, ...m.teamB];
-      for (const id of allFour) {
-        if (gamesCounts[id] !== undefined) gamesCounts[id]++;
-      }
-      const pA = pairKey(m.teamA[0], m.teamA[1]);
-      const pB = pairKey(m.teamB[0], m.teamB[1]);
-      partnerHistory[pA] = (partnerHistory[pA] || 0) + 1;
-      partnerHistory[pB] = (partnerHistory[pB] || 0) + 1;
 
-      for (const a of m.teamA) {
-        for (const b of m.teamB) {
-          const opp = pairKey(a, b);
-          opponentHistory[opp] = (opponentHistory[opp] || 0) + 1;
+    // Select teams with fewest games / most prior byes
+    const sortedForPlay = shuffleArray(teams).sort((a, b) => {
+      const aGames = gamesPlayed[a.playerIds[0]] || 0;
+      const bGames = gamesPlayed[b.playerIds[0]] || 0;
+      if (aGames !== bGames) return aGames - bGames;
+      const aByes = byeCount[a.playerIds[0]] || 0;
+      const bByes = byeCount[b.playerIds[0]] || 0;
+      return bByes - aByes;
+    });
+
+    const playingTeams = sortedForPlay.slice(0, usableCourts * 2);
+    const byeTeams = sortedForPlay.slice(usableCourts * 2);
+
+    // Greedily pair teams with the fewest repeat matchups
+    const remaining = [...playingTeams];
+    const matches: Match[] = [];
+
+    for (let c = 0; c < usableCourts && remaining.length >= 2; c++) {
+      const teamA = remaining.shift()!;
+      let bestOppIdx = 0;
+      let lowestRepeat = Infinity;
+
+      for (let i = 0; i < remaining.length; i++) {
+        const cand = remaining[i];
+        const repeatCount =
+          (opponentCounts[pairKey(teamA.playerIds[0], cand.playerIds[0])] || 0) +
+          (opponentCounts[pairKey(teamA.playerIds[0], cand.playerIds[1])] || 0) +
+          (opponentCounts[pairKey(teamA.playerIds[1], cand.playerIds[0])] || 0) +
+          (opponentCounts[pairKey(teamA.playerIds[1], cand.playerIds[1])] || 0);
+
+        if (repeatCount < lowestRepeat) {
+          lowestRepeat = repeatCount;
+          bestOppIdx = i;
         }
       }
+
+      const [teamB] = remaining.splice(bestOppIdx, 1);
+      matches.push({
+        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        court: c + 1,
+        courtLabel: courtLabels?.[c] || String(c + 1),
+        teamA: teamA.playerIds,
+        teamB: teamB.playerIds,
+        scoreA: null,
+        scoreB: null,
+        completed: false,
+        firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
+      });
     }
+
+    return {
+      roundNumber,
+      matches,
+      byes: [...byeTeams.flatMap((t) => t.playerIds), ...unpairedPlayerIds],
+    };
   }
 
-  // Prioritize players who sat out most recently / have fewest games
-  const sortedForSelection = [...activePlayers].sort((a, b) => {
-    const byeDiff = (byeCounts[b.id] || 0) - (byeCounts[a.id] || 0);
-    if (byeDiff !== 0) return byeDiff;
-    const gameDiff = (gamesCounts[a.id] || 0) - (gamesCounts[b.id] || 0);
-    if (gameDiff !== 0) return gameDiff;
-    return Math.random() - 0.5;
+  // ROTATING PARTNERS ROUND GENERATION
+  const usableCourts = Math.min(courts, Math.floor(activePlayers.length / 4));
+  if (usableCourts === 0) {
+    return {
+      roundNumber,
+      matches: [],
+      byes: activePlayers.map((p) => p.id),
+    };
+  }
+
+  // Select players who have played the fewest games (and sat out the most)
+  const prioritized = shuffleArray(activePlayers).sort((a, b) => {
+    const aGames = gamesPlayed[a.id] || 0;
+    const bGames = gamesPlayed[b.id] || 0;
+    if (aGames !== bGames) return aGames - bGames;
+    const aByes = byeCount[a.id] || 0;
+    const bByes = byeCount[b.id] || 0;
+    return bByes - aByes;
   });
 
-  const playing = sortedForSelection.slice(0, maxPlayablePlayers);
-  const byes = sortedForSelection.slice(maxPlayablePlayers).map((p) => p.id);
+  const playing = prioritized.slice(0, usableCourts * 4);
+  const byes = prioritized.slice(usableCourts * 4).map((p) => p.id);
+
+  let orderedForCourts: Player[] = [];
 
   if (mode === 'tiered_dupr') {
-    playing.sort((a, b) => (b.dupr ?? 3.5) - (a.dupr ?? 3.5));
-  } else if (mode === 'balanced_dupr' && previousRounds.length === 0) {
-    playing.sort((a, b) => (b.dupr ?? 3.5) - (a.dupr ?? 3.5));
-  } else {
-    for (let i = playing.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [playing[i], playing[j]] = [playing[j], playing[i]];
-    }
-  }
-
-  const numCourts = maxPlayablePlayers / 4;
-  const matches: Match[] = [];
-
-  for (let c = 0; c < numCourts; c++) {
-    let group: Player[];
-    if (mode === 'balanced_dupr' && previousRounds.length === 0) {
-      group = [
-        playing[c],
-        playing[numCourts * 2 - 1 - c],
-        playing[numCourts * 2 + c],
-        playing[numCourts * 4 - 1 - c],
-      ];
-    } else {
-      group = playing.slice(c * 4, c * 4 + 4);
-    }
-
-    const [p0, p1, p2, p3] = group;
-    const splits: Array<[[Player, Player], [Player, Player]]> = [
-      [[p0, p1], [p2, p3]],
-      [[p0, p2], [p1, p3]],
-      [[p0, p3], [p1, p2]],
-    ];
-
-    let bestSplit = splits[0];
-    let bestScore = Infinity;
-
-    for (const [tA, tB] of splits) {
-      const repeatPartners =
-        (partnerHistory[pairKey(tA[0].id, tA[1].id)] || 0) +
-        (partnerHistory[pairKey(tB[0].id, tB[1].id)] || 0);
-
-      const repeatOpponents =
-        (opponentHistory[pairKey(tA[0].id, tB[0].id)] || 0) +
-        (opponentHistory[pairKey(tA[0].id, tB[1].id)] || 0) +
-        (opponentHistory[pairKey(tA[1].id, tB[0].id)] || 0) +
-        (opponentHistory[pairKey(tA[1].id, tB[1].id)] || 0);
-
-      const duprA = (tA[0].dupr ?? 3.5) + (tA[1].dupr ?? 3.5);
-      const duprB = (tB[0].dupr ?? 3.5) + (tB[1].dupr ?? 3.5);
-      const duprGap = Math.abs(duprA - duprB);
-
-      const penalty =
-        repeatPartners * 100 +
-        repeatOpponents * 12 +
-        (mode === 'social_mix' ? duprGap * 1.5 : duprGap * 18) +
-        Math.random() * 0.5;
-
-      if (penalty < bestScore) {
-        bestScore = penalty;
-        bestSplit = [tA, tB];
-      }
-    }
-
-    const meta = getCourtMeta(c, courtLabels);
-    matches.push({
-      id: `r${roundNumber}_c${c + 1}`,
-      court: meta.court,
-      courtLabel: meta.courtLabel,
-      teamA: [bestSplit[0][0].id, bestSplit[0][1].id],
-      teamB: [bestSplit[1][0].id, bestSplit[1][1].id],
-      firstServe: Math.random() < 0.5 ? 'A' : 'B',
-      scoreA: null,
-      scoreB: null,
-      completed: false,
+    orderedForCourts = [...playing].sort(
+      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+    );
+  } else if (mode === 'balanced_dupr') {
+    const bySkill = [...playing].sort(
+      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+    );
+    const buckets: Player[][] = Array.from({ length: usableCourts }, () => []);
+    bySkill.forEach((player, idx) => {
+      const cycle = Math.floor(idx / usableCourts);
+      const courtIdx =
+        cycle % 2 === 0 ? idx % usableCourts : usableCourts - 1 - (idx % usableCourts);
+      buckets[courtIdx].push(player);
     });
-  }
-
-  return {
-    roundNumber,
-    matches,
-    byes,
-  };
-}
-
-// ============================================================================
-// 2. ROTATING PARTNERS — KING OF THE COURT (BUMP UP / BUMP DOWN + SPLIT)
-// ============================================================================
-function generateRotatingKotcRound(
-  activePlayers: Player[],
-  previousRounds: Round[],
-  courts: number,
-  roundNumber: number,
-  courtLabels?: string[]
-): Round {
-  const maxPlayablePlayers = Math.min(
-    activePlayers.length - (activePlayers.length % 4),
-    courts * 4
-  );
-
-  if (maxPlayablePlayers < 4) {
-    return {
-      roundNumber,
-      matches: [],
-      byes: activePlayers.map((p) => p.id),
-    };
-  }
-
-  const numCourts = maxPlayablePlayers / 4;
-  const activeMap = new Map(activePlayers.map((p) => [p.id, p]));
-  const lastRound = previousRounds[previousRounds.length - 1];
-
-  // Round 1: Seed courts top-to-bottom (by DUPR if available, else shuffled)
-  if (!lastRound || lastRound.matches.length === 0) {
-    const hasDupr = activePlayers.some((p) => p.dupr !== undefined);
-    const ordered = [...activePlayers].sort((a, b) => {
-      if (hasDupr) return (b.dupr ?? 3.5) - (a.dupr ?? 3.5);
-      return Math.random() - 0.5;
-    });
-
-    const playing = ordered.slice(0, maxPlayablePlayers);
-    const byes = ordered.slice(maxPlayablePlayers).map((p) => p.id);
-    const matches: Match[] = [];
-
-    for (let c = 0; c < numCourts; c++) {
-      const [p0, p1, p2, p3] = playing.slice(c * 4, c * 4 + 4);
-      const meta = getCourtMeta(c, courtLabels);
-      matches.push({
-        id: `r${roundNumber}_c${c + 1}`,
-        court: meta.court,
-        courtLabel: meta.courtLabel,
-        isChallengeCourt: c === 0,
-        // Balance initial seeding on each court (1 & 4 vs 2 & 3)
-        teamA: [p0.id, p3.id],
-        teamB: [p1.id, p2.id],
-        firstServe: Math.random() < 0.5 ? 'A' : 'B',
-        scoreA: null,
-        scoreB: null,
-        completed: false,
-      });
-    }
-
-    return { roundNumber, matches, byes };
-  }
-
-  // Subsequent Rounds: Bump Up / Bump Down + Partner Split
-  const prevMatches = [...lastRound.matches].sort((a, b) => a.court - b.court);
-  const courtSlots: string[][] = Array.from({ length: numCourts }, () => []);
-  const prevPartnerPairs = new Set<string>();
-  const assignedIds = new Set<string>();
-
-  prevMatches.forEach((m, idx) => {
-    prevPartnerPairs.add(pairKey(m.teamA[0], m.teamA[1]));
-    prevPartnerPairs.add(pairKey(m.teamB[0], m.teamB[1]));
-
-    const aWon = (m.scoreA ?? 0) >= (m.scoreB ?? 0);
-    const winners = aWon ? [...m.teamA] : [...m.teamB];
-    const losers = aWon ? [...m.teamB] : [...m.teamA];
-
-    // Top court (idx 0 = Challenge Court): winners stay at 0
-    const winTarget = Math.max(0, idx - 1);
-    // Bottom court (idx numCourts - 1): losers stay at bottom
-    const loseTarget = Math.min(numCourts - 1, idx + 1);
-
-    for (const id of winners) {
-      if (activeMap.has(id) && winTarget < numCourts) {
-        courtSlots[winTarget].push(id);
-        assignedIds.add(id);
-      }
-    }
-    for (const id of losers) {
-      if (activeMap.has(id) && loseTarget < numCourts) {
-        courtSlots[loseTarget].push(id);
-        assignedIds.add(id);
-      }
-    }
-  });
-
-  // Rotate any sitting-out / newly activated players into the bottom court
-  const waitingPool = [
-    ...lastRound.byes.filter((id) => activeMap.has(id) && !assignedIds.has(id)),
-    ...activePlayers.map((p) => p.id).filter((id) => !assignedIds.has(id) && !lastRound.byes.includes(id)),
-  ];
-
-  // If there are waiting players, bump excess/bottom players out into the next bye queue
-  const flatQueue: string[] = [];
-  for (let c = 0; c < numCourts; c++) {
-    flatQueue.push(...courtSlots[c]);
-  }
-
-  // Insert waiting players right before the bottom-most displaced players so everyone rotates fairly
-  const totalSlots = numCourts * 4;
-  let finalPlayingIds: string[];
-  let nextByes: string[];
-
-  if (waitingPool.length > 0 && flatQueue.length >= totalSlots) {
-    const keepCount = Math.max(0, totalSlots - waitingPool.length);
-    const kept = flatQueue.slice(0, keepCount);
-    const rotatedOut = flatQueue.slice(keepCount);
-    finalPlayingIds = [...kept, ...waitingPool].slice(0, totalSlots);
-    nextByes = rotatedOut;
+    orderedForCourts = buckets.flat();
   } else {
-    const combined = [...flatQueue, ...waitingPool];
-    finalPlayingIds = combined.slice(0, totalSlots);
-    nextByes = combined.slice(totalSlots);
+    // 'social_mix': greedily group quartets with minimal repeat pairings/opponents
+    const pool = shuffleArray(playing);
+    while (pool.length >= 4) {
+      const quartet: Player[] = [pool.shift()!];
+      while (quartet.length < 4 && pool.length > 0) {
+        let bestIdx = 0;
+        let bestScore = Infinity;
+        for (let i = 0; i < pool.length; i++) {
+          const cand = pool[i];
+          let interactionPenalty = 0;
+          for (const member of quartet) {
+            const k = pairKey(member.id, cand.id);
+            interactionPenalty +=
+              (partnerCounts[k] || 0) * 10 + (opponentCounts[k] || 0) * 3;
+          }
+          if (interactionPenalty < bestScore) {
+            bestScore = interactionPenalty;
+            bestIdx = i;
+          }
+        }
+        quartet.push(pool.splice(bestIdx, 1)[0]);
+      }
+      orderedForCourts.push(...quartet);
+    }
   }
 
   const matches: Match[] = [];
-
-  for (let c = 0; c < numCourts; c++) {
-    const four = finalPlayingIds.slice(c * 4, c * 4 + 4);
-    const [p0, p1, p2, p3] = four;
-
-    // Candidate splits for the 4 players on this court
-    const candidateSplits: Array<[[string, string], [string, string]]> = [
-      [[p0, p2], [p1, p3]],
-      [[p0, p3], [p1, p2]],
-      [[p0, p1], [p2, p3]],
-    ];
-
-    // Pick a split that strictly avoids pairing previous partners together
-    let chosenSplit = candidateSplits[0];
-    for (const split of candidateSplits) {
-      const hasPrevPartner =
-        prevPartnerPairs.has(pairKey(split[0][0], split[0][1])) ||
-        prevPartnerPairs.has(pairKey(split[1][0], split[1][1]));
-      if (!hasPrevPartner) {
-        chosenSplit = split;
-        break;
-      }
-    }
-
-    const meta = getCourtMeta(c, courtLabels);
+  for (let c = 0; c < usableCourts; c++) {
+    const quartet = orderedForCourts.slice(c * 4, c * 4 + 4);
+    if (quartet.length < 4) continue;
+    const { teamA, teamB } = splitFourIntoBestTeams(
+      quartet,
+      mode,
+      partnerCounts,
+      opponentCounts
+    );
     matches.push({
-      id: `r${roundNumber}_c${c + 1}`,
-      court: meta.court,
-      courtLabel: meta.courtLabel,
-      isChallengeCourt: c === 0,
-      teamA: chosenSplit[0],
-      teamB: chosenSplit[1],
-      firstServe: Math.random() < 0.5 ? 'A' : 'B',
+      id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+      court: c + 1,
+      courtLabel: courtLabels?.[c] || String(c + 1),
+      teamA,
+      teamB,
       scoreA: null,
       scoreB: null,
       completed: false,
+      firstServe: (roundNumber + c) % 2 === 0 ? 'A' : 'B',
     });
   }
 
-  return {
-    roundNumber,
-    matches,
-    byes: nextByes,
-  };
+  return { roundNumber, matches, byes };
 }
 
-// ============================================================================
-// 3. FIXED PARTNERS — STANDARD ROUND ROBIN
-// ============================================================================
-function generateFixedRoundRobinRound(
-  activePlayers: Player[],
-  previousRounds: Round[],
+export function generateInitialRounds(
+  players: Player[],
   courts: number,
-  roundNumber: number,
+  mode: MatchmakingMode,
+  roundMode: RoundGenerationMode,
+  targetRounds: number,
+  partnerFormat: PartnerFormat = 'rotating',
   courtLabels?: string[]
-): Round {
-  const teams = buildFixedTeams(activePlayers);
-  const maxPlayableTeams = Math.min(teams.length - (teams.length % 2), courts * 2);
+): Round[] {
+  const activeCount = players.filter((p) => p.active).length;
 
-  if (maxPlayableTeams < 2) {
-    return {
-      roundNumber,
-      matches: [],
-      byes: activePlayers.map((p) => p.id),
-    };
+  let count = 1;
+  if (mode === 'king_of_the_court' || roundMode === 'endless') {
+    count = 1;
+  } else if (roundMode === 'fixed_count') {
+    count = Math.max(1, Math.min(25, targetRounds));
+  } else if (roundMode === 'all_combinations') {
+    const units = partnerFormat === 'fixed' ? Math.floor(activeCount / 2) : activeCount;
+    count = Math.max(1, Math.min(20, units - 1));
   }
 
-  const byeCounts: Record<string, number> = {};
-  const matchupHistory: Record<string, number> = {};
-
-  for (const t of teams) {
-    byeCounts[t.teamId] = 0;
+  const rounds: Round[] = [];
+  for (let i = 0; i < count; i++) {
+    rounds.push(
+      generateNextRound(players, rounds, courts, mode, partnerFormat, courtLabels)
+    );
   }
-
-  const playerToTeam = new Map<string, string>();
-  for (const t of teams) {
-    playerToTeam.set(t.players[0].id, t.teamId);
-    playerToTeam.set(t.players[1].id, t.teamId);
-  }
-
-  for (const r of previousRounds) {
-    const byeTeamsThisRound = new Set<string>();
-    for (const pid of r.byes) {
-      const tid = playerToTeam.get(pid);
-      if (tid) byeTeamsThisRound.add(tid);
-    }
-    for (const tid of byeTeamsThisRound) {
-      if (byeCounts[tid] !== undefined) byeCounts[tid]++;
-    }
-
-    for (const m of r.matches) {
-      const tA = playerToTeam.get(m.teamA[0]);
-      const tB = playerToTeam.get(m.teamB[0]);
-      if (tA && tB) {
-        const key = pairKey(tA, tB);
-        matchupHistory[key] = (matchupHistory[key] || 0) + 1;
-      }
-    }
-  }
-
-  // Prioritize teams with most byes first
-  const sortedTeams = [...teams].sort((a, b) => {
-    const byeDiff = (byeCounts[b.teamId] || 0) - (byeCounts[a.teamId] || 0);
-    if (byeDiff !== 0) return byeDiff;
-    return Math.random() - 0.5;
-  });
-
-  const playingTeams = sortedTeams.slice(0, maxPlayableTeams);
-  const byeTeams = sortedTeams.slice(maxPlayableTeams);
-
-  // Pair teams minimizing repeat matchups
-  const unmatched = [...playingTeams];
-  const pairedMatches: Array<[FixedTeamUnit, FixedTeamUnit]> = [];
-
-  while (unmatched.length >= 2) {
-    const tA = unmatched.shift()!;
-    let bestIdx = 0;
-    let bestScore = Infinity;
-
-    for (let i = 0; i < unmatched.length; i++) {
-      const tB = unmatched[i];
-      const repeats = matchupHistory[pairKey(tA.teamId, tB.teamId)] || 0;
-      const duprDiff = Math.abs(tA.avgDupr - tB.avgDupr);
-      const score = repeats * 100 + duprDiff * 5 + Math.random() * 0.5;
-      if (score < bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-
-    const [tB] = unmatched.splice(bestIdx, 1);
-    pairedMatches.push([tA, tB]);
-  }
-
-  const matches: Match[] = pairedMatches.map(([tA, tB], idx) => {
-    const meta = getCourtMeta(idx, courtLabels);
-    return {
-      id: `r${roundNumber}_c${idx + 1}`,
-      court: meta.court,
-      courtLabel: meta.courtLabel,
-      teamA: [tA.players[0].id, tA.players[1].id],
-      teamB: [tB.players[0].id, tB.players[1].id],
-      firstServe: Math.random() < 0.5 ? 'A' : 'B',
-      scoreA: null,
-      scoreB: null,
-      completed: false,
-    };
-  });
-
-  const byes = byeTeams.flatMap((t) => [t.players[0].id, t.players[1].id]);
-
-  return {
-    roundNumber,
-    matches,
-    byes,
-  };
+  return rounds;
 }
 
-// ============================================================================
-// 4. FIXED PARTNERS — KING OF THE COURT (BUMP UP / BUMP DOWN, NO SPLIT)
-// ============================================================================
-function generateFixedKotcRound(
-  activePlayers: Player[],
-  previousRounds: Round[],
-  courts: number,
-  roundNumber: number,
-  courtLabels?: string[]
-): Round {
-  const teams = buildFixedTeams(activePlayers);
-  const maxPlayableTeams = Math.min(teams.length - (teams.length % 2), courts * 2);
-
-  if (maxPlayableTeams < 2) {
-    return {
-      roundNumber,
-      matches: [],
-      byes: activePlayers.map((p) => p.id),
-    };
-  }
-
-  const numCourts = maxPlayableTeams / 2;
-  const teamMap = new Map(teams.map((t) => [t.teamId, t]));
-  const playerToTeam = new Map<string, FixedTeamUnit>();
-  for (const t of teams) {
-    playerToTeam.set(t.players[0].id, t);
-    playerToTeam.set(t.players[1].id, t);
-  }
-
-  const lastRound = previousRounds[previousRounds.length - 1];
-
-  // Round 1: Seed teams from Challenge Court downward
-  if (!lastRound || lastRound.matches.length === 0) {
-    const hasDupr = activePlayers.some((p) => p.dupr !== undefined);
-    const ordered = [...teams].sort((a, b) => {
-      if (hasDupr) return b.avgDupr - a.avgDupr;
-      return Math.random() - 0.5;
-    });
-
-    const playing = ordered.slice(0, maxPlayableTeams);
-    const byes = ordered.slice(maxPlayableTeams).flatMap((t) => [t.players[0].id, t.players[1].id]);
-    const matches: Match[] = [];
-
-    for (let c = 0; c < numCourts; c++) {
-      const tA = playing[c * 2];
-      const tB = playing[c * 2 + 1];
-      const meta = getCourtMeta(c, courtLabels);
-      matches.push({
-        id: `r${roundNumber}_c${c + 1}`,
-        court: meta.court,
-        courtLabel: meta.courtLabel,
-        isChallengeCourt: c === 0,
-        teamA: [tA.players[0].id, tA.players[1].id],
-        teamB: [tB.players[0].id, tB.players[1].id],
-        firstServe: Math.random() < 0.5 ? 'A' : 'B',
-        scoreA: null,
-        scoreB: null,
-        completed: false,
-      });
-    }
-
-    return { roundNumber, matches, byes };
-  }
-
-  // Subsequent Rounds: Winning pair bumps up, losing pair bumps down (partners stay intact)
-  const prevMatches = [...lastRound.matches].sort((a, b) => a.court - b.court);
-  const courtSlots: FixedTeamUnit[][] = Array.from({ length: numCourts }, () => []);
-  const assignedTeamIds = new Set<string>();
-
-  prevMatches.forEach((m, idx) => {
-    const tA = playerToTeam.get(m.teamA[0]);
-    const tB = playerToTeam.get(m.teamB[0]);
-    if (!tA || !tB) return;
-
-    const aWon = (m.scoreA ?? 0) >= (m.scoreB ?? 0);
-    const winnerTeam = aWon ? tA : tB;
-    const loserTeam = aWon ? tB : tA;
-
-    const winTarget = Math.max(0, idx - 1);
-    const loseTarget = Math.min(numCourts - 1, idx + 1);
-
-    if (teamMap.has(winnerTeam.teamId) && winTarget < numCourts) {
-      courtSlots[winTarget].push(winnerTeam);
-      assignedTeamIds.add(winnerTeam.teamId);
-    }
-    if (teamMap.has(loserTeam.teamId) && loseTarget < numCourts) {
-      courtSlots[loseTarget].push(loserTeam);
-      assignedTeamIds.add(loserTeam.teamId);
-    }
-  });
-
-  // Rotate waiting teams into bottom court
-  const waitingTeams: FixedTeamUnit[] = [];
-  for (const pid of lastRound.byes) {
-    const t = playerToTeam.get(pid);
-    if (t && !assignedTeamIds.has(t.teamId) && !waitingTeams.some((w) => w.teamId === t.teamId)) {
-      waitingTeams.push(t);
-    }
-  }
-  for (const t of teams) {
-    if (!assignedTeamIds.has(t.teamId) && !waitingTeams.some((w) => w.teamId === t.teamId)) {
-      waitingTeams.push(t);
-    }
-  }
-
-  const flatQueue: FixedTeamUnit[] = [];
-  for (let c = 0; c < numCourts; c++) {
-    flatQueue.push(...courtSlots[c]);
-  }
-
-  const totalTeamSlots = numCourts * 2;
-  let finalPlayingTeams: FixedTeamUnit[];
-  let nextByeTeams: FixedTeamUnit[];
-
-  if (waitingTeams.length > 0 && flatQueue.length >= totalTeamSlots) {
-    const keepCount = Math.max(0, totalTeamSlots - waitingTeams.length);
-    const kept = flatQueue.slice(0, keepCount);
-    const rotatedOut = flatQueue.slice(keepCount);
-    finalPlayingTeams = [...kept, ...waitingTeams].slice(0, totalTeamSlots);
-    nextByeTeams = rotatedOut;
-  } else {
-    const combined = [...flatQueue, ...waitingTeams];
-    finalPlayingTeams = combined.slice(0, totalTeamSlots);
-    nextByeTeams = combined.slice(totalTeamSlots);
-  }
-
-  const matches: Match[] = [];
-  for (let c = 0; c < numCourts; c++) {
-    const tA = finalPlayingTeams[c * 2];
-    const tB = finalPlayingTeams[c * 2 + 1];
-    const meta = getCourtMeta(c, courtLabels);
-    matches.push({
-      id: `r${roundNumber}_c${c + 1}`,
-      court: meta.court,
-      courtLabel: meta.courtLabel,
-      isChallengeCourt: c === 0,
-      teamA: [tA.players[0].id, tA.players[1].id],
-      teamB: [tB.players[0].id, tB.players[1].id],
-      firstServe: Math.random() < 0.5 ? 'A' : 'B',
-      scoreA: null,
-      scoreB: null,
-      completed: false,
-    });
-  }
-
-  return {
-    roundNumber,
-    matches,
-    byes: nextByeTeams.flatMap((t) => [t.players[0].id, t.players[1].id]),
-  };
-}
-
-/**
- * Computes live standings and estimated DUPR performance deltas.
- */
 export function calculateLeaderboard(
   players: Player[],
   rounds: Round[]
 ): LeaderboardRow[] {
-  const statsMap: Record<string, LeaderboardRow> = {};
-  const duprLookup: Record<string, number | undefined> = {};
-
+  const playerMap = new Map<string, Player>();
   for (const p of players) {
-    duprLookup[p.id] = p.dupr;
-    statsMap[p.id] = {
+    playerMap.set(p.id, p);
+  }
+
+  const statsMap = new Map<string, LeaderboardRow>();
+  for (const p of players) {
+    statsMap.set(p.id, {
       playerId: p.id,
       name: p.name,
       dupr: p.dupr,
@@ -752,71 +713,71 @@ export function calculateLeaderboard(
       pointsFor: 0,
       pointsAgainst: 0,
       pointDiff: 0,
-    };
+    });
   }
 
-  for (const r of rounds) {
-    for (const m of r.matches) {
-      if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) {
+  for (const round of rounds) {
+    for (const match of round.matches) {
+      if (match.scoreA === null || match.scoreB === null || match.scoreA === match.scoreB) {
         continue;
       }
 
-      const aWon = m.scoreA > m.scoreB;
-      const pointMargin = Math.abs(m.scoreA - m.scoreB);
+      const aWon = match.scoreA > match.scoreB;
+      const teamADupr =
+        ((playerMap.get(match.teamA[0])?.dupr ?? DEFAULT_DUPR) +
+          (playerMap.get(match.teamA[1])?.dupr ?? DEFAULT_DUPR)) /
+        2;
+      const teamBDupr =
+        ((playerMap.get(match.teamB[0])?.dupr ?? DEFAULT_DUPR) +
+          (playerMap.get(match.teamB[1])?.dupr ?? DEFAULT_DUPR)) /
+        2;
 
-      const dA1 = duprLookup[m.teamA[0]];
-      const dA2 = duprLookup[m.teamA[1]];
-      const dB1 = duprLookup[m.teamB[0]];
-      const dB2 = duprLookup[m.teamB[1]];
-      const allHaveDupr =
-        dA1 !== undefined && dA2 !== undefined && dB1 !== undefined && dB2 !== undefined;
+      const expectedA = 1 / (1 + Math.pow(10, (teamBDupr - teamADupr) * 1.25));
+      const actualA = aWon ? 1 : 0;
+      const deltaA = (actualA - expectedA) * 0.08;
 
-      let ratingShift = 0;
-      if (allHaveDupr) {
-        const avgA = (dA1 + dA2) / 2;
-        const avgB = (dB1 + dB2) / 2;
-        const expectedA = 1 / (1 + Math.pow(10, (avgB - avgA) * 2.2));
-        const actualA = aWon ? 1 : 0;
-        const marginMultiplier = 1 + Math.min(pointMargin, 11) / 22;
-        ratingShift = (actualA - expectedA) * 0.08 * marginMultiplier;
+      for (const id of match.teamA) {
+        const row = statsMap.get(id);
+        if (!row) continue;
+        row.gamesPlayed += 1;
+        row.pointsFor += match.scoreA;
+        row.pointsAgainst += match.scoreB;
+        if (aWon) row.wins += 1;
+        else row.losses += 1;
+        if (row.duprDelta !== undefined) {
+          row.duprDelta += deltaA;
+        }
       }
 
-      for (const id of m.teamA) {
-        const row = statsMap[id];
+      for (const id of match.teamB) {
+        const row = statsMap.get(id);
         if (!row) continue;
-        row.gamesPlayed++;
-        if (aWon) row.wins++;
-        else row.losses++;
-        row.pointsFor += m.scoreA;
-        row.pointsAgainst += m.scoreB;
-        if (row.duprDelta !== undefined) row.duprDelta += ratingShift;
-      }
-
-      for (const id of m.teamB) {
-        const row = statsMap[id];
-        if (!row) continue;
-        row.gamesPlayed++;
-        if (!aWon) row.wins++;
-        else row.losses++;
-        row.pointsFor += m.scoreB;
-        row.pointsAgainst += m.scoreA;
-        if (row.duprDelta !== undefined) row.duprDelta -= ratingShift;
+        row.gamesPlayed += 1;
+        row.pointsFor += match.scoreB;
+        row.pointsAgainst += match.scoreA;
+        if (!aWon) row.wins += 1;
+        else row.losses += 1;
+        if (row.duprDelta !== undefined) {
+          row.duprDelta -= deltaA;
+        }
       }
     }
   }
 
-  return Object.values(statsMap)
-    .map((row) => ({
-      ...row,
-      winPct: row.gamesPlayed > 0 ? row.wins / row.gamesPlayed : 0,
-      pointDiff: row.pointsFor - row.pointsAgainst,
-      duprDelta:
-        row.duprDelta !== undefined ? Number(row.duprDelta.toFixed(2)) : undefined,
-    }))
-    .sort((a, b) => {
-      if (b.wins !== a.wins) return b.wins - a.wins;
-      if (b.winPct !== a.winPct) return b.winPct - a.winPct;
-      if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
-      return b.pointsFor - a.pointsFor;
-    });
+  const stats: LeaderboardRow[] = [];
+  for (const row of statsMap.values()) {
+    row.winPct = row.gamesPlayed > 0 ? row.wins / row.gamesPlayed : 0;
+    row.pointDiff = row.pointsFor - row.pointsAgainst;
+    if (row.duprDelta !== undefined) {
+      row.duprDelta = Number(row.duprDelta.toFixed(2));
+    }
+    stats.push(row);
+  }
+
+  return stats.sort((a, b) => {
+    if (Math.abs(b.winPct - a.winPct) > 0.0001) return b.winPct - a.winPct;
+    if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
+    if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
+    return b.wins - a.wins;
+  });
 }

@@ -98,6 +98,13 @@ type PendingMeRemovalAction =
   | { kind: 'delete_draft_player'; player: Player; linkedSavedId?: string; playerName: string }
   | { kind: 'unmark_saved_me'; savedId: string; playerName: string };
 
+interface PendingSessionRemoval {
+  playerIds: string[];
+  displayName: string;
+  hasScoredMatches: boolean;
+  isFixedTeam: boolean;
+}
+
 const MATCHMAKING_OPTIONS: MatchmakingOptionMeta[] = [
   {
     value: 'balanced_dupr',
@@ -389,6 +396,14 @@ export default function App() {
   const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(0);
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sessionHistory, setSessionHistory] = useState<TournamentSession[]>([]);
+  const lastScoreEditRef = useRef<{
+    matchId: string;
+    team: 'A' | 'B';
+    time: number;
+  } | null>(null);
+  const [pendingSessionRemoval, setPendingSessionRemoval] =
+    useState<PendingSessionRemoval | null>(null);
 
   // Close Matchmaking Mode dropdown on outside click or Escape
   useEffect(() => {
@@ -413,17 +428,18 @@ export default function App() {
     };
   }, [modeMenuOpen]);
 
-  // Close "Me" removal confirmation dialog on Escape
+  // Close confirmation dialogs on Escape
   useEffect(() => {
-    if (!pendingMeRemoval) return;
+    if (!pendingMeRemoval && !pendingSessionRemoval) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPendingMeRemoval(null);
+        setPendingSessionRemoval(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [pendingMeRemoval]);
+  }, [pendingMeRemoval, pendingSessionRemoval]);
 
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
@@ -1261,6 +1277,8 @@ export default function App() {
     window.history.pushState({}, '', window.location.pathname);
     setActiveCode('');
     setSession(null);
+    setSessionHistory([]);
+    lastScoreEditRef.current = null;
     setError('');
     setEditingActiveId(null);
     setView('landing');
@@ -1637,6 +1655,118 @@ export default function App() {
     }
   };
 
+  const pushSessionHistory = (snapshot: TournamentSession) => {
+    const cloned: TournamentSession = JSON.parse(JSON.stringify(snapshot));
+    setSessionHistory((prev) => [...prev.slice(-14), cloned]);
+  };
+
+  const handleUndoSessionAction = async () => {
+    if (!isHost || sessionHistory.length === 0) return;
+    const previous = sessionHistory[sessionHistory.length - 1];
+    setSessionHistory((prev) => prev.slice(0, -1));
+    lastScoreEditRef.current = null;
+    setSession(previous);
+    setSelectedRoundIdx((curr) =>
+      previous.rounds.length > 0 ? Math.min(curr, previous.rounds.length - 1) : 0
+    );
+    await syncSession(previous);
+  };
+
+  const handleRequestRemoveSessionEntry = (player: Player) => {
+    if (!session || !isHost) return;
+    const isFixed = session.settings.partnerFormat === 'fixed';
+    const targetMembers =
+      isFixed && player.teamId
+        ? session.players.filter((p) => p.teamId === player.teamId)
+        : [player];
+    const playerIds = targetMembers.map((p) => p.id);
+    const displayName = targetMembers.map((p) => p.name).join(' & ');
+
+    const hasScoredMatches = session.rounds.some((r) =>
+      r.matches.some(
+        (m) =>
+          (m.scoreA !== null || m.scoreB !== null) &&
+          [...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+      )
+    );
+
+    setPendingSessionRemoval({
+      playerIds,
+      displayName,
+      hasScoredMatches,
+      isFixedTeam: Boolean(isFixed && player.teamId),
+    });
+  };
+
+  const handleConfirmRemoveSessionEntry = async () => {
+    if (!session || !isHost || !pendingSessionRemoval) return;
+    const { playerIds } = pendingSessionRemoval;
+
+    pushSessionHistory(session);
+
+    const remainingPlayers = session.players.filter((p) => !playerIds.includes(p.id));
+    const updatedRounds = [...session.rounds];
+
+    for (let i = 0; i < updatedRounds.length; i++) {
+      const round = updatedRounds[i];
+      const touchesRemoved =
+        round.byes.some((id) => playerIds.includes(id)) ||
+        round.matches.some((m) =>
+          [...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+        );
+
+      if (!touchesRemoved) continue;
+
+      const hasAnyScoresInRound = round.matches.some(
+        (m) => m.scoreA !== null || m.scoreB !== null
+      );
+
+      if (!hasAnyScoresInRound && remainingPlayers.filter((p) => p.active).length >= 4) {
+        const regenerated = generateNextRound(
+          remainingPlayers,
+          updatedRounds.slice(0, i),
+          session.settings.courts,
+          session.settings.mode,
+          session.settings.partnerFormat || 'rotating',
+          session.settings.courtLabels
+        );
+        updatedRounds[i] = { ...regenerated, roundNumber: round.roundNumber };
+      } else {
+        updatedRounds[i] = {
+          ...round,
+          matches: round.matches.filter(
+            (m) =>
+              m.scoreA !== null ||
+              m.scoreB !== null ||
+              ![...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+          ),
+          byes: round.byes.filter((id) => !playerIds.includes(id)),
+        };
+      }
+    }
+
+    if (activeSessionMeId && playerIds.includes(activeSessionMeId)) {
+      setSessionMeOverride((prev) => {
+        const next = { ...prev };
+        delete next[session.code];
+        return next;
+      });
+      removeMySessionSummary(session.code);
+      setMySummaries(getMySessionSummaries());
+    }
+
+    const nextSession: TournamentSession = {
+      ...session,
+      players: remainingPlayers,
+      rounds: updatedRounds,
+    };
+
+    setPendingSessionRemoval(null);
+    setEditingActiveId(null);
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
   // Update score in active session
   const handleScoreChange = async (
     roundIndex: number,
@@ -1645,6 +1775,16 @@ export default function App() {
     value: string
   ) => {
     if (!session || !canEditScores) return;
+
+    if (isHost) {
+      const now = Date.now();
+      const last = lastScoreEditRef.current;
+      if (!last || last.matchId !== matchId || last.team !== team || now - last.time > 2000) {
+        pushSessionHistory(session);
+      }
+      lastScoreEditRef.current = { matchId, team, time: now };
+    }
+
     const num = value === '' ? null : Math.max(0, Math.min(99, parseInt(value, 10) || 0));
 
     const updatedRounds = session.rounds.map((r, rIdx) => {
@@ -1673,6 +1813,7 @@ export default function App() {
   // Generate next round
   const handleGenerateNextRound = async () => {
     if (!session || !isHost) return;
+    pushSessionHistory(session);
     const nextRound = generateNextRound(
       session.players,
       session.rounds,
@@ -1923,6 +2064,95 @@ export default function App() {
       <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
         {renderMeRemovalModal()}
 
+        {/* Mid-Session Player / Team Removal Safeguard Modal */}
+        <AnimatePresence>
+          {pendingSessionRemoval && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setPendingSessionRemoval(null)}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.93, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                transition={springSmooth}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h2 className="text-base font-bold text-white tracking-tight">
+                      Remove {pendingSessionRemoval.displayName}?
+                    </h2>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      {pendingSessionRemoval.hasScoredMatches ? (
+                        <>
+                          Completed match scores stay on record so opponents&apos; standings remain
+                          accurate, while{' '}
+                          <span className="font-semibold text-white">
+                            {pendingSessionRemoval.displayName}
+                          </span>{' '}
+                          is removed from the leaderboard and future rounds.
+                        </>
+                      ) : (
+                        <>
+                          This will remove{' '}
+                          <span className="font-semibold text-white">
+                            {pendingSessionRemoval.displayName}
+                          </span>{' '}
+                          from the session and update any unplayed matchups.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPendingSessionRemoval(null)}
+                    className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  {pendingSessionRemoval.hasScoredMatches && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = session.players.find((p) =>
+                          pendingSessionRemoval.playerIds.includes(p.id)
+                        );
+                        setPendingSessionRemoval(null);
+                        if (target && target.active) {
+                          handleTogglePlayerActive(target);
+                        }
+                      }}
+                      className="flex-1 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-zinc-100 rounded-full text-xs font-semibold transition cursor-pointer"
+                    >
+                      Mark Resting
+                    </button>
+                  )}
+                  <motion.button
+                    whileTap={{ scale: 0.96 }}
+                    type="button"
+                    onClick={handleConfirmRemoveSessionEntry}
+                    className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs font-bold transition cursor-pointer"
+                  >
+                    Remove
+                  </motion.button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Frosted Apple/Material Sticky App Bar */}
         <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
@@ -2020,25 +2250,40 @@ export default function App() {
                 transition={{ duration: 0.24, ease: easeApple }}
                 className="space-y-4"
               >
-                {/* Round Selector Chips */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {session.rounds.map((r, idx) => {
-                    const active = selectedRoundIdx === idx;
-                    return (
-                      <motion.button
-                        key={r.roundNumber}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => setSelectedRoundIdx(idx)}
-                        className={`relative px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-lime-400 text-zinc-950 shadow-sm'
-                            : 'bg-zinc-900 text-zinc-400 border border-white/10 hover:text-white hover:border-white/20'
-                        }`}
-                      >
-                        Round {r.roundNumber}
-                      </motion.button>
-                    );
-                  })}
+                {/* Round Selector Chips + Host Undo */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {session.rounds.map((r, idx) => {
+                      const active = selectedRoundIdx === idx;
+                      return (
+                        <motion.button
+                          key={r.roundNumber}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => setSelectedRoundIdx(idx)}
+                          className={`relative px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-lime-400 text-zinc-950 shadow-sm'
+                              : 'bg-zinc-900 text-zinc-400 border border-white/10 hover:text-white hover:border-white/20'
+                          }`}
+                        >
+                          Round {r.roundNumber}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {isHost && sessionHistory.length > 0 && (
+                    <motion.button
+                      whileTap={{ scale: 0.94 }}
+                      type="button"
+                      onClick={handleUndoSessionAction}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/15 transition cursor-pointer"
+                      title="Undo last score, round, or roster change"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
+                      <span>Undo</span>
+                    </motion.button>
+                  )}
                 </div>
 
                 {/* Staggered Elevated Court Cards */}
@@ -2255,7 +2500,7 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* TAB 2: LEADERBOARD WITH FLUID RANK REORDERING */}
+            {/* TAB 2: LEADERBOARD WITH FLUID RANK REORDERING & TIEBREAKER CLARITY */}
             {activeTab === 'standings' && (
               <motion.div
                 key="standings"
@@ -2271,8 +2516,9 @@ export default function App() {
                       <tr className="border-b border-white/10 text-zinc-400 text-[11px] uppercase tracking-wider bg-white/[0.02]">
                         <th className="py-3.5 px-4 font-semibold">#</th>
                         <th className="py-3.5 px-3 font-semibold">Player</th>
-                        <th className="py-3.5 px-3 text-center font-semibold">W-L</th>
-                        <th className="py-3.5 px-3 text-center font-semibold">Win %</th>
+                        <th className="py-3.5 px-2.5 text-center font-semibold">W-L</th>
+                        <th className="py-3.5 px-2.5 text-center font-semibold">Win %</th>
+                        <th className="py-3.5 px-2.5 text-center font-semibold">PF</th>
                         <th className="py-3.5 px-4 text-right font-semibold">+/-</th>
                       </tr>
                     </thead>
@@ -2314,11 +2560,14 @@ export default function App() {
                                 </div>
                               )}
                             </td>
-                            <td className="py-3.5 px-3 text-center font-medium text-zinc-300">
+                            <td className="py-3.5 px-2.5 text-center font-medium text-zinc-300">
                               {row.wins}-{row.losses}
                             </td>
-                            <td className="py-3.5 px-3 text-center font-bold text-white">
+                            <td className="py-3.5 px-2.5 text-center font-bold text-white">
                               {Math.round(row.winPct * 100)}%
+                            </td>
+                            <td className="py-3.5 px-2.5 text-center font-mono text-xs text-zinc-400">
+                              {row.pointsFor}
                             </td>
                             <td
                               className={`py-3.5 px-4 text-right font-mono font-bold ${
@@ -2336,6 +2585,16 @@ export default function App() {
                       })}
                     </tbody>
                   </table>
+                </div>
+
+                <div className="px-4 py-2.5 border-t border-white/5 bg-white/[0.015] flex items-center gap-1.5 text-[11px] text-zinc-400">
+                  <Info className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                  <span>
+                    Ranked by <strong className="text-zinc-300 font-semibold">Win %</strong> •
+                    Tiebreakers:{' '}
+                    <strong className="text-zinc-300 font-semibold">1. Point Diff (+/-)</strong>,{' '}
+                    <strong className="text-zinc-300 font-semibold">2. Points Scored (PF)</strong>
+                  </span>
                 </div>
               </motion.div>
             )}
@@ -2502,16 +2761,26 @@ export default function App() {
                                   })}
 
                                   {isHost && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStartEditActiveFixedTeam(teamKey, p1, p2)
-                                      }
-                                      className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                                      title="Edit team names or DUPR"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleStartEditActiveFixedTeam(teamKey, p1, p2)
+                                        }
+                                        className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                        title="Edit team names or DUPR"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRequestRemoveSessionEntry(p1)}
+                                        className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                        title="Remove team from session"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
                                   )}
 
                                   {isHost ? (
@@ -2653,14 +2922,24 @@ export default function App() {
                                 </button>
 
                                 {isHost && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditActiveRotating(p)}
-                                    className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                                    title="Edit player name or DUPR"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditActiveRotating(p)}
+                                      className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                      title="Edit player name or DUPR"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRequestRemoveSessionEntry(p)}
+                                      className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                      title="Remove player from session"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
                                 )}
 
                                 {isHost ? (
@@ -3912,8 +4191,12 @@ export default function App() {
             <Trophy className="w-3.5 h-3.5" />
             <span>Zero-Signup Pickleball Manager</span>
           </motion.div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
-            Tandem
+          <h1 className="flex justify-center pt-1">
+            <img
+              src="/tandem-text-logo.svg"
+              alt="Tandem"
+              className="h-32 sm:h-36 w-auto select-none"
+            />
           </h1>
           <p className="text-sm sm:text-base text-zinc-400 max-w-sm mx-auto leading-relaxed">
             Smart DUPR-aware matchups, real-time court boards, and live standings—no accounts required.
