@@ -26,6 +26,8 @@ import {
   Bookmark,
   Pencil,
   RotateCcw,
+  Info,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   MatchmakingMode,
@@ -82,6 +84,48 @@ interface MeProfile {
   dupr?: number;
   savedId?: string;
 }
+
+interface MatchmakingOptionMeta {
+  value: MatchmakingMode;
+  label: string;
+  description: string;
+  rotatingOnly?: boolean;
+}
+
+type PendingMeRemovalAction =
+  | { kind: 'delete_saved'; savedId: string; playerName: string }
+  | { kind: 'clear_me_profile'; playerName: string }
+  | { kind: 'delete_draft_player'; player: Player; linkedSavedId?: string; playerName: string }
+  | { kind: 'unmark_saved_me'; savedId: string; playerName: string };
+
+const MATCHMAKING_OPTIONS: MatchmakingOptionMeta[] = [
+  {
+    value: 'balanced_dupr',
+    label: 'DUPR Balanced Teams',
+    description:
+      'Pairs higher and lower DUPR players together so every court has evenly matched total team ratings.',
+    rotatingOnly: true,
+  },
+  {
+    value: 'tiered_dupr',
+    label: 'DUPR Grouped Courts',
+    description:
+      'Groups players of similar DUPR skill levels onto the same courts for competitive, peer-level matchups.',
+    rotatingOnly: true,
+  },
+  {
+    value: 'social_mix',
+    label: 'Pure Social Mix',
+    description:
+      'Rotates partners and opponents broadly across all skill levels while minimizing repeat pairings and byes.',
+  },
+  {
+    value: 'king_of_the_court',
+    label: 'King of the Court (Bump Up/Down)',
+    description:
+      'Winners move up a court toward the Challenge Court while losers move down a court after every round.',
+  },
+];
 
 const SAVED_PLAYERS_KEY = 'tandem_saved_players';
 const MY_STATS_KEY = 'tandem_my_stats';
@@ -198,24 +242,32 @@ function getMySessionSummaries(): Record<string, SessionPersonalSummary> {
   }
 }
 
-function saveMySessionSummary(summary: SessionPersonalSummary) {
+function persistMySessionSummaries(next: Record<string, SessionPersonalSummary>) {
   try {
-    const current = getMySessionSummaries();
-    current[summary.code] = summary;
-    localStorage.setItem(MY_STATS_KEY, JSON.stringify(current));
+    localStorage.setItem(MY_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function saveMySessionSummary(summary: SessionPersonalSummary) {
+  const current = getMySessionSummaries();
+  current[summary.code] = summary;
+  persistMySessionSummaries(current);
+}
+
+function clearAllMySessionSummaries() {
+  try {
+    localStorage.removeItem(MY_STATS_KEY);
   } catch {
     // Ignore storage errors
   }
 }
 
 function removeMySessionSummary(code: string) {
-  try {
-    const current = getMySessionSummaries();
-    delete current[code];
-    localStorage.setItem(MY_STATS_KEY, JSON.stringify(current));
-  } catch {
-    // Ignore storage errors
-  }
+  const current = getMySessionSummaries();
+  delete current[code];
+  persistMySessionSummaries(current);
 }
 
 function parseCourtLabels(input: string, count: number): string[] {
@@ -276,6 +328,11 @@ export default function App() {
     return savedMe ? { name: savedMe.name, dupr: savedMe.dupr, savedId: savedMe.id } : null;
   });
 
+  // Confirmation modal state when deleting/removing a player marked as "Me"
+  const [pendingMeRemoval, setPendingMeRemoval] = useState<PendingMeRemovalAction | null>(
+    null
+  );
+
   // In-progress setup snapshot (preserved only when exiting setup via back arrow)
   const [savedDraftSetup, setSavedDraftSetup] = useState<DraftSetupSnapshot | null>(
     getSavedDraftSetup
@@ -291,6 +348,14 @@ export default function App() {
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [showRules, setShowRules] = useState(false);
+  const [showSavedPlayersSection, setShowSavedPlayersSection] = useState(false);
+  const [showLandingRosterSection, setShowLandingRosterSection] = useState(false);
+
+  // Custom Matchmaking Mode Dropdown & Hover Tooltip State
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [hoveredMode, setHoveredMode] = useState<MatchmakingMode | null>(null);
+  const [showSelectedModeTip, setShowSelectedModeTip] = useState(false);
+  const modeDropdownRef = useRef<HTMLDivElement | null>(null);
 
   // Inline Editing State — Saved Regulars
   const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
@@ -320,6 +385,41 @@ export default function App() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Close Matchmaking Mode dropdown on outside click or Escape
+  useEffect(() => {
+    if (!modeMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (modeDropdownRef.current && !modeDropdownRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+        setHoveredMode(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModeMenuOpen(false);
+        setHoveredMode(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [modeMenuOpen]);
+
+  // Close "Me" removal confirmation dialog on Escape
+  useEffect(() => {
+    if (!pendingMeRemoval) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingMeRemoval(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [pendingMeRemoval]);
+
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
     [savedPlayers]
@@ -342,6 +442,64 @@ export default function App() {
     persistMeProfile(next);
   };
 
+  const purgeCareerStats = () => {
+    clearAllMySessionSummaries();
+    setMySummaries({});
+    setSessionMeOverride({});
+  };
+
+  const executeConfirmedMeRemoval = (action: PendingMeRemovalAction) => {
+    if (action.kind === 'delete_saved') {
+      if (editingSavedId === action.savedId) setEditingSavedId(null);
+      const next = savedPlayers.filter((sp) => sp.id !== action.savedId);
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+
+      if (draftMePlayerId) {
+        const matchedDraft = draftPlayers.find((dp) => dp.savedId === action.savedId);
+        if (matchedDraft && draftMePlayerId === matchedDraft.id) {
+          setDraftMePlayerId(null);
+        }
+      }
+      updateMeProfile(null);
+      purgeCareerStats();
+    } else if (action.kind === 'clear_me_profile') {
+      updateMeProfile(null);
+      setDraftMePlayerId(null);
+      if (mySavedProfile) {
+        const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
+        setSavedPlayers(next);
+        persistSavedPlayers(next);
+      }
+      purgeCareerStats();
+    } else if (action.kind === 'delete_draft_player') {
+      if (editingDraftId === action.player.id) setEditingDraftId(null);
+      if (draftMePlayerId === action.player.id) setDraftMePlayerId(null);
+      setDraftPlayers((prev) => prev.filter((item) => item.id !== action.player.id));
+
+      if (action.linkedSavedId) {
+        const nextSaved = savedPlayers.map((sp) =>
+          sp.id === action.linkedSavedId ? { ...sp, isMe: false } : sp
+        );
+        setSavedPlayers(nextSaved);
+        persistSavedPlayers(nextSaved);
+      }
+      updateMeProfile(null);
+      purgeCareerStats();
+    } else if (action.kind === 'unmark_saved_me') {
+      const next = savedPlayers.map((sp) =>
+        sp.id === action.savedId ? { ...sp, isMe: false } : sp
+      );
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
+      setDraftMePlayerId(null);
+      updateMeProfile(null);
+      purgeCareerStats();
+    }
+
+    setPendingMeRemoval(null);
+  };
+
   const resetSetupFormState = () => {
     setTitle(DEFAULT_TITLE);
     setCourtNumbersInput('');
@@ -354,6 +512,10 @@ export default function App() {
     setShowBulkPaste(false);
     setBulkText('');
     setShowRules(false);
+    setShowSavedPlayersSection(false);
+    setModeMenuOpen(false);
+    setHoveredMode(null);
+    setShowSelectedModeTip(false);
     setEditingSavedId(null);
     setEditingDraftId(null);
   };
@@ -382,6 +544,8 @@ export default function App() {
     setShowBulkPaste(false);
     setBulkText('');
     setShowRules(false);
+    setModeMenuOpen(false);
+    setHoveredMode(null);
     setEditingSavedId(null);
     setEditingDraftId(null);
     setView('setup');
@@ -443,14 +607,19 @@ export default function App() {
 
     // If already saved and not explicitly setting as Me, toggle off (remove from Saved Regulars)
     if (existing && !options?.makeMe) {
+      if (existing.isMe) {
+        setPendingMeRemoval({
+          kind: 'delete_saved',
+          savedId: existing.id,
+          playerName: existing.name,
+        });
+        return;
+      }
+
       if (editingSavedId === existing.id) setEditingSavedId(null);
       const next = savedPlayers.filter((sp) => sp.id !== existing.id);
       setSavedPlayers(next);
       persistSavedPlayers(next);
-
-      if (existing.isMe) {
-        updateMeProfile({ name: existing.name, dupr: existing.dupr });
-      }
 
       if (options?.isDraft) {
         setDraftPlayers((prev) =>
@@ -460,13 +629,8 @@ export default function App() {
       return;
     }
 
-    // Save to Saved Regulars (or update if already present)
-    const isThisPlayerMe = Boolean(
-      options?.makeMe ||
-        draftMePlayerId === player.id ||
-        (resolvedMeProfile &&
-          resolvedMeProfile.name.trim().toLowerCase() === player.name.trim().toLowerCase())
-    );
+    // Save to Saved Regulars (or update if already present) without removing any other players
+    const isThisPlayerMe = Boolean(options?.makeMe || draftMePlayerId === player.id);
     let next = isThisPlayerMe
       ? savedPlayers.map((sp) => ({ ...sp, isMe: false }))
       : [...savedPlayers];
@@ -493,6 +657,7 @@ export default function App() {
     }
 
     if (isThisPlayerMe) {
+      setDraftMePlayerId(player.id);
       updateMeProfile({
         name: savedEntry.name,
         dupr: savedEntry.dupr,
@@ -569,71 +734,98 @@ export default function App() {
     const target = savedPlayers.find((sp) => sp.id === savedId);
     if (!target) return;
     const willBeMe = !target.isMe;
+
+    if (!willBeMe && target.isMe) {
+      setPendingMeRemoval({
+        kind: 'unmark_saved_me',
+        savedId: target.id,
+        playerName: target.name,
+      });
+      return;
+    }
+
     const next = savedPlayers.map((sp) => ({
       ...sp,
       isMe: sp.id === savedId ? willBeMe : false,
     }));
+    next.sort((a, b) => {
+      if (a.isMe && !b.isMe) return -1;
+      if (!a.isMe && b.isMe) return 1;
+      return b.updatedAt - a.updatedAt;
+    });
     setSavedPlayers(next);
     persistSavedPlayers(next);
 
-    if (willBeMe) {
-      updateMeProfile({ name: target.name, dupr: target.dupr, savedId: target.id });
-    } else {
-      updateMeProfile(null);
-    }
+    const matchingDraft = draftPlayers.find(
+      (dp) =>
+        dp.savedId === target.id ||
+        dp.name.trim().toLowerCase() === target.name.trim().toLowerCase()
+    );
+    setDraftMePlayerId(matchingDraft ? matchingDraft.id : null);
+    updateMeProfile({ name: target.name, dupr: target.dupr, savedId: target.id });
   };
 
-  // Toggle "Me" on a draft player in Setup (persists meProfile even if user hits back without saving to regulars)
+  // Toggle "Me" on a draft player in Setup:
+  // Replaces any previous "Me" designation cleanly while keeping all draft players intact in the roster.
   const handleToggleDraftPlayerMe = (p: Player) => {
     const linkedSaved = findSavedMatch(p);
-    if (linkedSaved) {
-      const willBeMe = !linkedSaved.isMe;
-      handleToggleSavedPlayerIsMe(linkedSaved.id);
-      setDraftMePlayerId(willBeMe ? p.id : null);
+    const isCurrentlyThisPlayerMe =
+      draftMePlayerId === p.id ||
+      Boolean(linkedSaved?.isMe && (!draftMePlayerId || draftMePlayerId === p.id));
+
+    if (isCurrentlyThisPlayerMe) {
+      setPendingMeRemoval({
+        kind: 'clear_me_profile',
+        playerName: p.name,
+      });
       return;
     }
 
-    const isCurrentlyMe =
-      draftMePlayerId === p.id ||
-      (!mySavedProfile &&
-        resolvedMeProfile?.name.trim().toLowerCase() === p.name.trim().toLowerCase());
-    const willBeMe = !isCurrentlyMe;
+    // Assign "Me" to this player and clear `isMe` on any previously marked SavedPlayer
+    setDraftMePlayerId(p.id);
+    updateMeProfile({
+      name: p.name.trim(),
+      dupr: p.dupr,
+      savedId: linkedSaved?.id,
+    });
 
-    setDraftMePlayerId(willBeMe ? p.id : null);
-    if (willBeMe) {
-      updateMeProfile({ name: p.name.trim(), dupr: p.dupr });
-      if (mySavedProfile) {
-        const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
-        setSavedPlayers(next);
-        persistSavedPlayers(next);
-      }
-    } else {
-      updateMeProfile(null);
+    if (savedPlayers.some((sp) => sp.isMe) || linkedSaved) {
+      const next = savedPlayers.map((sp) => ({
+        ...sp,
+        isMe: linkedSaved ? sp.id === linkedSaved.id : false,
+      }));
+      setSavedPlayers(next);
+      persistSavedPlayers(next);
     }
   };
 
   const handleDeleteSavedPlayer = (e: React.MouseEvent, savedId: string) => {
     e.stopPropagation();
+    const target = savedPlayers.find((sp) => sp.id === savedId);
+    if (!target) return;
+
+    if (target.isMe) {
+      setPendingMeRemoval({
+        kind: 'delete_saved',
+        savedId: target.id,
+        playerName: target.name,
+      });
+      return;
+    }
+
     if (editingSavedId === savedId) setEditingSavedId(null);
-    const removed = savedPlayers.find((sp) => sp.id === savedId);
     const next = savedPlayers.filter((sp) => sp.id !== savedId);
     setSavedPlayers(next);
     persistSavedPlayers(next);
-
-    if (removed?.isMe) {
-      updateMeProfile(null);
-    }
   };
 
   const handleClearMeProfile = (e: React.MouseEvent) => {
     e.stopPropagation();
-    updateMeProfile(null);
-    setDraftMePlayerId(null);
-    if (mySavedProfile) {
-      const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
-    }
+    const labelName = resolvedMeProfile?.name || 'this player';
+    setPendingMeRemoval({
+      kind: 'clear_me_profile',
+      playerName: labelName,
+    });
   };
 
   // Start editing a draft player (rotating) or draft team (fixed) in Setup
@@ -657,11 +849,7 @@ export default function App() {
       )
     );
 
-    if (
-      target &&
-      (draftMePlayerId === target.id ||
-        resolvedMeProfile?.name.trim().toLowerCase() === target.name.trim().toLowerCase())
-    ) {
+    if (target && draftMePlayerId === target.id) {
       updateMeProfile({ name: cleanName, dupr: validDupr, savedId: target.savedId });
     }
 
@@ -1030,6 +1218,8 @@ export default function App() {
     setNewName('');
     setNewPartnerName('');
     setNewDupr('');
+    setModeMenuOpen(false);
+    setHoveredMode(null);
     setSettings((s) => ({
       ...s,
       partnerFormat: nextFormat,
@@ -1170,7 +1360,7 @@ export default function App() {
         savedId: sp.id,
       },
     ]);
-    if (sp.isMe) {
+    if (sp.isMe && !draftMePlayerId) {
       setDraftMePlayerId(newId);
     }
   };
@@ -1233,12 +1423,6 @@ export default function App() {
         savedId: existingSp?.id,
       },
     ]);
-    if (
-      resolvedMeProfile &&
-      resolvedMeProfile.name.trim().toLowerCase() === trimmed.toLowerCase()
-    ) {
-      setDraftMePlayerId(newId);
-    }
     setNewName('');
     setNewDupr('');
   };
@@ -1565,6 +1749,7 @@ export default function App() {
 
   // Aggregate lifetime stats for "Me" across all stored sessions
   const lifetimeMeStats = useMemo(() => {
+    if (!resolvedMeProfile) return null;
     const list = Object.values(mySummaries);
     if (list.length === 0) return null;
     const wins = list.reduce((acc, s) => acc + s.wins, 0);
@@ -1581,7 +1766,67 @@ export default function App() {
       pointDiff: pointsFor - pointsAgainst,
       sessionsCount: list.length,
     };
-  }, [mySummaries]);
+  }, [mySummaries, resolvedMeProfile]);
+
+  const renderMeRemovalModal = () => (
+    <AnimatePresence>
+      {pendingMeRemoval && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => setPendingMeRemoval(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.93, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={springSmooth}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-white tracking-tight">
+                  Remove "{pendingMeRemoval.playerName}" as Me?
+                </h2>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  This player is currently marked as{' '}
+                  <span className="font-semibold text-lime-300">Me</span>. Removing them will
+                  also remove your{' '}
+                  <span className="font-semibold text-white">career stats section</span> from
+                  the home screen.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingMeRemoval(null)}
+                className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                Keep Player
+              </button>
+              <motion.button
+                whileTap={{ scale: 0.96 }}
+                type="button"
+                onClick={() => executeConfirmedMeRemoval(pendingMeRemoval)}
+                className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
+              >
+                Confirm & Remove
+              </motion.button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   const shareUrl = session
     ? `${window.location.origin}${window.location.pathname}?code=${session.code}`
@@ -1614,6 +1859,8 @@ export default function App() {
 
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
+        {renderMeRemovalModal()}
+
         {/* Frosted Apple/Material Sticky App Bar */}
         <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
@@ -2465,6 +2712,23 @@ export default function App() {
     const neededPlayers = Math.max(0, 4 - draftPlayers.length);
     const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
 
+    const visibleMatchmakingOptions = MATCHMAKING_OPTIONS.filter(
+      (opt) => !(isFixed && opt.rotatingOnly)
+    ).map((opt) =>
+      opt.value === 'social_mix' && isFixed
+        ? {
+            ...opt,
+            label: 'Standard Round Robin',
+            description:
+              'Rotates fixed partner teams fairly across courts so everyone plays a balanced slate of opponents.',
+          }
+        : opt
+    );
+
+    const selectedModeMeta =
+      visibleMatchmakingOptions.find((o) => o.value === settings.mode) ||
+      visibleMatchmakingOptions[0];
+
     // Check whether the resolved "Me" profile is already added to draftPlayers
     const isMeAlreadyInDraft = resolvedMeProfile
       ? draftPlayers.some(
@@ -2490,6 +2754,9 @@ export default function App() {
         )
     );
 
+    const quickAddCount =
+      availableSavedPlayers.length + (showStandaloneMeChip ? 1 : 0);
+
     return (
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -2497,6 +2764,8 @@ export default function App() {
         transition={{ duration: 0.28, ease: easeApple }}
         className="min-h-screen bg-zinc-950 text-zinc-100 py-6 px-4"
       >
+        {renderMeRemovalModal()}
+
         <div className="max-w-xl mx-auto space-y-5">
           {/* Top Navigation Header */}
           <div className="flex items-center gap-3">
@@ -2632,10 +2901,21 @@ export default function App() {
             </div>
 
             {/* Smooth Animated Format & Rules Accordion */}
-            <div className="border border-white/10 rounded-2xl overflow-hidden bg-zinc-950/60">
+            <div
+              className={`border border-white/10 rounded-2xl bg-zinc-950/60 ${
+                modeMenuOpen || showSelectedModeTip ? 'overflow-visible' : 'overflow-hidden'
+              }`}
+            >
               <button
                 type="button"
-                onClick={() => setShowRules(!showRules)}
+                onClick={() => {
+                  setShowRules(!showRules);
+                  if (showRules) {
+                    setModeMenuOpen(false);
+                    setHoveredMode(null);
+                    setShowSelectedModeTip(false);
+                  }
+                }}
                 className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-medium text-zinc-200 hover:bg-white/[0.03] cursor-pointer transition"
               >
                 <span className="inline-flex items-center gap-2.5">
@@ -2657,37 +2937,154 @@ export default function App() {
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.25, ease: easeApple }}
-                    className="overflow-hidden"
+                    className={
+                      modeMenuOpen || showSelectedModeTip ? 'overflow-visible' : 'overflow-hidden'
+                    }
                   >
-                    <div className="p-4 space-y-4 border-t border-white/10 text-sm bg-zinc-900/50">
+                    <div className="p-4 space-y-4 border-t border-white/10 text-sm bg-zinc-900/50 rounded-b-2xl">
                       <div className="grid sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                            Matchmaking Mode
-                          </label>
-                          <div className="relative">
-                            <select
-                              value={settings.mode}
-                              onChange={(e) =>
-                                setSettings({ ...settings, mode: e.target.value as MatchmakingMode })
-                              }
-                              className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                        {/* Custom Matchmaking Mode Selector with Option Hover Tooltips */}
+                        <div ref={modeDropdownRef} className="relative">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="block text-xs font-medium text-zinc-400">
+                              Matchmaking Mode
+                            </label>
+                            <div
+                              className="relative"
+                              onMouseEnter={() => setShowSelectedModeTip(true)}
+                              onMouseLeave={() => setShowSelectedModeTip(false)}
                             >
-                              {!isFixed && (
-                                <>
-                                  <option value="balanced_dupr">DUPR Balanced Teams</option>
-                                  <option value="tiered_dupr">DUPR Grouped Courts</option>
-                                </>
-                              )}
-                              <option value="social_mix">
-                                {isFixed ? 'Standard Round Robin' : 'Pure Social Mix'}
-                              </option>
-                              <option value="king_of_the_court">
-                                King of the Court (Bump Up/Down)
-                              </option>
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+                              <button
+                                type="button"
+                                onClick={() => setShowSelectedModeTip((v) => !v)}
+                                className="text-zinc-500 hover:text-lime-400 transition cursor-pointer p-0.5 rounded-full"
+                                aria-label="About selected matchmaking mode"
+                              >
+                                <Info className="w-3.5 h-3.5" />
+                              </button>
+                              <AnimatePresence>
+                                {showSelectedModeTip && selectedModeMeta && !modeMenuOpen && (
+                                  <motion.div
+                                    initial={{ opacity: 0, y: 4, scale: 0.97 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                                    transition={{ duration: 0.16, ease: easeApple }}
+                                    className="pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-white/15 shadow-xl shadow-black/50 text-xs text-zinc-200 leading-relaxed z-40"
+                                  >
+                                    <div className="font-semibold text-lime-300 mb-0.5">
+                                      {selectedModeMeta.label}
+                                    </div>
+                                    <p className="text-zinc-300">{selectedModeMeta.description}</p>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </div>
                           </div>
+
+                          <button
+                            type="button"
+                            aria-haspopup="listbox"
+                            aria-expanded={modeMenuOpen}
+                            onClick={() => {
+                              setModeMenuOpen((prev) => !prev);
+                              setHoveredMode(null);
+                              setShowSelectedModeTip(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-zinc-950 text-left text-zinc-100 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-lime-400 ${
+                              modeMenuOpen
+                                ? 'border-lime-400/60 ring-2 ring-lime-400/20'
+                                : 'border-white/10 hover:border-white/20'
+                            }`}
+                          >
+                            <span className="truncate">{selectedModeMeta?.label}</span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                                modeMenuOpen ? 'rotate-180 text-lime-400' : ''
+                              }`}
+                            />
+                          </button>
+
+                          <AnimatePresence>
+                            {modeMenuOpen && (
+                              <motion.div
+                                role="listbox"
+                                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                                transition={{ duration: 0.18, ease: easeApple }}
+                                className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/70 p-1.5 space-y-1"
+                              >
+                                {visibleMatchmakingOptions.map((option) => {
+                                  const isSelected = settings.mode === option.value;
+                                  const isHovered = hoveredMode === option.value;
+
+                                  return (
+                                    <div
+                                      key={option.value}
+                                      className="relative"
+                                      onMouseEnter={() => setHoveredMode(option.value)}
+                                      onMouseLeave={() =>
+                                        setHoveredMode((curr) =>
+                                          curr === option.value ? null : curr
+                                        )
+                                      }
+                                    >
+                                      <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onFocus={() => setHoveredMode(option.value)}
+                                        onBlur={() =>
+                                          setHoveredMode((curr) =>
+                                            curr === option.value ? null : curr
+                                          )
+                                        }
+                                        onClick={() => {
+                                          setSettings({
+                                            ...settings,
+                                            mode: option.value,
+                                          });
+                                          setModeMenuOpen(false);
+                                          setHoveredMode(null);
+                                        }}
+                                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+                                          isSelected
+                                            ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                                            : 'text-zinc-200 hover:bg-white/[0.06] border border-transparent'
+                                        }`}
+                                      >
+                                        <span className="truncate">{option.label}</span>
+                                        {isSelected && (
+                                          <Check className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                                        )}
+                                      </button>
+
+                                      {/* Floating Hover/Focus Tooltip */}
+                                      <AnimatePresence>
+                                        {isHovered && (
+                                          <motion.div
+                                            initial={{ opacity: 0, y: 4, scale: 0.97 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                                            transition={{ duration: 0.15, ease: easeApple }}
+                                            className="pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-lime-400/35 shadow-2xl shadow-black/60 z-50"
+                                          >
+                                            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-lime-300 mb-1">
+                                              <Info className="w-3 h-3 shrink-0" />
+                                              <span className="truncate">{option.label}</span>
+                                            </div>
+                                            <p className="text-xs text-zinc-200 leading-relaxed">
+                                              {option.description}
+                                            </p>
+                                          </motion.div>
+                                        )}
+                                      </AnimatePresence>
+                                    </div>
+                                  );
+                                })}
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
 
                         <div>
@@ -2815,6 +3212,195 @@ export default function App() {
               </AnimatePresence>
             </div>
 
+            {/* Expandable / Collapsible Saved Regulars & "Me" Grid */}
+            {!showBulkPaste && quickAddCount > 0 && (
+              <div className="border border-white/10 rounded-2xl overflow-hidden bg-zinc-950/60">
+                <button
+                  type="button"
+                  onClick={() => setShowSavedPlayersSection(!showSavedPlayersSection)}
+                  className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-medium text-zinc-200 hover:bg-white/[0.03] cursor-pointer transition"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Bookmark className="w-4 h-4 text-lime-400" />
+                    <span>
+                      Saved Players{showStandaloneMeChip ? ' & Me' : ''} ({quickAddCount})
+                    </span>
+                  </span>
+                  <motion.div
+                    animate={{ rotate: showSavedPlayersSection ? 180 : 0 }}
+                    transition={{ duration: 0.22, ease: easeApple }}
+                  >
+                    <ChevronDown className="w-4 h-4 text-zinc-400" />
+                  </motion.div>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {showSavedPlayersSection && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25, ease: easeApple }}
+                      className="overflow-hidden"
+                    >
+                      <div className="p-3.5 space-y-3 border-t border-white/10 bg-zinc-900/50">
+                        <div className="text-[11px] text-zinc-400">
+                          {isFixed
+                            ? 'Tap two players to pair them into a fixed team.'
+                            : 'Tap any tile to add them to the roster.'}
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {/* Distinct "Me" Quick-Add Tile */}
+                          {showStandaloneMeChip && resolvedMeProfile && (
+                            <div
+                              onClick={handleQuickAddMeProfile}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleQuickAddMeProfile();
+                                }
+                              }}
+                              className="p-2.5 rounded-2xl border border-lime-400/60 bg-lime-400/20 hover:bg-lime-400/30 text-lime-100 shadow-sm shadow-lime-400/10 flex flex-col justify-between gap-1.5 transition cursor-pointer min-w-0"
+                              title="Quick-add yourself to the roster"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-lime-400 text-zinc-950">
+                                  <User className="w-2.5 h-2.5" /> Me
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={handleClearMeProfile}
+                                  className="p-0.5 rounded-full text-lime-200/70 hover:text-rose-300 hover:bg-black/25 transition cursor-pointer"
+                                  title="Clear saved Me profile"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-1 min-w-0">
+                                <span className="text-xs font-bold truncate">
+                                  {resolvedMeProfile.name}
+                                </span>
+                                {resolvedMeProfile.dupr && (
+                                  <span className="text-[10px] font-mono text-lime-300/90 shrink-0">
+                                    {resolvedMeProfile.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Standard Saved Regulars Grid Tiles */}
+                          {availableSavedPlayers.map((sp) => (
+                            <div
+                              key={sp.id}
+                              onClick={() => handleQuickAddSavedPlayer(sp)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleQuickAddSavedPlayer(sp);
+                                }
+                              }}
+                              className={`p-2.5 rounded-2xl border flex flex-col justify-between gap-1.5 transition cursor-pointer min-w-0 ${
+                                editingSavedId === sp.id
+                                  ? 'bg-zinc-800 border-lime-400 text-white'
+                                  : 'bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <Plus className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleStartEditSavedPlayer(e, sp)}
+                                    className="p-1 rounded-full text-zinc-500 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                    title={`Edit ${sp.name}`}
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteSavedPlayer(e, sp.id)}
+                                    className="p-1 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                    title={`Remove ${sp.name} from saved players`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-1 min-w-0">
+                                <span className="text-xs font-semibold truncate">{sp.name}</span>
+                                {sp.dupr && (
+                                  <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                                    {sp.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Inline Editor Bar for Selected Saved Regular */}
+                        {editingSavedId && (
+                          <form
+                            onSubmit={handleSaveEditedSavedPlayer}
+                            className="p-2.5 rounded-2xl bg-zinc-950 border border-lime-400/40 flex items-center gap-2"
+                          >
+                            <input
+                              type="text"
+                              value={editSavedName}
+                              onChange={(e) => setEditSavedName(e.target.value)}
+                              placeholder="Saved name"
+                              className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                              autoFocus
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="2.0"
+                              max="8.0"
+                              value={editSavedDupr}
+                              onChange={(e) => setEditSavedDupr(e.target.value)}
+                              placeholder="DUPR"
+                              className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSavedPlayerIsMe(editingSavedId)}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                                savedPlayers.find((s) => s.id === editingSavedId)?.isMe
+                                  ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                  : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-white'
+                              }`}
+                            >
+                              Me
+                            </button>
+                            <button
+                              type="submit"
+                              className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingSavedId(null)}
+                              className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
             {/* Player / Fixed Team Roster Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -2832,152 +3418,6 @@ export default function App() {
                   {showBulkPaste ? 'Single Entry' : 'Paste List from Text'}
                 </button>
               </div>
-
-              {/* Quick-Add Bar: Distinct "Me" Chip + Saved Regulars Chips */}
-              {!showBulkPaste && (showStandaloneMeChip || availableSavedPlayers.length > 0) && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                    <Bookmark className="w-3 h-3 text-lime-400/80" />
-                    <span>
-                      Quick-Add{' '}
-                      {isFixed ? '(tap 2 to pair)' : '(tap to add to roster)'}:
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {/* Distinct "Me" Quick-Add Chip (persists even if not bookmarked to Regulars) */}
-                    {showStandaloneMeChip && resolvedMeProfile && (
-                      <div
-                        onClick={handleQuickAddMeProfile}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleQuickAddMeProfile();
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-semibold border border-lime-400/60 bg-lime-400/20 text-lime-200 hover:bg-lime-400/30 shadow-sm shadow-lime-400/10 whitespace-nowrap transition cursor-pointer shrink-0"
-                        title="Quick-add yourself to the roster"
-                      >
-                        <User className="w-3.5 h-3.5 text-lime-300" />
-                        <span>{resolvedMeProfile.name}</span>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-lime-400 text-zinc-950">
-                          Me
-                        </span>
-                        {resolvedMeProfile.dupr && (
-                          <span className="text-[10px] font-mono text-lime-300/80">
-                            {resolvedMeProfile.dupr.toFixed(2)}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handleClearMeProfile}
-                          className="p-0.5 rounded-full text-lime-300/70 hover:text-rose-300 hover:bg-black/20 transition cursor-pointer"
-                          title="Clear saved Me profile"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Standard Saved Regulars Chips */}
-                    {availableSavedPlayers.map((sp) => (
-                      <div
-                        key={sp.id}
-                        onClick={() => handleQuickAddSavedPlayer(sp)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleQuickAddSavedPlayer(sp);
-                          }
-                        }}
-                        className={`inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-xs font-medium border whitespace-nowrap transition cursor-pointer shrink-0 ${
-                          editingSavedId === sp.id
-                            ? 'bg-zinc-800 border-lime-400 text-white'
-                            : 'bg-zinc-950 border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        <Plus className="w-3 h-3 text-lime-400" />
-                        <span>{sp.name}</span>
-                        {sp.dupr && (
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            {sp.dupr.toFixed(2)}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartEditSavedPlayer(e, sp)}
-                          className="p-0.5 rounded-full text-zinc-500 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                          title={`Edit ${sp.name}`}
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteSavedPlayer(e, sp.id)}
-                          className="p-0.5 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
-                          title={`Remove ${sp.name} from saved players`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Inline Editor Bar for Selected Saved Regular */}
-                  {editingSavedId && (
-                    <form
-                      onSubmit={handleSaveEditedSavedPlayer}
-                      className="p-2.5 rounded-2xl bg-zinc-950 border border-lime-400/40 flex items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={editSavedName}
-                        onChange={(e) => setEditSavedName(e.target.value)}
-                        placeholder="Saved name"
-                        className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        autoFocus
-                      />
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="2.0"
-                        max="8.0"
-                        value={editSavedDupr}
-                        onChange={(e) => setEditSavedDupr(e.target.value)}
-                        placeholder="DUPR"
-                        className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/10 bg-zinc-900 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleToggleSavedPlayerIsMe(editingSavedId)}
-                        className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
-                          savedPlayers.find((s) => s.id === editingSavedId)?.isMe
-                            ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                            : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-white'
-                        }`}
-                      >
-                        Me
-                      </button>
-                      <button
-                        type="submit"
-                        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingSavedId(null)}
-                        className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
 
               {showBulkPaste ? (
                 <div className="space-y-2.5">
@@ -3200,13 +3640,11 @@ export default function App() {
                       : draftPlayers.map((p, idx) => {
                           const linkedSaved = findSavedMatch(p);
                           const isSavedRegular = Boolean(linkedSaved);
-                          const isMe = Boolean(
-                            linkedSaved?.isMe ||
-                              draftMePlayerId === p.id ||
-                              (resolvedMeProfile &&
-                                resolvedMeProfile.name.trim().toLowerCase() ===
-                                  p.name.trim().toLowerCase())
-                          );
+                          const isMe =
+                            draftMePlayerId === p.id ||
+                            Boolean(
+                              linkedSaved?.isMe && (!draftMePlayerId || draftMePlayerId === p.id)
+                            );
                           const isEditingThisDraft = editingDraftId === p.id;
 
                           if (isEditingThisDraft) {
@@ -3319,8 +3757,16 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    if (isMe) {
+                                      setPendingMeRemoval({
+                                        kind: 'delete_draft_player',
+                                        player: p,
+                                        linkedSavedId: linkedSaved?.id,
+                                        playerName: p.name,
+                                      });
+                                      return;
+                                    }
                                     if (editingDraftId === p.id) setEditingDraftId(null);
-                                    if (draftMePlayerId === p.id) setDraftMePlayerId(null);
                                     setDraftPlayers((prev) =>
                                       prev.filter((item) => item.id !== p.id)
                                     );
@@ -3369,6 +3815,8 @@ export default function App() {
   // ============================================================================
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
+      {renderMeRemovalModal()}
+
       {/* Subtle Breathing Ambient Radial Glow */}
       <motion.div
         animate={{
@@ -3408,9 +3856,9 @@ export default function App() {
           </p>
         </div>
 
-        {/* Personal Lifetime Stats Card (Shown once "Me" has played completed games) */}
+        {/* Personal Lifetime Stats Card (Shown only while "Me" exists and has completed games) */}
         <AnimatePresence>
-          {lifetimeMeStats && (
+          {lifetimeMeStats && resolvedMeProfile && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -3420,11 +3868,7 @@ export default function App() {
               <div className="flex items-center justify-between mb-3">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400">
                   <User className="w-3.5 h-3.5" />
-                  <span>
-                    {resolvedMeProfile
-                      ? `${resolvedMeProfile.name}'s Stats`
-                      : 'Your Lifetime Stats'}
-                  </span>
+                  <span>{`${resolvedMeProfile.name}'s Stats`}</span>
                 </div>
                 <span className="text-[11px] text-zinc-500">
                   {lifetimeMeStats.sessionsCount} session
@@ -3608,6 +4052,161 @@ export default function App() {
             </form>
           </motion.div>
         </div>
+
+        {/* Expandable/Collapsible Saved Roster Section (Only visible when saved players exist) */}
+        <AnimatePresence>
+          {savedPlayers.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: easeApple }}
+              className="rounded-3xl bg-zinc-900/80 border border-white/10 overflow-hidden shadow-lg shadow-black/20"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLandingRosterSection((v) => !v);
+                  if (showLandingRosterSection) setEditingSavedId(null);
+                }}
+                aria-expanded={showLandingRosterSection}
+                className="w-full px-4 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-zinc-100 hover:bg-white/[0.03] transition cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Bookmark className="w-4 h-4 text-lime-400" />
+                  <span>Saved Roster</span>
+                  <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">
+                    {savedPlayers.length}
+                  </span>
+                </span>
+                <motion.div
+                  animate={{ rotate: showLandingRosterSection ? 180 : 0 }}
+                  transition={{ duration: 0.2, ease: easeApple }}
+                >
+                  <ChevronDown className="w-4 h-4 text-zinc-400" />
+                </motion.div>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {showLandingRosterSection && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.24, ease: easeApple }}
+                    className="overflow-hidden"
+                  >
+                    <div className="px-3.5 pb-3.5 pt-1 border-t border-white/5 space-y-2">
+                      <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-zinc-950/70 overflow-hidden">
+                        {savedPlayers.map((sp) => {
+                          const isEditingThis = editingSavedId === sp.id;
+
+                          if (isEditingThis) {
+                            return (
+                              <form
+                                key={sp.id}
+                                onSubmit={handleSaveEditedSavedPlayer}
+                                className="p-2.5 bg-zinc-900 flex items-center gap-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={editSavedName}
+                                  onChange={(e) => setEditSavedName(e.target.value)}
+                                  placeholder="Player name"
+                                  className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                  autoFocus
+                                />
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="2.0"
+                                  max="8.0"
+                                  value={editSavedDupr}
+                                  onChange={(e) => setEditSavedDupr(e.target.value)}
+                                  placeholder="DUPR"
+                                  className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                                />
+                                <button
+                                  type="submit"
+                                  className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSavedId(null)}
+                                  className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
+                                  title="Cancel edit"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </form>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={sp.id}
+                              className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-semibold text-zinc-100 truncate">
+                                  {sp.name}
+                                </span>
+                                {sp.dupr !== undefined && (
+                                  <span className="font-mono text-[11px] bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.5 rounded-md shrink-0">
+                                    {sp.dupr.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSavedPlayerIsMe(sp.id)}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                                    sp.isMe
+                                      ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                                      : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                  }`}
+                                  title={
+                                    sp.isMe
+                                      ? 'Marked as Me'
+                                      : `Mark ${sp.name} as Me`
+                                  }
+                                >
+                                  {sp.isMe ? 'Me' : 'Mark Me'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleStartEditSavedPlayer(e, sp)}
+                                  className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                  title={`Edit ${sp.name}`}
+                                  aria-label={`Edit ${sp.name}`}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleDeleteSavedPlayer(e, sp.id)}
+                                  className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                  title={`Delete ${sp.name}`}
+                                  aria-label={`Delete ${sp.name}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Recent Sessions Quick-Resume (Disappears automatically when empty) */}
         <AnimatePresence>
