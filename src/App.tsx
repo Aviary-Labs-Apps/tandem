@@ -333,6 +333,11 @@ export default function App() {
     null
   );
 
+  // Collapsible "Me" editor state inside the Career Stats card on the home screen (collapsed by default)
+  const [isEditingMeInStats, setIsEditingMeInStats] = useState(false);
+  const [editMeName, setEditMeName] = useState('');
+  const [editMeDupr, setEditMeDupr] = useState('');
+
   // In-progress setup snapshot (preserved only when exiting setup via back arrow)
   const [savedDraftSetup, setSavedDraftSetup] = useState<DraftSetupSnapshot | null>(
     getSavedDraftSetup
@@ -436,6 +441,63 @@ export default function App() {
     }
     return meProfile;
   }, [mySavedProfile, meProfile]);
+
+  // Collapse inline "Me" editor automatically if "Me" profile is cleared
+  useEffect(() => {
+    if (!resolvedMeProfile) {
+      setIsEditingMeInStats(false);
+    }
+  }, [resolvedMeProfile]);
+
+  const handleToggleMeStatsEditor = () => {
+    if (!resolvedMeProfile) return;
+    if (isEditingMeInStats) {
+      setIsEditingMeInStats(false);
+      return;
+    }
+    setEditMeName(resolvedMeProfile.name);
+    setEditMeDupr(resolvedMeProfile.dupr !== undefined ? resolvedMeProfile.dupr.toString() : '');
+    setIsEditingMeInStats(true);
+  };
+
+  const handleSaveMeFromStatsCard = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolvedMeProfile) return;
+    const cleanName = editMeName.trim();
+    if (!cleanName) return;
+    const validDupr = parseOptionalDupr(editMeDupr);
+
+    const updatedProfile: MeProfile = {
+      ...resolvedMeProfile,
+      name: cleanName,
+      dupr: validDupr,
+    };
+    setMeProfile(updatedProfile);
+    persistMeProfile(updatedProfile);
+
+    if (resolvedMeProfile.savedId || mySavedProfile) {
+      const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
+      const nextSaved = savedPlayers.map((sp) =>
+        sp.id === targetSavedId
+          ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
+          : sp
+      );
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
+    }
+
+    setDraftPlayers((prev) =>
+      prev.map((dp) => {
+        const isMatchedDraft =
+          (draftMePlayerId && dp.id === draftMePlayerId) ||
+          (resolvedMeProfile.savedId && dp.savedId === resolvedMeProfile.savedId) ||
+          dp.name.trim().toLowerCase() === resolvedMeProfile.name.trim().toLowerCase();
+        return isMatchedDraft ? { ...dp, name: cleanName, dupr: validDupr } : dp;
+      })
+    );
+
+    setIsEditingMeInStats(false);
+  };
 
   const updateMeProfile = (next: MeProfile | null) => {
     setMeProfile(next);
@@ -3710,28 +3772,30 @@ export default function App() {
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleToggleManualSavePlayer(p, { isDraft: true })
-                                  }
-                                  className={`p-1.5 rounded-full transition cursor-pointer ${
-                                    isSavedRegular
-                                      ? 'text-lime-400 bg-lime-400/15'
-                                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
-                                  }`}
-                                  title={
-                                    isSavedRegular
-                                      ? 'Saved in Regulars (click to unsave)'
-                                      : 'Save to Regulars'
-                                  }
-                                >
-                                  <Bookmark
-                                    className={`w-3.5 h-3.5 ${
-                                      isSavedRegular ? 'fill-current' : ''
+                                {!isMe && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleManualSavePlayer(p, { isDraft: true })
+                                    }
+                                    className={`p-1.5 rounded-full transition cursor-pointer ${
+                                      isSavedRegular
+                                        ? 'text-lime-400 bg-lime-400/15'
+                                        : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
                                     }`}
-                                  />
-                                </button>
+                                    title={
+                                      isSavedRegular
+                                        ? 'Saved in Regulars (click to unsave)'
+                                        : 'Save to Regulars'
+                                    }
+                                  >
+                                    <Bookmark
+                                      className={`w-3.5 h-3.5 ${
+                                        isSavedRegular ? 'fill-current' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"
@@ -3863,17 +3927,40 @@ export default function App() {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              className="p-4 rounded-3xl bg-zinc-900/90 border border-lime-400/25 shadow-lg shadow-black/25"
+              className="p-4 rounded-3xl bg-zinc-900/90 border border-lime-400/25 shadow-lg shadow-black/25 space-y-3"
             >
-              <div className="flex items-center justify-between mb-3">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400">
-                  <User className="w-3.5 h-3.5" />
-                  <span>{`${resolvedMeProfile.name}'s Stats`}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400 min-w-0">
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{`${resolvedMeProfile.name}'s Stats`}</span>
+                  {resolvedMeProfile.dupr !== undefined && (
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300 shrink-0">
+                      {resolvedMeProfile.dupr.toFixed(2)}
+                    </span>
+                  )}
                 </div>
-                <span className="text-[11px] text-zinc-500">
-                  {lifetimeMeStats.sessionsCount} session
-                  {lifetimeMeStats.sessionsCount === 1 ? '' : 's'}
-                </span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-zinc-500">
+                    {lifetimeMeStats.sessionsCount} session
+                    {lifetimeMeStats.sessionsCount === 1 ? '' : 's'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleMeStatsEditor}
+                    aria-expanded={isEditingMeInStats}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+                    title="Edit Me profile"
+                  >
+                    <Pencil className="w-3 h-3 text-lime-400" />
+                    <span>Edit</span>
+                    <ChevronDown
+                      className={`w-3 h-3 text-zinc-400 transition-transform duration-200 ${
+                        isEditingMeInStats ? 'rotate-180 text-lime-400' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
@@ -3908,6 +3995,55 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Collapsible Inline Editor for "Me" (Collapsed by default) */}
+              <AnimatePresence initial={false}>
+                {isEditingMeInStats && (
+                  <motion.form
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.22, ease: easeApple }}
+                    onSubmit={handleSaveMeFromStatsCard}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-2.5 border-t border-white/10 flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editMeName}
+                        onChange={(e) => setEditMeName(e.target.value)}
+                        placeholder="Your name"
+                        className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                        autoFocus
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="2.0"
+                        max="8.0"
+                        value={editMeDupr}
+                        onChange={(e) => setEditMeDupr(e.target.value)}
+                        placeholder="DUPR"
+                        className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                      />
+                      <button
+                        type="submit"
+                        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer transition"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingMeInStats(false)}
+                        className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
+                        title="Cancel"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
             </motion.div>
           )}
         </AnimatePresence>
