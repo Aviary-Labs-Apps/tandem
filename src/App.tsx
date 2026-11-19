@@ -1,4 +1,3 @@
-import { InstallPrompt } from './components/InstallPrompt';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -24,12 +23,14 @@ import {
   X,
   Crown,
   User,
+  UserMinus,
   Bookmark,
   Pencil,
   RotateCcw,
   Info,
   AlertTriangle,
 } from 'lucide-react';
+import { InstallPrompt } from './components/InstallPrompt';
 import {
   MatchmakingMode,
   PartnerFormat,
@@ -341,6 +342,9 @@ export default function App() {
     null
   );
 
+  // Modal state for unmarking "Me" directly from the Career Stats card on the home screen
+  const [showUnmarkMeModal, setShowUnmarkMeModal] = useState(false);
+
   // Collapsible "Me" editor state inside the Career Stats card on the home screen (collapsed by default)
   const [isEditingMeInStats, setIsEditingMeInStats] = useState(false);
   const [editMeName, setEditMeName] = useState('');
@@ -431,16 +435,17 @@ export default function App() {
 
   // Close confirmation dialogs on Escape
   useEffect(() => {
-    if (!pendingMeRemoval && !pendingSessionRemoval) return;
+    if (!pendingMeRemoval && !pendingSessionRemoval && !showUnmarkMeModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPendingMeRemoval(null);
         setPendingSessionRemoval(null);
+        setShowUnmarkMeModal(false);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [pendingMeRemoval, pendingSessionRemoval]);
+  }, [pendingMeRemoval, pendingSessionRemoval, showUnmarkMeModal]);
 
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
@@ -459,10 +464,11 @@ export default function App() {
     return meProfile;
   }, [mySavedProfile, meProfile]);
 
-  // Collapse inline "Me" editor automatically if "Me" profile is cleared
+  // Collapse inline "Me" editor & unmark modal automatically if "Me" profile is cleared
   useEffect(() => {
     if (!resolvedMeProfile) {
       setIsEditingMeInStats(false);
+      setShowUnmarkMeModal(false);
     }
   }, [resolvedMeProfile]);
 
@@ -525,6 +531,82 @@ export default function App() {
     clearAllMySessionSummaries();
     setMySummaries({});
     setSessionMeOverride({});
+  };
+
+  // Option 1 from Career Stats Unmark modal: Unmark as "Me" and keep/move player to saved roster
+  const handleUnmarkMeToRoster = () => {
+    if (!resolvedMeProfile) return;
+    const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
+    const lowerName = resolvedMeProfile.name.trim().toLowerCase();
+
+    const existingMatch = savedPlayers.find(
+      (sp) =>
+        (targetSavedId && sp.id === targetSavedId) ||
+        sp.name.trim().toLowerCase() === lowerName
+    );
+
+    let nextSaved: SavedPlayer[];
+    if (existingMatch) {
+      nextSaved = savedPlayers.map((sp) =>
+        sp.id === existingMatch.id ? { ...sp, isMe: false, updatedAt: Date.now() } : sp
+      );
+    } else {
+      const newEntry: SavedPlayer = {
+        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: resolvedMeProfile.name.trim(),
+        dupr: resolvedMeProfile.dupr,
+        isMe: false,
+        updatedAt: Date.now(),
+      };
+      nextSaved = [...savedPlayers, newEntry];
+    }
+
+    nextSaved.sort((a, b) => {
+      if (a.isMe && !b.isMe) return -1;
+      if (!a.isMe && b.isMe) return 1;
+      return b.updatedAt - a.updatedAt;
+    });
+
+    setSavedPlayers(nextSaved);
+    persistSavedPlayers(nextSaved);
+    setDraftMePlayerId(null);
+    updateMeProfile(null);
+    purgeCareerStats();
+    setIsEditingMeInStats(false);
+    setShowUnmarkMeModal(false);
+  };
+
+  // Option 2 from Career Stats Unmark modal: Unmark as "Me" and remove player completely
+  const handleRemoveMeCompletely = () => {
+    if (!resolvedMeProfile) return;
+    const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
+    const lowerName = resolvedMeProfile.name.trim().toLowerCase();
+
+    const matchedSaved = savedPlayers.find(
+      (sp) =>
+        (targetSavedId && sp.id === targetSavedId) ||
+        sp.name.trim().toLowerCase() === lowerName
+    );
+
+    if (matchedSaved && editingSavedId === matchedSaved.id) {
+      setEditingSavedId(null);
+    }
+
+    const nextSaved = savedPlayers.filter(
+      (sp) =>
+        !(
+          (targetSavedId && sp.id === targetSavedId) ||
+          sp.name.trim().toLowerCase() === lowerName
+        )
+    );
+
+    setSavedPlayers(nextSaved);
+    persistSavedPlayers(nextSaved);
+    setDraftMePlayerId(null);
+    updateMeProfile(null);
+    purgeCareerStats();
+    setIsEditingMeInStats(false);
+    setShowUnmarkMeModal(false);
   };
 
   const executeConfirmedMeRemoval = (action: PendingMeRemovalAction) => {
@@ -2026,6 +2108,100 @@ export default function App() {
                 Confirm & Remove
               </motion.button>
             </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  const renderUnmarkMeModal = () => (
+    <AnimatePresence>
+      {showUnmarkMeModal && resolvedMeProfile && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => setShowUnmarkMeModal(false)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.93, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={springSmooth}
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowUnmarkMeModal(false)}
+              aria-label="Close modal"
+              className="absolute right-4 top-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-1 pr-6">
+              <h2 className="text-base font-bold text-white tracking-tight">
+                Unmark &ldquo;{resolvedMeProfile.name}&rdquo; as Me?
+              </h2>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                This will clear the career stats card on your home screen. Choose whether to keep{' '}
+                <span className="font-semibold text-zinc-200">{resolvedMeProfile.name}</span> on
+                your saved roster or delete them completely.
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <motion.button
+                whileTap={{ scale: 0.98 }}
+                type="button"
+                onClick={handleUnmarkMeToRoster}
+                className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-white/10 bg-zinc-950/70 hover:border-lime-400/45 hover:bg-zinc-800/80 text-left transition cursor-pointer"
+              >
+                <div className="mt-0.5 p-2 rounded-xl bg-lime-400/15 border border-lime-400/25 text-lime-400 shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">
+                    Unmark &amp; Move to Roster
+                  </div>
+                  <div className="mt-0.5 text-xs text-zinc-400 leading-relaxed">
+                    Removes &ldquo;Me&rdquo; tracking and keeps {resolvedMeProfile.name} in your
+                    saved roster.
+                  </div>
+                </div>
+              </motion.button>
+
+              <motion.button
+                whileTap={{ scale: 0.98 }}
+                type="button"
+                onClick={handleRemoveMeCompletely}
+                className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] hover:border-rose-500/50 hover:bg-rose-500/[0.14] text-left transition cursor-pointer"
+              >
+                <div className="mt-0.5 p-2 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-rose-300">
+                    Remove Player Entirely
+                  </div>
+                  <div className="mt-0.5 text-xs text-rose-300/75 leading-relaxed">
+                    Unmarks &ldquo;Me&rdquo; and permanently removes {resolvedMeProfile.name}{' '}
+                    from your saved roster.
+                  </div>
+                </div>
+              </motion.button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowUnmarkMeModal(false)}
+              className="w-full py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
+            >
+              Cancel
+            </button>
           </motion.div>
         </motion.div>
       )}
@@ -4160,6 +4336,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
       {renderMeRemovalModal()}
+      {renderUnmarkMeModal()}
 
       {/* Subtle Breathing Ambient Radial Glow */}
       <motion.div
@@ -4213,7 +4390,7 @@ export default function App() {
               exit={{ opacity: 0, y: -8 }}
               className="p-4 rounded-3xl bg-zinc-900/90 border border-lime-400/25 shadow-lg shadow-black/25 space-y-3"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400 min-w-0">
                   <User className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{`${resolvedMeProfile.name}'s Stats`}</span>
@@ -4224,11 +4401,20 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] text-zinc-500">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] text-zinc-500 mr-0.5">
                     {lifetimeMeStats.sessionsCount} session
                     {lifetimeMeStats.sessionsCount === 1 ? '' : 's'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowUnmarkMeModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+                    title="Unmark Me or remove player"
+                  >
+                    <UserMinus className="w-3 h-3 text-zinc-400" />
+                    <span>Unmark</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleToggleMeStatsEditor}
@@ -4471,7 +4657,6 @@ export default function App() {
               </motion.button>
             </form>
           </motion.div>
-          <InstallPrompt/>
         </div>
 
         {/* Expandable/Collapsible Saved Roster Section (Only visible when saved players exist) */}
@@ -4695,6 +4880,9 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Mobile PWA Install Prompt (Android native install / iOS Share -> Add to Home Screen) */}
+        <InstallPrompt />
       </motion.div>
     </div>
   );
