@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { InstallPrompt } from './components/InstallPrompt';
 import {
+  Match,
   MatchmakingMode,
   PartnerFormat,
   Player,
@@ -94,6 +95,29 @@ interface MatchmakingOptionMeta {
   rotatingOnly?: boolean;
 }
 
+interface ScoringRuleSpec {
+  target: number;
+  winBy2: boolean;
+  label: string;
+  shortLabel: string;
+}
+
+type MatchScoreValidation =
+  | { status: 'unscored' }
+  | { status: 'in_progress'; message: string }
+  | { status: 'final'; overridden?: boolean }
+  | { status: 'invalid'; message: string };
+
+interface PendingScoreOverride {
+  roundIndex: number;
+  matchId: string;
+  courtDisplay: string;
+  teamANames: string;
+  teamBNames: string;
+  scoreA: number;
+  scoreB: number;
+}
+
 type PendingMeRemovalAction =
   | { kind: 'delete_saved'; savedId: string; playerName: string }
   | { kind: 'clear_me_profile'; playerName: string }
@@ -153,6 +177,138 @@ const DEFAULT_SETTINGS: SessionSettings = {
   targetRounds: 6,
   crowdScoring: false,
 };
+
+function getScoringRuleSpec(scoring: ScoringFormat): ScoringRuleSpec {
+  switch (scoring) {
+    case '11_win2':
+      return {
+        target: 11,
+        winBy2: true,
+        label: 'Game to 11 • Win by 2',
+        shortLabel: 'To 11 • Win by 2',
+      };
+    case '11_cap':
+      return {
+        target: 11,
+        winBy2: false,
+        label: 'Game to 11 • Hard Cap',
+        shortLabel: 'To 11 • Hard Cap',
+      };
+    case '15_win2':
+      return {
+        target: 15,
+        winBy2: true,
+        label: 'Game to 15 • Win by 2',
+        shortLabel: 'To 15 • Win by 2',
+      };
+    case '15_cap':
+      return {
+        target: 15,
+        winBy2: false,
+        label: 'Game to 15 • Hard Cap',
+        shortLabel: 'To 15 • Hard Cap',
+      };
+    case '21_win2':
+      return {
+        target: 21,
+        winBy2: true,
+        label: 'Game to 21 • Win by 2',
+        shortLabel: 'To 21 • Win by 2',
+      };
+    default:
+      return {
+        target: 11,
+        winBy2: true,
+        label: 'Game to 11 • Win by 2',
+        shortLabel: 'To 11 • Win by 2',
+      };
+  }
+}
+
+function validateMatchScore(
+  scoreA: number | null,
+  scoreB: number | null,
+  scoring: ScoringFormat
+): MatchScoreValidation {
+  if (scoreA === null || scoreB === null) {
+    return { status: 'unscored' };
+  }
+
+  const { target, winBy2 } = getScoringRuleSpec(scoring);
+  const high = Math.max(scoreA, scoreB);
+  const low = Math.min(scoreA, scoreB);
+  const diff = high - low;
+
+  if (!winBy2) {
+    if (high > target) {
+      return {
+        status: 'invalid',
+        message: `Hard cap is ${target} — maximum score is ${target}.`,
+      };
+    }
+    if (high < target) {
+      return {
+        status: 'in_progress',
+        message: `Playing to ${target} (hard cap)`,
+      };
+    }
+    if (diff === 0) {
+      return {
+        status: 'invalid',
+        message: `Hard cap is ${target} — game cannot end in a ${target}–${target} tie.`,
+      };
+    }
+    return { status: 'final' };
+  }
+
+  if (high < target) {
+    return {
+      status: 'in_progress',
+      message: `Playing to ${target} (win by 2)`,
+    };
+  }
+
+  if (high === target) {
+    if (diff >= 2) {
+      return { status: 'final' };
+    }
+    return {
+      status: 'invalid',
+      message: `Must win by 2 — play continues past ${target} (e.g. ${target + 1}–${target - 1}).`,
+    };
+  }
+
+  if (diff < 2) {
+    return {
+      status: 'invalid',
+      message: `Must win by 2 (e.g. ${high + 1}–${high - 1}).`,
+    };
+  }
+
+  if (diff > 2) {
+    return {
+      status: 'invalid',
+      message: `Game ends at ${target} unless tied at ${target - 1}–${target - 1} (win by 2).`,
+    };
+  }
+
+  return { status: 'final' };
+}
+
+function getEffectiveMatchStatus(
+  match: Match,
+  scoring: ScoringFormat
+): MatchScoreValidation {
+  if (
+    match.scoreOverridden &&
+    match.scoreA !== null &&
+    match.scoreB !== null &&
+    match.scoreA !== match.scoreB
+  ) {
+    return { status: 'final', overridden: true };
+  }
+  return validateMatchScore(match.scoreA, match.scoreB, scoring);
+}
 
 function getSavedMeProfile(): MeProfile | null {
   try {
@@ -342,6 +498,10 @@ export default function App() {
     null
   );
 
+  // Confirmation modal state for manual score override
+  const [pendingScoreOverride, setPendingScoreOverride] =
+    useState<PendingScoreOverride | null>(null);
+
   // Modal state for unmarking "Me" directly from the Career Stats card on the home screen
   const [showUnmarkMeModal, setShowUnmarkMeModal] = useState(false);
 
@@ -402,6 +562,8 @@ export default function App() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sessionHistory, setSessionHistory] = useState<TournamentSession[]>([]);
+  const [roundValidationError, setRoundValidationError] = useState<string | null>(null);
+  const [confirmIncompleteRound, setConfirmIncompleteRound] = useState(false);
   const lastScoreEditRef = useRef<{
     matchId: string;
     team: 'A' | 'B';
@@ -409,6 +571,12 @@ export default function App() {
   } | null>(null);
   const [pendingSessionRemoval, setPendingSessionRemoval] =
     useState<PendingSessionRemoval | null>(null);
+
+  // Clear round-generation warnings when switching rounds
+  useEffect(() => {
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+  }, [selectedRoundIdx, session?.code]);
 
   // Close Matchmaking Mode dropdown on outside click or Escape
   useEffect(() => {
@@ -435,17 +603,29 @@ export default function App() {
 
   // Close confirmation dialogs on Escape
   useEffect(() => {
-    if (!pendingMeRemoval && !pendingSessionRemoval && !showUnmarkMeModal) return;
+    if (
+      !pendingMeRemoval &&
+      !pendingSessionRemoval &&
+      !showUnmarkMeModal &&
+      !pendingScoreOverride
+    )
+      return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPendingMeRemoval(null);
         setPendingSessionRemoval(null);
         setShowUnmarkMeModal(false);
+        setPendingScoreOverride(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [pendingMeRemoval, pendingSessionRemoval, showUnmarkMeModal]);
+  }, [
+    pendingMeRemoval,
+    pendingSessionRemoval,
+    showUnmarkMeModal,
+    pendingScoreOverride,
+  ]);
 
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
@@ -1364,6 +1544,7 @@ export default function App() {
     lastScoreEditRef.current = null;
     setError('');
     setEditingActiveId(null);
+    setPendingScoreOverride(null);
     setView('landing');
   };
 
@@ -1748,6 +1929,9 @@ export default function App() {
     const previous = sessionHistory[sessionHistory.length - 1];
     setSessionHistory((prev) => prev.slice(0, -1));
     lastScoreEditRef.current = null;
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+    setPendingScoreOverride(null);
     setSession(previous);
     setSelectedRoundIdx((curr) =>
       previous.rounds.length > 0 ? Math.min(curr, previous.rounds.length - 1) : 0
@@ -1850,7 +2034,47 @@ export default function App() {
     await syncSession(nextSession);
   };
 
-  // Update score in active session
+  // Update scoring rule mid-session (Host only) and re-evaluate match completion flags
+  const handleUpdateSessionScoring = async (nextScoring: ScoringFormat) => {
+    if (!session || !isHost) return;
+    pushSessionHistory(session);
+
+    const updatedRounds = session.rounds.map((r) => ({
+      ...r,
+      matches: r.matches.map((m) => {
+        const ruleValidation = validateMatchScore(m.scoreA, m.scoreB, nextScoring);
+        const naturallyFinal = ruleValidation.status === 'final';
+        const keepOverride =
+          Boolean(m.scoreOverridden) &&
+          !naturallyFinal &&
+          m.scoreA !== null &&
+          m.scoreB !== null &&
+          m.scoreA !== m.scoreB;
+
+        return {
+          ...m,
+          scoreOverridden: keepOverride,
+          completed: naturallyFinal || keepOverride,
+        };
+      }),
+    }));
+
+    const nextSession: TournamentSession = {
+      ...session,
+      settings: {
+        ...session.settings,
+        scoring: nextScoring,
+      },
+      rounds: updatedRounds,
+    };
+
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
+  // Update score in active session with rule enforcement (resets any stale override on score edit)
   const handleScoreChange = async (
     roundIndex: number,
     matchId: string,
@@ -1865,7 +2089,7 @@ export default function App() {
       if (!last || last.matchId !== matchId || last.team !== team || now - last.time > 2000) {
         pushSessionHistory(session);
       }
-      lastScoreEditRef.current = { matchId, team, time: now };
+      lastScoreEditRef.current = { matchId: matchId, team, time: now };
     }
 
     const num = value === '' ? null : Math.max(0, Math.min(99, parseInt(value, 10) || 0));
@@ -1878,24 +2102,138 @@ export default function App() {
           if (m.id !== matchId) return m;
           const nextA = team === 'A' ? num : m.scoreA;
           const nextB = team === 'B' ? num : m.scoreB;
+          const validation = validateMatchScore(
+            nextA,
+            nextB,
+            session.settings.scoring
+          );
           return {
             ...m,
             scoreA: nextA,
             scoreB: nextB,
-            completed: nextA !== null && nextB !== null && nextA !== nextB,
+            scoreOverridden: false,
+            completed: validation.status === 'final',
           };
         }),
       };
     });
 
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
     const nextSession = { ...session, rounds: updatedRounds };
     setSession(nextSession);
     await syncSession(nextSession);
   };
 
-  // Generate next round
-  const handleGenerateNextRound = async () => {
+  // Confirm manual override of score enforcement for a match
+  const handleConfirmScoreOverride = async () => {
+    if (!session || !canEditScores || !pendingScoreOverride) return;
+    const { roundIndex, matchId } = pendingScoreOverride;
+
+    if (isHost) {
+      pushSessionHistory(session);
+    }
+
+    const updatedRounds = session.rounds.map((r, rIdx) => {
+      if (rIdx !== roundIndex) return r;
+      return {
+        ...r,
+        matches: r.matches.map((m) => {
+          if (m.id !== matchId) return m;
+          if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) return m;
+          return {
+            ...m,
+            scoreOverridden: true,
+            completed: true,
+          };
+        }),
+      };
+    });
+
+    setPendingScoreOverride(null);
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+    const nextSession = { ...session, rounds: updatedRounds };
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
+  // Clear an active manual score override so normal rule enforcement resumes
+  const handleClearScoreOverride = async (roundIndex: number, matchId: string) => {
+    if (!session || !canEditScores) return;
+
+    if (isHost) {
+      pushSessionHistory(session);
+    }
+
+    const updatedRounds = session.rounds.map((r, rIdx) => {
+      if (rIdx !== roundIndex) return r;
+      return {
+        ...r,
+        matches: r.matches.map((m) => {
+          if (m.id !== matchId) return m;
+          const validation = validateMatchScore(
+            m.scoreA,
+            m.scoreB,
+            session.settings.scoring
+          );
+          return {
+            ...m,
+            scoreOverridden: false,
+            completed: validation.status === 'final',
+          };
+        }),
+      };
+    });
+
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+    const nextSession = { ...session, rounds: updatedRounds };
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
+  // Generate next round with scoring rule enforcement guardrails
+  const handleGenerateNextRound = async (forceIncomplete = false) => {
     if (!session || !isHost) return;
+
+    const latestRound = session.rounds[session.rounds.length - 1];
+    if (latestRound) {
+      const invalidCourts: string[] = [];
+      const incompleteCourts: string[] = [];
+
+      latestRound.matches.forEach((m) => {
+        const displayCourt =
+          m.courtLabel ||
+          session.settings.courtLabels?.[m.court - 1] ||
+          String(m.court);
+        const status = getEffectiveMatchStatus(m, session.settings.scoring).status;
+
+        if (status === 'invalid') {
+          invalidCourts.push(`Court ${displayCourt}`);
+        } else if (status !== 'final') {
+          incompleteCourts.push(`Court ${displayCourt}`);
+        }
+      });
+
+      if (invalidCourts.length > 0) {
+        const ruleSpec = getScoringRuleSpec(session.settings.scoring);
+        setConfirmIncompleteRound(false);
+        setRoundValidationError(
+          `Fix or override the score on ${invalidCourts.join(', ')} (${ruleSpec.shortLabel}) before generating Round ${session.rounds.length + 1}.`
+        );
+        return;
+      }
+
+      if (incompleteCourts.length > 0 && !forceIncomplete) {
+        setRoundValidationError(null);
+        setConfirmIncompleteRound(true);
+        return;
+      }
+    }
+
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
     pushSessionHistory(session);
     const nextRound = generateNextRound(
       session.players,
@@ -2225,6 +2563,13 @@ export default function App() {
     const currentRound = session.rounds[selectedRoundIdx];
     const isFixedSession = session.settings.partnerFormat === 'fixed';
     const isKotcSession = session.settings.mode === 'king_of_the_court';
+    const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
+
+    const finalizedCourtsCount = currentRound
+      ? currentRound.matches.filter(
+          (m) => getEffectiveMatchStatus(m, session.settings.scoring).status === 'final'
+        ).length
+      : 0;
 
     const tabs = [
       { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
@@ -2240,6 +2585,108 @@ export default function App() {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
         {renderMeRemovalModal()}
+
+        {/* Manual Score Override Confirmation Modal */}
+        <AnimatePresence>
+          {pendingScoreOverride && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setPendingScoreOverride(null)}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.93, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                transition={springSmooth}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-lime-400/15 border border-lime-400/30 text-lime-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-lime-400">
+                      Court {pendingScoreOverride.courtDisplay} • Manual Override
+                    </div>
+                    <h2 className="text-base font-bold text-white tracking-tight">
+                      Finalize {pendingScoreOverride.scoreA}–{pendingScoreOverride.scoreB} Score?
+                    </h2>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      This bypasses the <span className="text-zinc-200 font-semibold">{activeRuleSpec.shortLabel}</span> rule and counts this match as official in the leaderboard standings.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Matchup & Score Preview Box */}
+                <div className="p-3.5 rounded-2xl bg-zinc-950/80 border border-white/10 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`truncate ${
+                        pendingScoreOverride.scoreA > pendingScoreOverride.scoreB
+                          ? 'font-bold text-white'
+                          : 'text-zinc-400'
+                      }`}
+                    >
+                      {pendingScoreOverride.teamANames}
+                    </span>
+                    <span
+                      className={`font-mono text-sm font-extrabold px-2 py-0.5 rounded-lg ${
+                        pendingScoreOverride.scoreA > pendingScoreOverride.scoreB
+                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                          : 'text-zinc-400'
+                      }`}
+                    >
+                      {pendingScoreOverride.scoreA}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`truncate ${
+                        pendingScoreOverride.scoreB > pendingScoreOverride.scoreA
+                          ? 'font-bold text-white'
+                          : 'text-zinc-400'
+                      }`}
+                    >
+                      {pendingScoreOverride.teamBNames}
+                    </span>
+                    <span
+                      className={`font-mono text-sm font-extrabold px-2 py-0.5 rounded-lg ${
+                        pendingScoreOverride.scoreB > pendingScoreOverride.scoreA
+                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                          : 'text-zinc-400'
+                      }`}
+                    >
+                      {pendingScoreOverride.scoreB}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPendingScoreOverride(null)}
+                    className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <motion.button
+                    whileTap={{ scale: 0.96 }}
+                    type="button"
+                    onClick={handleConfirmScoreOverride}
+                    className="flex-1 py-2.5 px-4 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
+                  >
+                    Confirm Override
+                  </motion.button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Mid-Session Player / Team Removal Safeguard Modal */}
         <AnimatePresence>
@@ -2463,6 +2910,57 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Active Scoring Rule Bar & Round Completion Counter */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/70 border border-white/10 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                    {isHost ? (
+                      <div className="relative inline-flex items-center">
+                        <select
+                          aria-label="Active scoring format"
+                          value={session.settings.scoring}
+                          onChange={(e) =>
+                            handleUpdateSessionScoring(e.target.value as ScoringFormat)
+                          }
+                          className="appearance-none bg-transparent pr-5 font-semibold text-zinc-100 hover:text-lime-300 focus:outline-none cursor-pointer"
+                        >
+                          <option value="11_win2" className="bg-zinc-900 text-white">
+                            Game to 11 • Win by 2
+                          </option>
+                          <option value="11_cap" className="bg-zinc-900 text-white">
+                            Game to 11 • Hard Cap
+                          </option>
+                          <option value="15_win2" className="bg-zinc-900 text-white">
+                            Game to 15 • Win by 2
+                          </option>
+                          <option value="15_cap" className="bg-zinc-900 text-white">
+                            Game to 15 • Hard Cap
+                          </option>
+                          <option value="21_win2" className="bg-zinc-900 text-white">
+                            Game to 21 • Win by 2
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-0 w-3.5 h-3.5 text-zinc-400" />
+                      </div>
+                    ) : (
+                      <span className="font-semibold text-zinc-200">
+                        {activeRuleSpec.label}
+                      </span>
+                    )}
+                  </div>
+
+                  <span
+                    className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                      finalizedCourtsCount === currentRound.matches.length &&
+                      currentRound.matches.length > 0
+                        ? 'bg-lime-400/15 text-lime-300 border-lime-400/30'
+                        : 'bg-white/5 text-zinc-400 border-white/10'
+                    }`}
+                  >
+                    {finalizedCourtsCount}/{currentRound.matches.length} Final
+                  </span>
+                </div>
+
                 {/* Staggered Elevated Court Cards */}
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   {currentRound.matches.map((match, matchIdx) => {
@@ -2470,10 +2968,36 @@ export default function App() {
                     const pA2 = playerLookup[match.teamA[1]];
                     const pB1 = playerLookup[match.teamB[0]];
                     const pB2 = playerLookup[match.teamB[1]];
+
+                    const scoreValidation = getEffectiveMatchStatus(
+                      match,
+                      session.settings.scoring
+                    );
+                    const isMatchFinal = scoreValidation.status === 'final';
+                    const isMatchOverridden =
+                      scoreValidation.status === 'final' &&
+                      Boolean(scoreValidation.overridden);
+                    const isMatchInvalid = scoreValidation.status === 'invalid';
+                    const isMatchInProgress = scoreValidation.status === 'in_progress';
+
+                    const canTriggerOverride =
+                      canEditScores &&
+                      !isMatchFinal &&
+                      match.scoreA !== null &&
+                      match.scoreB !== null &&
+                      match.scoreA !== match.scoreB;
+
                     const aWon =
-                      match.scoreA !== null && match.scoreB !== null && match.scoreA > match.scoreB;
+                      isMatchFinal &&
+                      match.scoreA !== null &&
+                      match.scoreB !== null &&
+                      match.scoreA > match.scoreB;
                     const bWon =
-                      match.scoreA !== null && match.scoreB !== null && match.scoreB > match.scoreA;
+                      isMatchFinal &&
+                      match.scoreA !== null &&
+                      match.scoreB !== null &&
+                      match.scoreB > match.scoreA;
+
                     const servingTeam = match.firstServe || 'A';
                     const displayCourt =
                       match.courtLabel ||
@@ -2481,6 +3005,9 @@ export default function App() {
                       String(match.court);
                     const isChallenge =
                       match.isChallengeCourt ?? (isKotcSession && matchIdx === 0);
+
+                    const teamANames = `${pA1?.name || 'Unknown'} & ${pA2?.name || 'Unknown'}`;
+                    const teamBNames = `${pB1?.name || 'Unknown'} & ${pB2?.name || 'Unknown'}`;
 
                     return (
                       <motion.div
@@ -2492,8 +3019,12 @@ export default function App() {
                           delay: matchIdx * 0.05,
                           ease: easeApple,
                         }}
-                        className={`bg-zinc-900/90 rounded-3xl border shadow-lg shadow-black/20 overflow-hidden ${
-                          isChallenge ? 'border-amber-400/35' : 'border-white/10'
+                        className={`bg-zinc-900/90 rounded-3xl border shadow-lg shadow-black/20 overflow-hidden transition-colors ${
+                          isMatchInvalid
+                            ? 'border-amber-400/45'
+                            : isChallenge
+                            ? 'border-amber-400/35'
+                            : 'border-white/10'
                         }`}
                       >
                         {/* Court Card Header */}
@@ -2508,15 +3039,40 @@ export default function App() {
                               </span>
                             )}
                           </div>
-                          <AnimatePresence>
-                            {match.completed && (
+
+                          <AnimatePresence mode="wait">
+                            {isMatchFinal && (
                               <motion.span
+                                key={isMatchOverridden ? 'final-override' : 'final'}
                                 initial={{ opacity: 0, scale: 0.85 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 exit={{ opacity: 0, scale: 0.85 }}
-                                className="text-[11px] font-medium bg-white/10 px-2.5 py-0.5 rounded-full text-zinc-300"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold bg-lime-400/15 border border-lime-400/30 px-2.5 py-0.5 rounded-full text-lime-300"
                               >
-                                Final
+                                {isMatchOverridden && <ShieldCheck className="w-3 h-3" />}
+                                <span>{isMatchOverridden ? 'Final • Override' : 'Final'}</span>
+                              </motion.span>
+                            )}
+                            {isMatchInvalid && (
+                              <motion.span
+                                key="invalid"
+                                initial={{ opacity: 0, scale: 0.85 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.85 }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-400/15 border border-amber-400/35 px-2.5 py-0.5 rounded-full text-amber-300"
+                              >
+                                <AlertTriangle className="w-3 h-3" /> Check Score
+                              </motion.span>
+                            )}
+                            {isMatchInProgress && (
+                              <motion.span
+                                key="progress"
+                                initial={{ opacity: 0, scale: 0.85 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.85 }}
+                                className="text-[11px] font-medium bg-white/5 border border-white/10 px-2.5 py-0.5 rounded-full text-zinc-400"
+                              >
+                                In Progress
                               </motion.span>
                             )}
                           </AnimatePresence>
@@ -2567,13 +3123,19 @@ export default function App() {
                             <input
                               type="number"
                               inputMode="numeric"
+                              min={0}
+                              max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
                               disabled={!canEditScores}
                               placeholder="–"
                               value={match.scoreA ?? ''}
                               onChange={(e) =>
                                 handleScoreChange(selectedRoundIdx, match.id, 'A', e.target.value)
                               }
-                              className="w-14 h-12 text-center text-xl font-bold rounded-2xl border border-white/15 bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-lime-400 focus:border-transparent disabled:opacity-75 transition"
+                              className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
+                                isMatchInvalid
+                                  ? 'border-amber-400/50 focus:ring-amber-400'
+                                  : 'border-white/15 focus:ring-lime-400'
+                              }`}
                             />
                           </div>
 
@@ -2621,15 +3183,123 @@ export default function App() {
                             <input
                               type="number"
                               inputMode="numeric"
+                              min={0}
+                              max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
                               disabled={!canEditScores}
                               placeholder="–"
                               value={match.scoreB ?? ''}
                               onChange={(e) =>
                                 handleScoreChange(selectedRoundIdx, match.id, 'B', e.target.value)
                               }
-                              className="w-14 h-12 text-center text-xl font-bold rounded-2xl border border-white/15 bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-lime-400 focus:border-transparent disabled:opacity-75 transition"
+                              className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
+                                isMatchInvalid
+                                  ? 'border-amber-400/50 focus:ring-amber-400'
+                                  : 'border-white/15 focus:ring-lime-400'
+                              }`}
                             />
                           </div>
+
+                          {/* Rule Validation & Manual Override Controls */}
+                          <AnimatePresence initial={false}>
+                            {isMatchOverridden && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="px-3 py-2 rounded-xl bg-lime-400/10 border border-lime-400/30 text-[11px] text-lime-200 flex items-center justify-between gap-2"
+                              >
+                                <span className="inline-flex items-center gap-1.5 font-medium">
+                                  <ShieldCheck className="w-3.5 h-3.5 text-lime-300 shrink-0" />
+                                  <span>Rule overridden • Score counts as final</span>
+                                </span>
+                                {canEditScores && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleClearScoreOverride(selectedRoundIdx, match.id)
+                                    }
+                                    className="shrink-0 text-[11px] font-semibold text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </motion.div>
+                            )}
+
+                            {scoreValidation.status === 'invalid' && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] font-medium text-amber-200 space-y-2"
+                              >
+                                <div className="flex items-start gap-1.5">
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                                  <span>{scoreValidation.message}</span>
+                                </div>
+                                {canTriggerOverride &&
+                                  match.scoreA !== null &&
+                                  match.scoreB !== null && (
+                                    <div className="flex justify-end">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPendingScoreOverride({
+                                            roundIndex: selectedRoundIdx,
+                                            matchId: match.id,
+                                            courtDisplay: displayCourt,
+                                            teamANames,
+                                            teamBNames,
+                                            scoreA: match.scoreA!,
+                                            scoreB: match.scoreB!,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-semibold transition cursor-pointer"
+                                      >
+                                        <ShieldCheck className="w-3 h-3" />
+                                        <span>Override & Finalize</span>
+                                      </button>
+                                    </div>
+                                  )}
+                              </motion.div>
+                            )}
+
+                            {scoreValidation.status === 'in_progress' && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] text-zinc-400 flex items-center justify-between gap-2"
+                              >
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Info className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                                  <span>{scoreValidation.message}</span>
+                                </span>
+                                {canTriggerOverride &&
+                                  match.scoreA !== null &&
+                                  match.scoreB !== null && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPendingScoreOverride({
+                                          roundIndex: selectedRoundIdx,
+                                          matchId: match.id,
+                                          courtDisplay: displayCourt,
+                                          teamANames,
+                                          teamBNames,
+                                          scoreA: match.scoreA!,
+                                          scoreB: match.scoreB!,
+                                        })
+                                      }
+                                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 hover:bg-lime-400/15 border border-white/10 hover:border-lime-400/35 text-zinc-300 hover:text-lime-300 font-semibold transition cursor-pointer"
+                                    >
+                                      <ShieldCheck className="w-3 h-3" />
+                                      <span>Override</span>
+                                    </button>
+                                  )}
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       </motion.div>
                     );
@@ -2663,16 +3333,66 @@ export default function App() {
                   </motion.div>
                 )}
 
-                {/* Host Next Round Pill CTA */}
+                {/* Host Next Round Enforcement Alerts & Pill CTA */}
                 {isHost && selectedRoundIdx === session.rounds.length - 1 && (
-                  <motion.button
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleGenerateNextRound}
-                    className="w-full py-3.5 px-6 bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center transition cursor-pointer"
-                  >
-                    Generate Round {session.rounds.length + 1}
-                  </motion.button>
+                  <div className="space-y-2.5">
+                    <AnimatePresence>
+                      {roundValidationError && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 6 }}
+                          className="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/35 text-amber-200 text-xs font-medium flex items-start gap-2.5"
+                        >
+                          <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                          <span>{roundValidationError}</span>
+                        </motion.div>
+                      )}
+
+                      {confirmIncompleteRound && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 6 }}
+                          className="p-4 rounded-2xl bg-zinc-900 border border-amber-400/35 space-y-3"
+                        >
+                          <div className="flex items-start gap-2.5 text-xs text-zinc-200">
+                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                            <span>
+                              Not all courts in Round {session.rounds.length} have reached a final
+                              score ({activeRuleSpec.shortLabel}). Generate Round{' '}
+                              {session.rounds.length + 1} anyway?
+                            </span>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmIncompleteRound(false)}
+                              className="flex-1 py-2 px-3 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 transition cursor-pointer"
+                            >
+                              Keep Scoring
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleGenerateNextRound(true)}
+                              className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-xs font-bold text-zinc-950 transition cursor-pointer"
+                            >
+                              Generate Anyway
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <motion.button
+                      whileHover={{ scale: 1.01 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleGenerateNextRound(false)}
+                      className="w-full py-3.5 px-6 bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center transition cursor-pointer"
+                    >
+                      Generate Round {session.rounds.length + 1}
+                    </motion.button>
+                  </div>
                 )}
               </motion.div>
             )}
@@ -3712,7 +4432,7 @@ export default function App() {
                         <div>
                           <div className="font-medium text-zinc-200">Allow Crowd Score Entry</div>
                           <div className="text-xs text-zinc-400">
-                            Let anyone with the room code submit court scores
+                            Let anyone with the room code submit or override court scores
                           </div>
                         </div>
                         <input

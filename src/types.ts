@@ -51,12 +51,13 @@ export interface Match {
   court: number;
   courtLabel?: string;
   isChallengeCourt?: boolean;
-  teamA: [string, string]; // Player IDs
-  teamB: [string, string]; // Player IDs
-  firstServe?: 'A' | 'B';
+  teamA: [string, string];
+  teamB: [string, string];
   scoreA: number | null;
   scoreB: number | null;
   completed: boolean;
+  scoreOverridden?: boolean;
+  firstServe?: 'A' | 'B';
 }
 
 export interface Round {
