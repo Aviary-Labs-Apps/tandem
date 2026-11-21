@@ -7,7 +7,6 @@ import {
   Plus,
   Play,
   SlidersHorizontal,
-  Copy,
   Check,
   UserCheck,
   UserX,
