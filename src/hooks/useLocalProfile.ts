@@ -42,6 +42,7 @@ export function useLocalProfile() {
   const [pendingMeRemoval, setPendingMeRemoval] =
     useState<PendingMeRemovalAction | null>(null);
   const [showUnmarkMeModal, setShowUnmarkMeModal] = useState(false);
+  const [pendingSwitchMe, setPendingSwitchMe] = useState<SavedPlayer | null>(null);
 
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
@@ -474,47 +475,92 @@ export function useLocalProfile() {
     }
   };
 
-  const handleToggleSavedPlayerIsMe = (
-    savedId: string,
-    draftPlayers: Player[]
+const promoteSavedPlayerToMe = useCallback(
+  (
+    target: SavedPlayer,
+    draftPlayers: Player[],
+    previousMeToRoster: boolean
   ) => {
-    const target = savedPlayers.find((sp) => sp.id === savedId);
-    if (!target) return;
-    const willBeMe = !target.isMe;
+    const lowerTargetName = target.name.trim().toLowerCase();
 
-    if (!willBeMe && target.isMe) {
-      setPendingMeRemoval({
-        kind: 'unmark_saved_me',
-        savedId: target.id,
-        playerName: target.name,
-      });
-      return;
+    // Remove newly promoted player from the saved roster
+    let nextSaved = savedPlayers
+      .filter(
+        (sp) =>
+          sp.id !== target.id &&
+          sp.name.trim().toLowerCase() !== lowerTargetName
+      )
+      .map((sp) => ({ ...sp, isMe: false }));
+
+    // If swapping, place the previous "Me" player into the saved roster
+    if (previousMeToRoster && resolvedMeProfile) {
+      const prevLower = resolvedMeProfile.name.trim().toLowerCase();
+      const alreadyInRoster = nextSaved.some(
+        (sp) => sp.name.trim().toLowerCase() === prevLower
+      );
+      if (!alreadyInRoster && prevLower !== lowerTargetName) {
+        nextSaved.unshift({
+          id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: resolvedMeProfile.name.trim(),
+          dupr: resolvedMeProfile.dupr,
+          isMe: false,
+          updatedAt: Date.now(),
+        });
+      }
     }
 
-    const next = savedPlayers.map((sp) => ({
-      ...sp,
-      isMe: sp.id === savedId ? willBeMe : false,
-    }));
-    next.sort((a, b) => {
-      if (a.isMe && !b.isMe) return -1;
-      if (!a.isMe && b.isMe) return 1;
-      return b.updatedAt - a.updatedAt;
-    });
-    setSavedPlayers(next);
-    persistSavedPlayers(next);
+    setSavedPlayers(nextSaved);
+    persistSavedPlayers(nextSaved);
 
     const matchingDraft = draftPlayers.find(
       (dp) =>
         dp.savedId === target.id ||
-        dp.name.trim().toLowerCase() === target.name.trim().toLowerCase()
+        dp.name.trim().toLowerCase() === lowerTargetName
     );
     setDraftMePlayerId(matchingDraft ? matchingDraft.id : null);
+
+    purgeCareerStats();
     updateMeProfile({
-      name: target.name,
+      name: target.name.trim(),
       dupr: target.dupr,
-      savedId: target.id,
     });
-  };
+  },
+  [savedPlayers, resolvedMeProfile, purgeCareerStats, updateMeProfile]
+);
+
+const handleToggleSavedPlayerIsMe = (
+  savedId: string,
+  draftPlayers: Player[]
+) => {
+  const target = savedPlayers.find((sp) => sp.id === savedId);
+  if (!target) return;
+
+  if (resolvedMeProfile) {
+    const isSamePerson =
+      resolvedMeProfile.name.trim().toLowerCase() ===
+      target.name.trim().toLowerCase();
+    if (isSamePerson) {
+      const cleaned = savedPlayers.filter((sp) => sp.id !== target.id);
+      setSavedPlayers(cleaned);
+      persistSavedPlayers(cleaned);
+      return;
+    }
+    setPendingSwitchMe(target);
+    return;
+  }
+
+  promoteSavedPlayerToMe(target, draftPlayers, false);
+};
+
+const handleConfirmSwitchMe = (
+  mode: 'swap' | 'replace_delete',
+  draftPlayers: Player[]
+) => {
+  if (!pendingSwitchMe) return;
+  const target = pendingSwitchMe;
+  setPendingSwitchMe(null);
+  promoteSavedPlayerToMe(target, draftPlayers, mode === 'swap');
+};
 
   const handleToggleDraftPlayerMe = (p: Player) => {
     const linkedSaved = findSavedMatch(p);
@@ -633,5 +679,8 @@ export function useLocalProfile() {
     handleDeleteSavedPlayer,
     handleClearMeProfile,
     handleClaimSessionPlayerAsMe,
+    pendingSwitchMe,
+    handleConfirmSwitchMe,
+    setPendingSwitchMe
   };
 }

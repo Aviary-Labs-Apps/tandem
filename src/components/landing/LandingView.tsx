@@ -261,9 +261,15 @@ export function LandingView({
           </motion.div>
         </div>
 
-        {/* Expandable/Collapsible Saved Roster Section */}
+{/* Expandable/Collapsible Saved Roster Section */}
         <SavedRosterDrawer
-          savedPlayers={savedPlayers}
+          savedPlayers={savedPlayers.filter(
+            (sp) =>
+              !sp.isMe &&
+              (!meProfile ||
+                sp.name.trim().toLowerCase() !==
+                  meProfile.name.trim().toLowerCase())
+          )}
           onUpdateSavedPlayer={onUpdateSavedPlayer}
           onToggleSavedPlayerIsMe={onToggleSavedPlayerIsMe}
           onDeleteSavedPlayer={onDeleteSavedPlayer}

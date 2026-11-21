@@ -17,6 +17,7 @@ import {
   SessionRemovalModal,
   UnmarkMeModal,
 } from './components/modals/ConfirmationModals';
+import { SwitchMeModal } from './components/modals/SwitchMeModal';
 import { LandingView } from './components/landing/LandingView';
 import { SetupView } from './components/setup/SetupView';
 import { SessionView } from './components/session/SessionView';
@@ -74,6 +75,9 @@ export default function App() {
     handleDeleteSavedPlayer,
     handleClearMeProfile,
     handleClaimSessionPlayerAsMe,
+    pendingSwitchMe,
+    handleConfirmSwitchMe,
+    setPendingSwitchMe
   } = useLocalProfile();
 
   const handleSessionLoaded = useCallback(() => {
@@ -516,6 +520,15 @@ export default function App() {
         onClose={() => setShowUnmarkMeModal(false)}
         onUnmarkToRoster={handleUnmarkMeToRoster}
         onRemoveCompletely={handleRemoveMeCompletely}
+      />
+      <SwitchMeModal
+        currentMeName={resolvedMeProfile?.name ?? null}
+        incomingPlayer={pendingSwitchMe}
+        onClose={() => setPendingSwitchMe(null)}
+        onSwapToRoster={() => handleConfirmSwitchMe('swap', draftPlayers)}
+        onReplaceAndDelete={() =>
+          handleConfirmSwitchMe('replace_delete', draftPlayers)
+        }
       />
       <LandingView
         error={error}

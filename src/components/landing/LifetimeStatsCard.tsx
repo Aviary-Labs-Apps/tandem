@@ -17,7 +17,7 @@ interface LifetimeStatsCardProps {
   meProfile: MeProfile | null;
   stats: LifetimeStats | null;
   onOpenUnmarkModal: () => void;
-  onUpdateMeProfile: (name: string, dupr?: number) => void;
+  onUpdateMeProfile: (cleanName: string, validDupr?: number) => void;
 }
 
 export function LifetimeStatsCard({
@@ -26,6 +26,12 @@ export function LifetimeStatsCard({
   onOpenUnmarkModal,
   onUpdateMeProfile,
 }: LifetimeStatsCardProps) {
+  const wins = stats?.wins ?? 0;
+  const losses = stats?.losses ?? 0;
+  const winPct = stats?.winPct ?? 0;
+  const pointDiff = stats?.pointDiff ?? 0;
+  const sessionsCount = stats?.sessionsCount ?? 0;
+
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDupr, setEditDupr] = useState('');
@@ -58,7 +64,7 @@ export function LifetimeStatsCard({
 
   return (
     <AnimatePresence>
-      {stats && meProfile && (
+      {meProfile && (
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -78,8 +84,8 @@ export function LifetimeStatsCard({
 
             <div className="flex items-center gap-1.5 shrink-0">
               <span className="text-[11px] text-zinc-500 mr-0.5">
-                {stats.sessionsCount} session
-                {stats.sessionsCount === 1 ? '' : 's'}
+                {sessionsCount} session
+                {sessionsCount === 1 ? '' : 's'}
               </span>
               <button
                 type="button"
@@ -111,7 +117,7 @@ export function LifetimeStatsCard({
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
               <div className="text-base sm:text-lg font-extrabold text-white">
-                {stats.wins}-{stats.losses}
+                {wins}-{losses}
               </div>
               <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
                 Record
@@ -119,7 +125,7 @@ export function LifetimeStatsCard({
             </div>
             <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
               <div className="text-base sm:text-lg font-extrabold text-lime-400">
-                {stats.winPct}%
+                {winPct}%
               </div>
               <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
                 Win Rate
@@ -128,10 +134,10 @@ export function LifetimeStatsCard({
             <div className="p-2.5 rounded-2xl bg-zinc-950/70 border border-white/5">
               <div
                 className={`text-base sm:text-lg font-extrabold font-mono ${
-                  stats.pointDiff >= 0 ? 'text-zinc-100' : 'text-rose-400'
+                  pointDiff >= 0 ? 'text-zinc-100' : 'text-rose-400'
                 }`}
               >
-                {stats.pointDiff > 0 ? `+${stats.pointDiff}` : stats.pointDiff}
+                {pointDiff > 0 ? `+${pointDiff}` : pointDiff}
               </div>
               <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
                 Pt Diff
