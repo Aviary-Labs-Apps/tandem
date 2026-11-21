@@ -1,26 +1,7 @@
+import { SessionView } from './components/session/SessionView';
 import { SetupView } from './components/setup/SetupView';
 import { LandingView } from './components/landing/LandingView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import {
-  Trophy,
-  Share2,
-  UserCheck,
-  UserX,
-  ArrowLeft,
-  Trash2,
-  Eye,
-  ShieldCheck,
-  ChevronDown,
-  X,
-  Crown,
-  User,
-  Bookmark,
-  Pencil,
-  RotateCcw,
-  Info,
-  AlertTriangle,
-} from 'lucide-react';
 import {
   PartnerFormat,
   Player,
@@ -45,8 +26,6 @@ import {
 import {
   DEFAULT_SETTINGS,
   DEFAULT_TITLE,
-  easeApple,
-  springSmooth,
 } from './constants/ui';
 import {
   getEffectiveMatchStatus,
@@ -63,7 +42,6 @@ import {
   getSavedPlayers,
   MeProfile,
   parseCourtLabels,
-  parseOptionalDupr,
   persistDraftSetup,
   persistMeProfile,
   persistSavedPlayers,
@@ -138,23 +116,13 @@ export default function App() {
     getSavedDraftSetup
   );
 
-  // Inline Editing State — Active Session Players / Teams
-  const [editingActiveId, setEditingActiveId] = useState<string | null>(null);
-  const [editActiveName, setEditActiveName] = useState('');
-  const [editActivePartnerName, setEditActivePartnerName] = useState('');
-  const [editActiveDupr, setEditActiveDupr] = useState('');
-
   const [settings, setSettings] = useState<SessionSettings>({ ...DEFAULT_SETTINGS });
   // Setup & Late-Player Form State
   const [title, setTitle] = useState(DEFAULT_TITLE);
   const [courtNumbersInput, setCourtNumbersInput] = useState('');
   const [draftPlayers, setDraftPlayers] = useState<Player[]>([]);
-  const [newName, setNewName] = useState('');
-  const [newPartnerName, setNewPartnerName] = useState('');
-  const [newDupr, setNewDupr] = useState('');
 
   // Active Tournament UI state
-  const [activeTab, setActiveTab] = useState<'courts' | 'standings' | 'players'>('courts');
   const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(0);
   const [showShareModal, setShowShareModal] = useState(false);
   const [sessionHistory, setSessionHistory] = useState<TournamentSession[]>([]);
@@ -385,9 +353,6 @@ const resetSetupFormState = () => {
     setDraftPlayers([]);
     setSettings({ ...DEFAULT_SETTINGS });
     setDraftMePlayerId(null);
-    setNewName('');
-    setNewPartnerName('');
-    setNewDupr('');
   };
 
   // Start a brand-new round robin setup (discards any previous in-progress draft)
@@ -719,23 +684,15 @@ const resetSetupFormState = () => {
     }
   };
 
-  // Start & Save editing an active session player (Rotating)
-  const handleStartEditActiveRotating = (p: Player) => {
-    setEditingActiveId(p.id);
-    setEditActiveName(p.name);
-    setEditActiveDupr(p.dupr !== undefined ? p.dupr.toString() : '');
-  };
-
-  const handleSaveEditActiveRotating = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session || !isHost || !editingActiveId) return;
-    const cleanName = editActiveName.trim();
-    if (!cleanName) return;
-    const validDupr = parseOptionalDupr(editActiveDupr);
-
-    const target = session.players.find((p) => p.id === editingActiveId);
+const handleUpdateActiveRotating = async (
+    playerId: string,
+    cleanName: string,
+    validDupr?: number
+  ) => {
+    if (!session || !isHost) return;
+    const target = session.players.find((p) => p.id === playerId);
     const updatedPlayers = session.players.map((p) => {
-      if (p.id !== editingActiveId) return p;
+      if (p.id !== playerId) return p;
       const nextPlayer: Player = { ...p, name: cleanName };
       if (validDupr !== undefined) {
         nextPlayer.dupr = validDupr;
@@ -760,31 +717,18 @@ const resetSetupFormState = () => {
     }
 
     const nextSession = { ...session, players: updatedPlayers };
-    setEditingActiveId(null);
     setSession(nextSession);
     await syncSession(nextSession);
   };
 
-  // Start & Save editing an active session team (Fixed Partners)
-  const handleStartEditActiveFixedTeam = (teamKey: string, p1: Player, p2: Player) => {
-    setEditingActiveId(teamKey);
-    setEditActiveName(p1.name);
-    setEditActivePartnerName(p2.name);
-    setEditActiveDupr(p1.dupr !== undefined ? p1.dupr.toString() : '');
-  };
-
-  const handleSaveEditActiveFixedTeam = async (
-    e: React.FormEvent,
+  const handleUpdateActiveFixedTeam = async (
     p1Id: string,
-    p2Id: string
+    p2Id: string,
+    cleanP1: string,
+    cleanP2: string,
+    validDupr?: number
   ) => {
-    e.preventDefault();
-    if (!session || !isHost || !editingActiveId) return;
-    const cleanP1 = editActiveName.trim();
-    const cleanP2 = editActivePartnerName.trim();
-    if (!cleanP1 || !cleanP2) return;
-    const validDupr = parseOptionalDupr(editActiveDupr);
-
+    if (!session || !isHost) return;
     const p1Orig = session.players.find((p) => p.id === p1Id);
     const p2Orig = session.players.find((p) => p.id === p2Id);
 
@@ -819,7 +763,6 @@ const resetSetupFormState = () => {
     }
 
     const nextSession = { ...session, players: updatedPlayers };
-    setEditingActiveId(null);
     setSession(nextSession);
     await syncSession(nextSession);
   };
@@ -883,7 +826,6 @@ const resetSetupFormState = () => {
     setSessionHistory([]);
     lastScoreEditRef.current = null;
     setError('');
-    setEditingActiveId(null);
     setPendingScoreOverride(null);
     setView('landing');
   };
@@ -1081,7 +1023,6 @@ const resetSetupFormState = () => {
     };
 
     setPendingSessionRemoval(null);
-    setEditingActiveId(null);
     setSession(nextSession);
     await syncSession(nextSession);
   };
@@ -1319,25 +1260,26 @@ const resetSetupFormState = () => {
     await syncSession(nextSession);
   };
 
-  // Add late player or late fixed team mid-session (does NOT auto-save to Saved Regulars)
-  const handleAddLatePlayer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session || !isHost || !newName.trim()) return;
-    const validDupr = parseOptionalDupr(newDupr);
+const handleAddLatePlayer = async (
+    rawName: string,
+    rawPartnerName: string,
+    validDupr?: number
+  ) => {
+    if (!session || !isHost || !rawName) return;
 
     if (session.settings.partnerFormat === 'fixed') {
-      if (!newPartnerName.trim()) return;
+      if (!rawPartnerName) return;
       const sp1 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === newName.trim().toLowerCase()
+        (s) => s.name.toLowerCase() === rawName.toLowerCase()
       );
       const sp2 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === newPartnerName.trim().toLowerCase()
+        (s) => s.name.toLowerCase() === rawPartnerName.toLowerCase()
       );
 
       const teamId = `team_${Date.now()}`;
       const p1: Player = {
         id: `p_${Date.now()}_a`,
-        name: newName.trim(),
+        name: rawName,
         dupr: validDupr,
         active: true,
         teamId,
@@ -1345,7 +1287,7 @@ const resetSetupFormState = () => {
       };
       const p2: Player = {
         id: `p_${Date.now()}_b`,
-        name: newPartnerName.trim(),
+        name: rawPartnerName,
         dupr: validDupr,
         active: true,
         teamId,
@@ -1355,21 +1297,18 @@ const resetSetupFormState = () => {
         ...session,
         players: [...session.players, p1, p2],
       };
-      setNewName('');
-      setNewPartnerName('');
-      setNewDupr('');
       setSession(nextSession);
       await syncSession(nextSession);
       return;
     }
 
     const sp = savedPlayers.find(
-      (s) => s.name.toLowerCase() === newName.trim().toLowerCase()
+      (s) => s.name.toLowerCase() === rawName.toLowerCase()
     );
 
     const newPlayer: Player = {
       id: `p_${Date.now()}`,
-      name: newName.trim(),
+      name: rawName,
       dupr: validDupr,
       active: true,
       savedId: sp?.id,
@@ -1378,8 +1317,6 @@ const resetSetupFormState = () => {
       ...session,
       players: [...session.players, newPlayer],
     };
-    setNewName('');
-    setNewDupr('');
     setSession(nextSession);
     await syncSession(nextSession);
   };
@@ -1434,30 +1371,10 @@ const resetSetupFormState = () => {
   // VIEW 1: ACTIVE TOURNAMENT DASHBOARD (COURTS / STANDINGS / PLAYERS)
   // ============================================================================
   if (view === 'session' && session) {
-    const currentRound = session.rounds[selectedRoundIdx];
-    const isFixedSession = session.settings.partnerFormat === 'fixed';
-    const isKotcSession = session.settings.mode === 'king_of_the_court';
     const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
 
-    const finalizedCourtsCount = currentRound
-      ? currentRound.matches.filter(
-          (m) => getEffectiveMatchStatus(m, session.settings.scoring).status === 'final'
-        ).length
-      : 0;
-
-    const tabs = [
-      { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
-      { id: 'standings' as const, label: 'Leaderboard' },
-      {
-        id: 'players' as const,
-        label: isFixedSession
-          ? `Teams (${Math.floor(session.players.length / 2)})`
-          : `Players (${session.players.length})`,
-      },
-    ];
-
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
+      <>
         <MeRemovalModal
           pendingRemoval={pendingMeRemoval}
           onClose={() => setPendingMeRemoval(null)}
@@ -1487,1111 +1404,44 @@ const resetSetupFormState = () => {
           onConfirmRemove={handleConfirmRemoveSessionEntry}
         />
 
-        {/* Frosted Apple/Material Sticky App Bar */}
-        <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
-          <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <motion.button
-                whileTap={{ scale: 0.92 }}
-                onClick={handleReturnHome}
-                className="p-2 -ml-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                title="Back to Tandem Home"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </motion.button>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="font-semibold text-white text-base sm:text-lg tracking-tight truncate">
-                    {session.title}
-                  </h1>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-lime-400/15 text-lime-300 border border-lime-400/30">
-                    {session.code}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5">
-                  {isHost ? (
-                    <span className="inline-flex items-center gap-1 text-lime-400 font-medium">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Host
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-zinc-400">
-                      <Eye className="w-3.5 h-3.5" /> Live Viewer
-                    </span>
-                  )}
-                  <span className="text-zinc-600">•</span>
-                  <span>
-                    {isFixedSession
-                      ? `${Math.floor(session.players.filter((p) => p.active).length / 2)} active teams`
-                      : `${session.players.filter((p) => p.active).length} active`}
-                  </span>
-                  {isKotcSession && (
-                    <>
-                      <span className="text-zinc-600">•</span>
-                      <span className="text-amber-300 font-medium">King of the Court</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={() => setShowShareModal(true)}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
-            >
-              <Share2 className="w-4 h-4 text-lime-400" />
-              <span>Share</span>
-            </motion.button>
-          </div>
-
-          {/* Spring-Animated Segmented Pill Navigation */}
-          <div className="max-w-3xl mx-auto grid grid-cols-3 gap-1 bg-zinc-900/90 p-1 rounded-full border border-white/10 mt-3.5 relative">
-            {tabs.map((tab) => {
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative py-1.5 text-xs sm:text-sm font-semibold rounded-full transition-colors cursor-pointer z-10 ${
-                    isSelected ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {isSelected && (
-                    <motion.div
-                      layoutId="activeTabPill"
-                      transition={springSmooth}
-                      className="absolute inset-0 bg-zinc-800 rounded-full shadow-sm border border-white/10 -z-10"
-                    />
-                  )}
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </header>
-
-        <main className="max-w-3xl mx-auto px-4 pt-5">
-          <AnimatePresence mode="wait">
-            {/* TAB 1: COURTS & MATCHUPS */}
-            {activeTab === 'courts' && currentRound && (
-              <motion.div
-                key={`courts-${selectedRoundIdx}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: easeApple }}
-                className="space-y-4"
-              >
-                {/* Round Selector Chips + Host Undo */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {session.rounds.map((r, idx) => {
-                      const active = selectedRoundIdx === idx;
-                      return (
-                        <motion.button
-                          key={r.roundNumber}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={() => setSelectedRoundIdx(idx)}
-                          className={`relative px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-lime-400 text-zinc-950 shadow-sm'
-                              : 'bg-zinc-900 text-zinc-400 border border-white/10 hover:text-white hover:border-white/20'
-                          }`}
-                        >
-                          Round {r.roundNumber}
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-
-                  {isHost && sessionHistory.length > 0 && (
-                    <motion.button
-                      whileTap={{ scale: 0.94 }}
-                      type="button"
-                      onClick={handleUndoSessionAction}
-                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/15 transition cursor-pointer"
-                      title="Undo last score, round, or roster change"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
-                      <span>Undo</span>
-                    </motion.button>
-                  )}
-                </div>
-
-                {/* Active Scoring Rule Bar & Round Completion Counter */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/70 border border-white/10 text-xs">
-                  <div className="flex items-center gap-2">
-                    <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-                    {isHost ? (
-                      <div className="relative inline-flex items-center">
-                        <select
-                          aria-label="Active scoring format"
-                          value={session.settings.scoring}
-                          onChange={(e) =>
-                            handleUpdateSessionScoring(e.target.value as ScoringFormat)
-                          }
-                          className="appearance-none bg-transparent pr-5 font-semibold text-zinc-100 hover:text-lime-300 focus:outline-none cursor-pointer"
-                        >
-                          <option value="11_win2" className="bg-zinc-900 text-white">
-                            Game to 11 • Win by 2
-                          </option>
-                          <option value="11_cap" className="bg-zinc-900 text-white">
-                            Game to 11 • Hard Cap
-                          </option>
-                          <option value="15_win2" className="bg-zinc-900 text-white">
-                            Game to 15 • Win by 2
-                          </option>
-                          <option value="15_cap" className="bg-zinc-900 text-white">
-                            Game to 15 • Hard Cap
-                          </option>
-                          <option value="21_win2" className="bg-zinc-900 text-white">
-                            Game to 21 • Win by 2
-                          </option>
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-0 w-3.5 h-3.5 text-zinc-400" />
-                      </div>
-                    ) : (
-                      <span className="font-semibold text-zinc-200">
-                        {activeRuleSpec.label}
-                      </span>
-                    )}
-                  </div>
-
-                  <span
-                    className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                      finalizedCourtsCount === currentRound.matches.length &&
-                      currentRound.matches.length > 0
-                        ? 'bg-lime-400/15 text-lime-300 border-lime-400/30'
-                        : 'bg-white/5 text-zinc-400 border-white/10'
-                    }`}
-                  >
-                    {finalizedCourtsCount}/{currentRound.matches.length} Final
-                  </span>
-                </div>
-
-                {/* Staggered Elevated Court Cards */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  {currentRound.matches.map((match, matchIdx) => {
-                    const pA1 = playerLookup[match.teamA[0]];
-                    const pA2 = playerLookup[match.teamA[1]];
-                    const pB1 = playerLookup[match.teamB[0]];
-                    const pB2 = playerLookup[match.teamB[1]];
-
-                    const scoreValidation = getEffectiveMatchStatus(
-                      match,
-                      session.settings.scoring
-                    );
-                    const isMatchFinal = scoreValidation.status === 'final';
-                    const isMatchOverridden =
-                      scoreValidation.status === 'final' &&
-                      Boolean(scoreValidation.overridden);
-                    const isMatchInvalid = scoreValidation.status === 'invalid';
-                    const isMatchInProgress = scoreValidation.status === 'in_progress';
-
-                    const canTriggerOverride =
-                      canEditScores &&
-                      !isMatchFinal &&
-                      match.scoreA !== null &&
-                      match.scoreB !== null &&
-                      match.scoreA !== match.scoreB;
-
-                    const aWon =
-                      isMatchFinal &&
-                      match.scoreA !== null &&
-                      match.scoreB !== null &&
-                      match.scoreA > match.scoreB;
-                    const bWon =
-                      isMatchFinal &&
-                      match.scoreA !== null &&
-                      match.scoreB !== null &&
-                      match.scoreB > match.scoreA;
-
-                    const servingTeam = match.firstServe || 'A';
-                    const displayCourt =
-                      match.courtLabel ||
-                      session.settings.courtLabels?.[match.court - 1] ||
-                      String(match.court);
-                    const isChallenge =
-                      match.isChallengeCourt ?? (isKotcSession && matchIdx === 0);
-
-                    const teamANames = `${pA1?.name || 'Unknown'} & ${pA2?.name || 'Unknown'}`;
-                    const teamBNames = `${pB1?.name || 'Unknown'} & ${pB2?.name || 'Unknown'}`;
-
-                    return (
-                      <motion.div
-                        key={match.id}
-                        initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{
-                          duration: 0.3,
-                          delay: matchIdx * 0.05,
-                          ease: easeApple,
-                        }}
-                        className={`bg-zinc-900/90 rounded-3xl border shadow-lg shadow-black/20 overflow-hidden transition-colors ${
-                          isMatchInvalid
-                            ? 'border-amber-400/45'
-                            : isChallenge
-                            ? 'border-amber-400/35'
-                            : 'border-white/10'
-                        }`}
-                      >
-                        {/* Court Card Header */}
-                        <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between gap-2 bg-white/[0.02]">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider text-lime-400">
-                              Court {displayCourt}
-                            </span>
-                            {isChallenge && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                                <Crown className="w-3 h-3" /> Challenge Court
-                              </span>
-                            )}
-                          </div>
-
-                          <AnimatePresence mode="wait">
-                            {isMatchFinal && (
-                              <motion.span
-                                key={isMatchOverridden ? 'final-override' : 'final'}
-                                initial={{ opacity: 0, scale: 0.85 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.85 }}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold bg-lime-400/15 border border-lime-400/30 px-2.5 py-0.5 rounded-full text-lime-300"
-                              >
-                                {isMatchOverridden && <ShieldCheck className="w-3 h-3" />}
-                                <span>{isMatchOverridden ? 'Final • Override' : 'Final'}</span>
-                              </motion.span>
-                            )}
-                            {isMatchInvalid && (
-                              <motion.span
-                                key="invalid"
-                                initial={{ opacity: 0, scale: 0.85 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.85 }}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-400/15 border border-amber-400/35 px-2.5 py-0.5 rounded-full text-amber-300"
-                              >
-                                <AlertTriangle className="w-3 h-3" /> Check Score
-                              </motion.span>
-                            )}
-                            {isMatchInProgress && (
-                              <motion.span
-                                key="progress"
-                                initial={{ opacity: 0, scale: 0.85 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.85 }}
-                                className="text-[11px] font-medium bg-white/5 border border-white/10 px-2.5 py-0.5 rounded-full text-zinc-400"
-                              >
-                                In Progress
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        <div className="p-3.5 space-y-2.5">
-                          {/* Team A Surface */}
-                          <div
-                            className={`flex items-center justify-between p-3 rounded-2xl border transition-colors duration-300 ${
-                              aWon
-                                ? 'bg-lime-400/10 border-lime-400/40'
-                                : 'bg-zinc-950/60 border-white/5'
-                            }`}
-                          >
-                            <div className="space-y-1">
-                              {servingTeam === 'A' && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-lime-300 bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 rounded-full mb-0.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                                  1st Serve
-                                </span>
-                              )}
-                              {[pA1, pA2].map((p, idx) => {
-                                const isMe = p && p.id === activeSessionMeId;
-                                return (
-                                  <div key={idx} className="flex items-center gap-1.5">
-                                    <span
-                                      className={`font-medium text-sm transition-colors ${
-                                        aWon ? 'text-white font-semibold' : 'text-zinc-200'
-                                      }`}
-                                    >
-                                      {p?.name || 'Unknown'}
-                                    </span>
-                                    {isMe && (
-                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
-                                        You
-                                      </span>
-                                    )}
-                                    {p?.dupr && (
-                                      <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
-                                        {p.dupr.toFixed(2)}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={0}
-                              max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
-                              disabled={!canEditScores}
-                              placeholder="–"
-                              value={match.scoreA ?? ''}
-                              onChange={(e) =>
-                                handleScoreChange(selectedRoundIdx, match.id, 'A', e.target.value)
-                              }
-                              className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
-                                isMatchInvalid
-                                  ? 'border-amber-400/50 focus:ring-amber-400'
-                                  : 'border-white/15 focus:ring-lime-400'
-                              }`}
-                            />
-                          </div>
-
-                          {/* Team B Surface */}
-                          <div
-                            className={`flex items-center justify-between p-3 rounded-2xl border transition-colors duration-300 ${
-                              bWon
-                                ? 'bg-lime-400/10 border-lime-400/40'
-                                : 'bg-zinc-950/60 border-white/5'
-                            }`}
-                          >
-                            <div className="space-y-1">
-                              {servingTeam === 'B' && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-lime-300 bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 rounded-full mb-0.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                                  1st Serve
-                                </span>
-                              )}
-                              {[pB1, pB2].map((p, idx) => {
-                                const isMe = p && p.id === activeSessionMeId;
-                                return (
-                                  <div key={idx} className="flex items-center gap-1.5">
-                                    <span
-                                      className={`font-medium text-sm transition-colors ${
-                                        bWon ? 'text-white font-semibold' : 'text-zinc-200'
-                                      }`}
-                                    >
-                                      {p?.name || 'Unknown'}
-                                    </span>
-                                    {isMe && (
-                                      <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
-                                        You
-                                      </span>
-                                    )}
-                                    {p?.dupr && (
-                                      <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
-                                        {p.dupr.toFixed(2)}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={0}
-                              max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
-                              disabled={!canEditScores}
-                              placeholder="–"
-                              value={match.scoreB ?? ''}
-                              onChange={(e) =>
-                                handleScoreChange(selectedRoundIdx, match.id, 'B', e.target.value)
-                              }
-                              className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
-                                isMatchInvalid
-                                  ? 'border-amber-400/50 focus:ring-amber-400'
-                                  : 'border-white/15 focus:ring-lime-400'
-                              }`}
-                            />
-                          </div>
-
-                          {/* Rule Validation & Manual Override Controls */}
-                          <AnimatePresence initial={false}>
-                            {isMatchOverridden && (
-                              <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                className="px-3 py-2 rounded-xl bg-lime-400/10 border border-lime-400/30 text-[11px] text-lime-200 flex items-center justify-between gap-2"
-                              >
-                                <span className="inline-flex items-center gap-1.5 font-medium">
-                                  <ShieldCheck className="w-3.5 h-3.5 text-lime-300 shrink-0" />
-                                  <span>Rule overridden • Score counts as final</span>
-                                </span>
-                                {canEditScores && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleClearScoreOverride(selectedRoundIdx, match.id)
-                                    }
-                                    className="shrink-0 text-[11px] font-semibold text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
-                                  >
-                                    Clear
-                                  </button>
-                                )}
-                              </motion.div>
-                            )}
-
-                            {scoreValidation.status === 'invalid' && (
-                              <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] font-medium text-amber-200 space-y-2"
-                              >
-                                <div className="flex items-start gap-1.5">
-                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-                                  <span>{scoreValidation.message}</span>
-                                </div>
-                                {canTriggerOverride &&
-                                  match.scoreA !== null &&
-                                  match.scoreB !== null && (
-                                    <div className="flex justify-end">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setPendingScoreOverride({
-                                            roundIndex: selectedRoundIdx,
-                                            matchId: match.id,
-                                            courtDisplay: displayCourt,
-                                            teamANames,
-                                            teamBNames,
-                                            scoreA: match.scoreA!,
-                                            scoreB: match.scoreB!,
-                                          })
-                                        }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-semibold transition cursor-pointer"
-                                      >
-                                        <ShieldCheck className="w-3 h-3" />
-                                        <span>Override & Finalize</span>
-                                      </button>
-                                    </div>
-                                  )}
-                              </motion.div>
-                            )}
-
-                            {scoreValidation.status === 'in_progress' && (
-                              <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                className="px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] text-zinc-400 flex items-center justify-between gap-2"
-                              >
-                                <span className="inline-flex items-center gap-1.5">
-                                  <Info className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                                  <span>{scoreValidation.message}</span>
-                                </span>
-                                {canTriggerOverride &&
-                                  match.scoreA !== null &&
-                                  match.scoreB !== null && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPendingScoreOverride({
-                                          roundIndex: selectedRoundIdx,
-                                          matchId: match.id,
-                                          courtDisplay: displayCourt,
-                                          teamANames,
-                                          teamBNames,
-                                          scoreA: match.scoreA!,
-                                          scoreB: match.scoreB!,
-                                        })
-                                      }
-                                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 hover:bg-lime-400/15 border border-white/10 hover:border-lime-400/35 text-zinc-300 hover:text-lime-300 font-semibold transition cursor-pointer"
-                                    >
-                                      <ShieldCheck className="w-3 h-3" />
-                                      <span>Override</span>
-                                    </button>
-                                  )}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-
-                {/* Sitting Out / On Deck Card */}
-                {currentRound.byes.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: 0.12 }}
-                    className="bg-zinc-900/70 border border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center gap-2"
-                  >
-                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mr-1">
-                      On Deck / Sitting Out:
-                    </span>
-                    {currentRound.byes.map((id) => (
-                      <span
-                        key={id}
-                        className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                          id === activeSessionMeId
-                            ? 'bg-lime-400/15 border-lime-400/35 text-lime-300'
-                            : 'bg-zinc-800 border-white/10 text-zinc-200'
-                        }`}
-                      >
-                        {playerLookup[id]?.name}
-                        {id === activeSessionMeId ? ' (You)' : ''}
-                      </span>
-                    ))}
-                  </motion.div>
-                )}
-
-                {/* Host Next Round Enforcement Alerts & Pill CTA */}
-                {isHost && selectedRoundIdx === session.rounds.length - 1 && (
-                  <div className="space-y-2.5">
-                    <AnimatePresence>
-                      {roundValidationError && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
-                          className="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/35 text-amber-200 text-xs font-medium flex items-start gap-2.5"
-                        >
-                          <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                          <span>{roundValidationError}</span>
-                        </motion.div>
-                      )}
-
-                      {confirmIncompleteRound && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
-                          className="p-4 rounded-2xl bg-zinc-900 border border-amber-400/35 space-y-3"
-                        >
-                          <div className="flex items-start gap-2.5 text-xs text-zinc-200">
-                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                            <span>
-                              Not all courts in Round {session.rounds.length} have reached a final
-                              score ({activeRuleSpec.shortLabel}). Generate Round{' '}
-                              {session.rounds.length + 1} anyway?
-                            </span>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmIncompleteRound(false)}
-                              className="flex-1 py-2 px-3 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 transition cursor-pointer"
-                            >
-                              Keep Scoring
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleGenerateNextRound(true)}
-                              className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-xs font-bold text-zinc-950 transition cursor-pointer"
-                            >
-                              Generate Anyway
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    <motion.button
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => handleGenerateNextRound(false)}
-                      className="w-full py-3.5 px-6 bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center transition cursor-pointer"
-                    >
-                      Generate Round {session.rounds.length + 1}
-                    </motion.button>
-                  </div>
-                )}
-              </motion.div>
-            )}
-
-            {/* TAB 2: LEADERBOARD WITH FLUID RANK REORDERING & TIEBREAKER CLARITY */}
-            {activeTab === 'standings' && (
-              <motion.div
-                key="standings"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: easeApple }}
-                className="bg-zinc-900/90 rounded-3xl border border-white/10 overflow-hidden shadow-lg shadow-black/20"
-              >
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-white/10 text-zinc-400 text-[11px] uppercase tracking-wider bg-white/[0.02]">
-                        <th className="py-3.5 px-4 font-semibold">#</th>
-                        <th className="py-3.5 px-3 font-semibold">Player</th>
-                        <th className="py-3.5 px-2.5 text-center font-semibold">W-L</th>
-                        <th className="py-3.5 px-2.5 text-center font-semibold">Win %</th>
-                        <th className="py-3.5 px-2.5 text-center font-semibold">PF</th>
-                        <th className="py-3.5 px-4 text-right font-semibold">+/-</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5 text-sm">
-                      {leaderboard.map((row, idx) => {
-                        const isMe = row.playerId === activeSessionMeId;
-                        return (
-                          <motion.tr
-                            layout
-                            transition={springSmooth}
-                            key={row.playerId}
-                            className={isMe ? 'bg-lime-400/[0.06]' : 'hover:bg-white/[0.03]'}
-                          >
-                            <td className="py-3.5 px-4 font-bold text-zinc-500">
-                              {idx === 0 && row.gamesPlayed > 0 ? '🥇' : idx + 1}
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-zinc-100">{row.name}</span>
-                                {isMe && (
-                                  <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
-                                    You
-                                  </span>
-                                )}
-                              </div>
-                              {row.dupr && (
-                                <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                                  DUPR {row.dupr.toFixed(2)}
-                                  {row.duprDelta !== undefined && row.gamesPlayed > 0 && (
-                                    <span
-                                      className={`ml-1.5 font-semibold ${
-                                        row.duprDelta >= 0 ? 'text-lime-400' : 'text-rose-400'
-                                      }`}
-                                    >
-                                      ({row.duprDelta >= 0 ? '+' : ''}
-                                      {row.duprDelta.toFixed(2)})
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3.5 px-2.5 text-center font-medium text-zinc-300">
-                              {row.wins}-{row.losses}
-                            </td>
-                            <td className="py-3.5 px-2.5 text-center font-bold text-white">
-                              {Math.round(row.winPct * 100)}%
-                            </td>
-                            <td className="py-3.5 px-2.5 text-center font-mono text-xs text-zinc-400">
-                              {row.pointsFor}
-                            </td>
-                            <td
-                              className={`py-3.5 px-4 text-right font-mono font-bold ${
-                                row.pointDiff > 0
-                                  ? 'text-lime-400'
-                                  : row.pointDiff < 0
-                                  ? 'text-rose-400'
-                                  : 'text-zinc-500'
-                              }`}
-                            >
-                              {row.pointDiff > 0 ? `+${row.pointDiff}` : row.pointDiff}
-                            </td>
-                          </motion.tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="px-4 py-2.5 border-t border-white/5 bg-white/[0.015] flex items-center gap-1.5 text-[11px] text-zinc-400">
-                  <Info className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-                  <span>
-                    Ranked by <strong className="text-zinc-300 font-semibold">Win %</strong> •
-                    Tiebreakers:{' '}
-                    <strong className="text-zinc-300 font-semibold">1. Point Diff (+/-)</strong>,{' '}
-                    <strong className="text-zinc-300 font-semibold">2. Points Scored (PF)</strong>
-                  </span>
-                </div>
-              </motion.div>
-            )}
-
-            {/* TAB 3: DYNAMIC ROSTER MANAGEMENT + MANUAL BOOKMARK + INLINE EDITING + CLAIM "ME" */}
-            {activeTab === 'players' && (
-              <motion.div
-                key="players"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: easeApple }}
-                className="space-y-4"
-              >
-                {isHost && (
-                  <form
-                    onSubmit={handleAddLatePlayer}
-                    className="bg-zinc-900/90 p-3.5 rounded-3xl border border-white/10 flex flex-wrap sm:flex-nowrap gap-2"
-                  >
-                    <input
-                      type="text"
-                      placeholder={isFixedSession ? 'Player 1...' : 'Add late player...'}
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                    />
-                    {isFixedSession && (
-                      <input
-                        type="text"
-                        placeholder="Player 2..."
-                        value={newPartnerName}
-                        onChange={(e) => setNewPartnerName(e.target.value)}
-                        className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                      />
-                    )}
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="2"
-                      max="8"
-                      placeholder="DUPR"
-                      value={newDupr}
-                      onChange={(e) => setNewDupr(e.target.value)}
-                      className="w-20 shrink-0 px-3 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                    />
-                    <motion.button
-                      whileTap={{ scale: 0.95 }}
-                      type="submit"
-                      className="shrink-0 px-4 py-2.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-2xl text-sm font-bold cursor-pointer transition"
-                    >
-                      Add
-                    </motion.button>
-                  </form>
-                )}
-
-                <div className="bg-zinc-900/90 rounded-3xl border border-white/10 divide-y divide-white/5 overflow-hidden">
-                  <AnimatePresence initial={false}>
-                    {isFixedSession
-                      ? Array.from({ length: Math.floor(session.players.length / 2) }).map(
-                          (_, idx) => {
-                            const p1 = session.players[idx * 2];
-                            const p2 = session.players[idx * 2 + 1];
-                            if (!p1 || !p2) return null;
-                            const teamKey = p1.teamId || `${p1.id}_${p2.id}`;
-                            const isEditingThisTeam = editingActiveId === teamKey;
-
-                            if (isEditingThisTeam && isHost) {
-                              return (
-                                <form
-                                  key={teamKey}
-                                  onSubmit={(e) =>
-                                    handleSaveEditActiveFixedTeam(e, p1.id, p2.id)
-                                  }
-                                  className="p-3.5 bg-zinc-950/80 space-y-2"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      type="text"
-                                      value={editActiveName}
-                                      onChange={(e) => setEditActiveName(e.target.value)}
-                                      placeholder="Player 1"
-                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                      autoFocus
-                                    />
-                                    <input
-                                      type="text"
-                                      value={editActivePartnerName}
-                                      onChange={(e) => setEditActivePartnerName(e.target.value)}
-                                      placeholder="Player 2"
-                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                    />
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      min="2"
-                                      max="8"
-                                      value={editActiveDupr}
-                                      onChange={(e) => setEditActiveDupr(e.target.value)}
-                                      placeholder="Team DUPR (opt)"
-                                      className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                    />
-                                    <button
-                                      type="submit"
-                                      className="px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                                    >
-                                      Save
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingActiveId(null)}
-                                      className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </form>
-                              );
-                            }
-
-                            return (
-                              <motion.div
-                                key={teamKey}
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.22 }}
-                                className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
-                              >
-                                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                  <span
-                                    className={`font-medium text-sm truncate transition-colors ${
-                                      p1.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
-                                    }`}
-                                  >
-                                    {p1.name} & {p2.name}
-                                  </span>
-                                  {p1.dupr && (
-                                    <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
-                                      {p1.dupr.toFixed(2)}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {[p1, p2].map((member) => {
-                                    const isMemberMe = activeSessionMeId === member.id;
-                                    return (
-                                      <button
-                                        key={member.id}
-                                        type="button"
-                                        onClick={() => handleClaimSessionPlayerAsMe(member)}
-                                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                                          isMemberMe
-                                            ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                            : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                        }`}
-                                        title={`Track ${member.name} as Me`}
-                                      >
-                                        {isMemberMe ? 'Me ✓' : member.name.split(' ')[0]}
-                                      </button>
-                                    );
-                                  })}
-
-                                  {isHost && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleStartEditActiveFixedTeam(teamKey, p1, p2)
-                                        }
-                                        className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                                        title="Edit team names or DUPR"
-                                      >
-                                        <Pencil className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRequestRemoveSessionEntry(p1)}
-                                        className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
-                                        title="Remove team from session"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  )}
-
-                                  {isHost ? (
-                                    <motion.button
-                                      whileTap={{ scale: 0.93 }}
-                                      onClick={() => handleTogglePlayerActive(p1)}
-                                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                                        p1.active
-                                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                                          : 'bg-zinc-800 text-zinc-400 border border-white/10'
-                                      }`}
-                                    >
-                                      {p1.active ? (
-                                        <>
-                                          <UserCheck className="w-3.5 h-3.5" /> Active
-                                        </>
-                                      ) : (
-                                        <>
-                                          <UserX className="w-3.5 h-3.5" /> Resting
-                                        </>
-                                      )}
-                                    </motion.button>
-                                  ) : (
-                                    <span className="text-xs text-zinc-400">
-                                      {p1.active ? 'Playing' : 'Resting'}
-                                    </span>
-                                  )}
-                                </div>
-                              </motion.div>
-                            );
-                          }
-                        )
-                      : session.players.map((p) => {
-                          const isPlayerMe = activeSessionMeId === p.id;
-                          const isEditingThisPlayer = editingActiveId === p.id;
-                          const isSavedRegular = Boolean(findSavedMatch(p));
-
-                          if (isEditingThisPlayer && isHost) {
-                            return (
-                              <form
-                                key={p.id}
-                                onSubmit={handleSaveEditActiveRotating}
-                                className="p-3.5 bg-zinc-950/80 flex items-center gap-2"
-                              >
-                                <input
-                                  type="text"
-                                  value={editActiveName}
-                                  onChange={(e) => setEditActiveName(e.target.value)}
-                                  placeholder="Player name"
-                                  className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                  autoFocus
-                                />
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="2"
-                                  max="8"
-                                  value={editActiveDupr}
-                                  onChange={(e) => setEditActiveDupr(e.target.value)}
-                                  placeholder="DUPR"
-                                  className="w-20 shrink-0 px-2.5 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                />
-                                <button
-                                  type="submit"
-                                  className="shrink-0 px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                                >
-                                  Save
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingActiveId(null)}
-                                  className="shrink-0 p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl cursor-pointer"
-                                  title="Cancel"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </form>
-                            );
-                          }
-
-                          return (
-                            <motion.div
-                              key={p.id}
-                              initial={{ opacity: 0, height: 0 }}
-                              animate={{ opacity: 1, height: 'auto' }}
-                              exit={{ opacity: 0, height: 0 }}
-                              transition={{ duration: 0.22 }}
-                              className="p-4 flex items-center justify-between gap-2"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className={`font-medium text-sm truncate transition-colors ${
-                                    p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
-                                  }`}
-                                >
-                                  {p.name}
-                                </span>
-                                {p.dupr && (
-                                  <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
-                                    {p.dupr.toFixed(2)}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleManualSavePlayer(p)}
-                                  className={`p-1.5 rounded-full transition cursor-pointer ${
-                                    isSavedRegular
-                                      ? 'text-lime-400 bg-lime-400/15'
-                                      : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
-                                  }`}
-                                  title={
-                                    isSavedRegular
-                                      ? 'Saved in Regulars (click to unsave)'
-                                      : 'Save to Regulars'
-                                  }
-                                >
-                                  <Bookmark
-                                    className={`w-3.5 h-3.5 ${
-                                      isSavedRegular ? 'fill-current' : ''
-                                    }`}
-                                  />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleClaimSessionPlayerAsMe(p)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                                    isPlayerMe
-                                      ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                      : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                  }`}
-                                  title="Track this player's stats as Me"
-                                >
-                                  <User className="w-3 h-3" />
-                                  <span>{isPlayerMe ? 'Me' : 'Mark Me'}</span>
-                                </button>
-
-                                {isHost && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleStartEditActiveRotating(p)}
-                                      className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                                      title="Edit player name or DUPR"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRequestRemoveSessionEntry(p)}
-                                      className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
-                                      title="Remove player from session"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </>
-                                )}
-
-                                {isHost ? (
-                                  <motion.button
-                                    whileTap={{ scale: 0.93 }}
-                                    onClick={() => handleTogglePlayerActive(p)}
-                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                                      p.active
-                                        ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                                        : 'bg-zinc-800 text-zinc-400 border border-white/10'
-                                    }`}
-                                  >
-                                    {p.active ? (
-                                      <>
-                                        <UserCheck className="w-3.5 h-3.5" /> Active
-                                      </>
-                                    ) : (
-                                      <>
-                                        <UserX className="w-3.5 h-3.5" /> Resting
-                                      </>
-                                    )}
-                                  </motion.button>
-                                ) : (
-                                  <span className="text-xs text-zinc-400">
-                                    {p.active ? 'Playing' : 'Resting'}
-                                  </span>
-                                )}
-                              </div>
-                            </motion.div>
-                          );
-                        })}
-                  </AnimatePresence>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </main>
-
         <ShareSessionModal
           isOpen={showShareModal}
           sessionCode={session.code}
           shareUrl={shareUrl}
           onClose={() => setShowShareModal(false)}
         />
-      </div>
+
+        <SessionView
+          session={session}
+          isHost={isHost}
+          canEditScores={canEditScores}
+          activeSessionMeId={activeSessionMeId}
+          savedPlayers={savedPlayers}
+          leaderboard={leaderboard}
+          playerLookup={playerLookup}
+          selectedRoundIdx={selectedRoundIdx}
+          onSelectRoundIdx={setSelectedRoundIdx}
+          canUndo={sessionHistory.length > 0}
+          onUndo={handleUndoSessionAction}
+          roundValidationError={roundValidationError}
+          confirmIncompleteRound={confirmIncompleteRound}
+          onSetConfirmIncompleteRound={setConfirmIncompleteRound}
+          onReturnHome={handleReturnHome}
+          onOpenShareModal={() => setShowShareModal(true)}
+          onUpdateScoring={handleUpdateSessionScoring}
+          onScoreChange={handleScoreChange}
+          onRequestScoreOverride={setPendingScoreOverride}
+          onClearScoreOverride={handleClearScoreOverride}
+          onGenerateNextRound={handleGenerateNextRound}
+          onAddLatePlayer={handleAddLatePlayer}
+          onUpdateActiveRotating={handleUpdateActiveRotating}
+          onUpdateActiveFixedTeam={handleUpdateActiveFixedTeam}
+          onToggleManualSavePlayer={handleToggleManualSavePlayer}
+          onClaimSessionPlayerAsMe={handleClaimSessionPlayerAsMe}
+          onRequestRemoveSessionEntry={handleRequestRemoveSessionEntry}
+          onTogglePlayerActive={handleTogglePlayerActive}
+        />
+      </>
     );
   }
 
