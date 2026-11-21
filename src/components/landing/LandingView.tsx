@@ -1,0 +1,347 @@
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  ArrowRight,
+  Clock,
+  Hash,
+  Plus,
+  RotateCcw,
+  Trophy,
+  X,
+} from 'lucide-react';
+import { SavedPlayer } from '../../types';
+import { easeApple, springSmooth } from '../../constants/ui';
+import {
+  DraftSetupSnapshot,
+  MeProfile,
+  RecentSession,
+} from '../../utils/storage';
+import { InstallPrompt } from '../InstallPrompt';
+import { LifetimeStats, LifetimeStatsCard } from './LifetimeStatsCard';
+import { SavedRosterDrawer } from './SavedRosterDrawer';
+
+interface LandingViewProps {
+  error: string;
+  meProfile: MeProfile | null;
+  lifetimeMeStats: LifetimeStats | null;
+  savedDraftSetup: DraftSetupSnapshot | null;
+  savedPlayers: SavedPlayer[];
+  recentSessions: RecentSession[];
+  onResumeDraft: () => void;
+  onDismissDraft: () => void;
+  onStartFreshSetup: () => void;
+  onJoinCode: (code: string) => void;
+  onDeleteRecentSession: (code: string) => void;
+  onOpenUnmarkMeModal: () => void;
+  onUpdateMeProfile: (name: string, dupr?: number) => void;
+  onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
+  onToggleSavedPlayerIsMe: (savedId: string) => void;
+  onDeleteSavedPlayer: (savedId: string) => void;
+}
+
+export function LandingView({
+  error,
+  meProfile,
+  lifetimeMeStats,
+  savedDraftSetup,
+  savedPlayers,
+  recentSessions,
+  onResumeDraft,
+  onDismissDraft,
+  onStartFreshSetup,
+  onJoinCode,
+  onDeleteRecentSession,
+  onOpenUnmarkMeModal,
+  onUpdateMeProfile,
+  onUpdateSavedPlayer,
+  onToggleSavedPlayerIsMe,
+  onDeleteSavedPlayer,
+}: LandingViewProps) {
+  const [joinInput, setJoinInput] = useState('');
+
+  const handleJoinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onJoinCode(joinInput);
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
+      {/* Subtle Breathing Ambient Radial Glow */}
+      <motion.div
+        animate={{
+          opacity: [0.65, 1, 0.65],
+          scale: [1, 1.06, 1],
+        }}
+        transition={{
+          duration: 7,
+          repeat: Infinity,
+          ease: 'easeInOut',
+        }}
+        className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[540px] h-[340px] bg-lime-400/10 blur-[120px] rounded-full"
+      />
+
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: easeApple }}
+        className="max-w-md w-full mx-auto space-y-7 relative z-10"
+      >
+        {/* Hero Brand Mark */}
+        <div className="text-center space-y-3">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.35, delay: 0.05, ease: easeApple }}
+            className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-lime-300 text-xs font-semibold tracking-wide"
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>Zero-Signup Pickleball Manager</span>
+          </motion.div>
+          <h1 className="flex justify-center pt-1">
+            <img
+              src="/tandem-text-logo.svg"
+              alt="Tandem"
+              className="h-32 sm:h-36 w-auto select-none"
+            />
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-400 max-w-sm mx-auto leading-relaxed">
+            Smart DUPR-aware matchups, real-time court boards, and live standings—no accounts required.
+          </p>
+        </div>
+
+        {/* Personal Lifetime Stats Card */}
+        <LifetimeStatsCard
+          meProfile={meProfile}
+          stats={lifetimeMeStats}
+          onOpenUnmarkModal={onOpenUnmarkMeModal}
+          onUpdateMeProfile={onUpdateMeProfile}
+        />
+
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm text-center font-medium"
+            >
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Primary Action Cards */}
+        <div className="space-y-3.5">
+          {/* Continue In-Progress Round Robin Setup */}
+          <AnimatePresence>
+            {savedDraftSetup && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, height: 0, scale: 0.96 }}
+                transition={springSmooth}
+                onClick={onResumeDraft}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onResumeDraft();
+                  }
+                }}
+                className="group w-full p-4 rounded-3xl bg-lime-400/10 hover:bg-lime-400/15 border border-lime-400/35 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-lime-400/20 border border-lime-400/30 text-lime-300 flex items-center justify-center shrink-0">
+                    <RotateCcw className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold uppercase tracking-wider text-lime-300">
+                      Continue Setup
+                    </div>
+                    <div className="text-sm font-semibold text-white truncate">
+                      {savedDraftSetup.title}
+                    </div>
+                    <div className="text-xs text-zinc-400">
+                      {savedDraftSetup.settings.partnerFormat === 'fixed'
+                        ? `${Math.floor(savedDraftSetup.draftPlayers.length / 2)} team${
+                            Math.floor(savedDraftSetup.draftPlayers.length / 2) === 1 ? '' : 's'
+                          }`
+                        : `${savedDraftSetup.draftPlayers.length} player${
+                            savedDraftSetup.draftPlayers.length === 1 ? '' : 's'
+                          }`}{' '}
+                      • {savedDraftSetup.settings.courts} court
+                      {savedDraftSetup.settings.courts === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-bold text-lime-300 px-2.5 py-1 rounded-full bg-lime-400/15">
+                    Resume
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDismissDraft();
+                    }}
+                    className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                    title="Discard saved draft"
+                    aria-label="Discard saved draft"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Action 1: Create New Round Robin */}
+          <motion.button
+            whileHover={{ scale: 1.015, y: -2 }}
+            whileTap={{ scale: 0.985 }}
+            transition={springSmooth}
+            onClick={onStartFreshSetup}
+            className="w-full group text-left p-5 rounded-3xl bg-zinc-900/90 hover:bg-zinc-900 border border-white/10 hover:border-lime-400/40 shadow-xl shadow-black/30 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+          >
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-base font-bold text-white group-hover:text-lime-300 transition-colors">
+                <span>Create a Round Robin</span>
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Set up players, courts, and optional DUPR ratings in seconds.
+              </p>
+            </div>
+            <div className="w-11 h-11 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Plus className="w-5 h-5 stroke-[2.5]" />
+            </div>
+          </motion.button>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3 px-2">
+            <div className="h-px flex-1 bg-white/10" />
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+              or join live
+            </span>
+            <div className="h-px flex-1 bg-white/10" />
+          </div>
+
+          {/* Action 2: Join Existing Room Code */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.1, ease: easeApple }}
+            className="p-5 rounded-3xl bg-zinc-900/90 border border-white/10 shadow-xl shadow-black/30 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+              <Hash className="w-4 h-4 text-lime-400" />
+              <span>Enter a Room Code</span>
+            </div>
+
+            <form onSubmit={handleJoinSubmit} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                placeholder="e.g. K7P9M2"
+                value={joinInput}
+                onChange={(e) => setJoinInput(e.target.value.toUpperCase())}
+                className="min-w-0 flex-1 px-4 py-3 rounded-2xl bg-zinc-950 border border-white/10 font-mono font-bold tracking-widest uppercase text-base text-white placeholder:text-zinc-600 placeholder:font-sans placeholder:tracking-normal placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-lime-400"
+              />
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                type="submit"
+                disabled={joinInput.trim().length < 4}
+                className="shrink-0 px-5 py-3 rounded-2xl bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-30 font-bold text-sm inline-flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <span>Join</span>
+                <ArrowRight className="w-4 h-4" />
+              </motion.button>
+            </form>
+          </motion.div>
+        </div>
+
+        {/* Expandable/Collapsible Saved Roster Section */}
+        <SavedRosterDrawer
+          savedPlayers={savedPlayers}
+          onUpdateSavedPlayer={onUpdateSavedPlayer}
+          onToggleSavedPlayerIsMe={onToggleSavedPlayerIsMe}
+          onDeleteSavedPlayer={onDeleteSavedPlayer}
+        />
+
+        {/* Recent Sessions Quick-Resume */}
+        <AnimatePresence>
+          {recentSessions.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.28, ease: easeApple }}
+              className="space-y-2.5 pt-2 overflow-hidden"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 px-1">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Recent Sessions</span>
+              </div>
+              <div className="grid gap-2">
+                <AnimatePresence initial={false}>
+                  {recentSessions.map((item) => (
+                    <motion.div
+                      key={item.code}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, height: 0 }}
+                      transition={{ duration: 0.2, ease: easeApple }}
+                      onClick={() => onJoinCode(item.code)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onJoinCode(item.code);
+                        }
+                      }}
+                      className="group w-full px-4 py-3 rounded-2xl bg-zinc-900/60 hover:bg-zinc-900 border border-white/5 hover:border-white/15 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-zinc-200 truncate">
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {item.isHost ? 'Host session' : 'Viewer session'}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-white/5 text-lime-300 border border-white/10">
+                          {item.code}
+                        </span>
+                        <motion.button
+                          whileTap={{ scale: 0.88 }}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteRecentSession(item.code);
+                          }}
+                          className="p-1.5 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
+                          title="Remove from recent sessions"
+                          aria-label={`Remove ${item.title} from recent sessions`}
+                        >
+                          <X className="w-4 h-4" />
+                        </motion.button>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Mobile PWA Install Prompt */}
+        <InstallPrompt />
+      </motion.div>
+    </div>
+  );
+}
