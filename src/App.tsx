@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Users,
@@ -88,28 +87,18 @@ import {
   SessionPersonalSummary,
 } from './utils/storage';
 
-interface PendingScoreOverride {
-  roundIndex: number;
-  matchId: string;
-  courtDisplay: string;
-  teamANames: string;
-  teamBNames: string;
-  scoreA: number;
-  scoreB: number;
-}
-
-type PendingMeRemovalAction =
-  | { kind: 'delete_saved'; savedId: string; playerName: string }
-  | { kind: 'clear_me_profile'; playerName: string }
-  | { kind: 'delete_draft_player'; player: Player; linkedSavedId?: string; playerName: string }
-  | { kind: 'unmark_saved_me'; savedId: string; playerName: string };
-
-interface PendingSessionRemoval {
-  playerIds: string[];
-  displayName: string;
-  hasScoredMatches: boolean;
-  isFixedTeam: boolean;
-}
+import { ShareSessionModal } from './components/modals/ShareSessionModal';
+import {
+  PendingScoreOverride,
+  ScoreOverrideModal,
+} from './components/modals/ScoreOverrideModal';
+import {
+  MeRemovalModal,
+  PendingMeRemovalAction,
+  PendingSessionRemoval,
+  SessionRemovalModal,
+  UnmarkMeModal,
+} from './components/modals/ConfirmationModals';
 
 export default function App() {
   // Routing state via URL query (?code=XXXXXX)
@@ -212,7 +201,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'courts' | 'standings' | 'players'>('courts');
   const [selectedRoundIdx, setSelectedRoundIdx] = useState<number>(0);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [sessionHistory, setSessionHistory] = useState<TournamentSession[]>([]);
   const [roundValidationError, setRoundValidationError] = useState<string | null>(null);
   const [confirmIncompleteRound, setConfirmIncompleteRound] = useState(false);
@@ -252,32 +240,6 @@ export default function App() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [modeMenuOpen]);
-
-  // Close confirmation dialogs on Escape
-  useEffect(() => {
-    if (
-      !pendingMeRemoval &&
-      !pendingSessionRemoval &&
-      !showUnmarkMeModal &&
-      !pendingScoreOverride
-    )
-      return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPendingMeRemoval(null);
-        setPendingSessionRemoval(null);
-        setShowUnmarkMeModal(false);
-        setPendingScoreOverride(null);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [
-    pendingMeRemoval,
-    pendingSessionRemoval,
-    showUnmarkMeModal,
-    pendingScoreOverride,
-  ]);
 
   const mySavedProfile = useMemo(
     () => savedPlayers.find((sp) => sp.isMe),
@@ -2044,169 +2006,9 @@ export default function App() {
     };
   }, [mySummaries, resolvedMeProfile]);
 
-  const renderMeRemovalModal = () => (
-    <AnimatePresence>
-      {pendingMeRemoval && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={() => setPendingMeRemoval(null)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={springSmooth}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-base font-bold text-white tracking-tight">
-                  Remove "{pendingMeRemoval.playerName}" as Me?
-                </h2>
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  This player is currently marked as{' '}
-                  <span className="font-semibold text-lime-300">Me</span>. Removing them will
-                  also remove your{' '}
-                  <span className="font-semibold text-white">career stats section</span> from
-                  the home screen.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setPendingMeRemoval(null)}
-                className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
-              >
-                Keep Player
-              </button>
-              <motion.button
-                whileTap={{ scale: 0.96 }}
-                type="button"
-                onClick={() => executeConfirmedMeRemoval(pendingMeRemoval)}
-                className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
-              >
-                Confirm & Remove
-              </motion.button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-
-  const renderUnmarkMeModal = () => (
-    <AnimatePresence>
-      {showUnmarkMeModal && resolvedMeProfile && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={() => setShowUnmarkMeModal(false)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={springSmooth}
-            onClick={(e) => e.stopPropagation()}
-            className="relative bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => setShowUnmarkMeModal(false)}
-              aria-label="Close modal"
-              className="absolute right-4 top-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1 pr-6">
-              <h2 className="text-base font-bold text-white tracking-tight">
-                Unmark &ldquo;{resolvedMeProfile.name}&rdquo; as Me?
-              </h2>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                This will clear the career stats card on your home screen. Choose whether to keep{' '}
-                <span className="font-semibold text-zinc-200">{resolvedMeProfile.name}</span> on
-                your saved roster or delete them completely.
-              </p>
-            </div>
-
-            <div className="space-y-2.5 pt-1">
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                type="button"
-                onClick={handleUnmarkMeToRoster}
-                className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-white/10 bg-zinc-950/70 hover:border-lime-400/45 hover:bg-zinc-800/80 text-left transition cursor-pointer"
-              >
-                <div className="mt-0.5 p-2 rounded-xl bg-lime-400/15 border border-lime-400/25 text-lime-400 shrink-0">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    Unmark &amp; Move to Roster
-                  </div>
-                  <div className="mt-0.5 text-xs text-zinc-400 leading-relaxed">
-                    Removes &ldquo;Me&rdquo; tracking and keeps {resolvedMeProfile.name} in your
-                    saved roster.
-                  </div>
-                </div>
-              </motion.button>
-
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                type="button"
-                onClick={handleRemoveMeCompletely}
-                className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] hover:border-rose-500/50 hover:bg-rose-500/[0.14] text-left transition cursor-pointer"
-              >
-                <div className="mt-0.5 p-2 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 shrink-0">
-                  <Trash2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-rose-300">
-                    Remove Player Entirely
-                  </div>
-                  <div className="mt-0.5 text-xs text-rose-300/75 leading-relaxed">
-                    Unmarks &ldquo;Me&rdquo; and permanently removes {resolvedMeProfile.name}{' '}
-                    from your saved roster.
-                  </div>
-                </div>
-              </motion.button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowUnmarkMeModal(false)}
-              className="w-full py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
-            >
-              Cancel
-            </button>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-
   const shareUrl = session
     ? `${window.location.origin}${window.location.pathname}?code=${session.code}`
     : '';
-
-  const copyShareLink = () => {
-    navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   // ============================================================================
   // VIEW 1: ACTIVE TOURNAMENT DASHBOARD (COURTS / STANDINGS / PLAYERS)
@@ -2236,198 +2038,34 @@ export default function App() {
 
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
-        {renderMeRemovalModal()}
+        <MeRemovalModal
+          pendingRemoval={pendingMeRemoval}
+          onClose={() => setPendingMeRemoval(null)}
+          onConfirm={executeConfirmedMeRemoval}
+        />
 
-        {/* Manual Score Override Confirmation Modal */}
-        <AnimatePresence>
-          {pendingScoreOverride && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setPendingScoreOverride(null)}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.93, y: 14 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                transition={springSmooth}
-                onClick={(e) => e.stopPropagation()}
-                className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-lime-400/15 border border-lime-400/30 text-lime-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-lime-400">
-                      Court {pendingScoreOverride.courtDisplay} • Manual Override
-                    </div>
-                    <h2 className="text-base font-bold text-white tracking-tight">
-                      Finalize {pendingScoreOverride.scoreA}–{pendingScoreOverride.scoreB} Score?
-                    </h2>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      This bypasses the <span className="text-zinc-200 font-semibold">{activeRuleSpec.shortLabel}</span> rule and counts this match as official in the leaderboard standings.
-                    </p>
-                  </div>
-                </div>
+        <ScoreOverrideModal
+          pendingOverride={pendingScoreOverride}
+          ruleShortLabel={activeRuleSpec.shortLabel}
+          onClose={() => setPendingScoreOverride(null)}
+          onConfirm={handleConfirmScoreOverride}
+        />
 
-                {/* Matchup & Score Preview Box */}
-                <div className="p-3.5 rounded-2xl bg-zinc-950/80 border border-white/10 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`truncate ${
-                        pendingScoreOverride.scoreA > pendingScoreOverride.scoreB
-                          ? 'font-bold text-white'
-                          : 'text-zinc-400'
-                      }`}
-                    >
-                      {pendingScoreOverride.teamANames}
-                    </span>
-                    <span
-                      className={`font-mono text-sm font-extrabold px-2 py-0.5 rounded-lg ${
-                        pendingScoreOverride.scoreA > pendingScoreOverride.scoreB
-                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                          : 'text-zinc-400'
-                      }`}
-                    >
-                      {pendingScoreOverride.scoreA}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`truncate ${
-                        pendingScoreOverride.scoreB > pendingScoreOverride.scoreA
-                          ? 'font-bold text-white'
-                          : 'text-zinc-400'
-                      }`}
-                    >
-                      {pendingScoreOverride.teamBNames}
-                    </span>
-                    <span
-                      className={`font-mono text-sm font-extrabold px-2 py-0.5 rounded-lg ${
-                        pendingScoreOverride.scoreB > pendingScoreOverride.scoreA
-                          ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                          : 'text-zinc-400'
-                      }`}
-                    >
-                      {pendingScoreOverride.scoreB}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setPendingScoreOverride(null)}
-                    className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    type="button"
-                    onClick={handleConfirmScoreOverride}
-                    className="flex-1 py-2.5 px-4 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
-                  >
-                    Confirm Override
-                  </motion.button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Mid-Session Player / Team Removal Safeguard Modal */}
-        <AnimatePresence>
-          {pendingSessionRemoval && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setPendingSessionRemoval(null)}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.93, y: 14 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                transition={springSmooth}
-                onClick={(e) => e.stopPropagation()}
-                className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <h2 className="text-base font-bold text-white tracking-tight">
-                      Remove {pendingSessionRemoval.displayName}?
-                    </h2>
-                    <p className="text-xs text-zinc-300 leading-relaxed">
-                      {pendingSessionRemoval.hasScoredMatches ? (
-                        <>
-                          Completed match scores stay on record so opponents&apos; standings remain
-                          accurate, while{' '}
-                          <span className="font-semibold text-white">
-                            {pendingSessionRemoval.displayName}
-                          </span>{' '}
-                          is removed from the leaderboard and future rounds.
-                        </>
-                      ) : (
-                        <>
-                          This will remove{' '}
-                          <span className="font-semibold text-white">
-                            {pendingSessionRemoval.displayName}
-                          </span>{' '}
-                          from the session and update any unplayed matchups.
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setPendingSessionRemoval(null)}
-                    className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  {pendingSessionRemoval.hasScoredMatches && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = session.players.find((p) =>
-                          pendingSessionRemoval.playerIds.includes(p.id)
-                        );
-                        setPendingSessionRemoval(null);
-                        if (target && target.active) {
-                          handleTogglePlayerActive(target);
-                        }
-                      }}
-                      className="flex-1 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-zinc-100 rounded-full text-xs font-semibold transition cursor-pointer"
-                    >
-                      Mark Resting
-                    </button>
-                  )}
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    type="button"
-                    onClick={handleConfirmRemoveSessionEntry}
-                    className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs font-bold transition cursor-pointer"
-                  >
-                    Remove
-                  </motion.button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <SessionRemovalModal
+          pendingRemoval={pendingSessionRemoval}
+          onClose={() => setPendingSessionRemoval(null)}
+          onMarkResting={() => {
+            if (!pendingSessionRemoval) return;
+            const target = session.players.find((p) =>
+              pendingSessionRemoval.playerIds.includes(p.id)
+            );
+            setPendingSessionRemoval(null);
+            if (target && target.active) {
+              handleTogglePlayerActive(target);
+            }
+          }}
+          onConfirmRemove={handleConfirmRemoveSessionEntry}
+        />
 
         {/* Frosted Apple/Material Sticky App Bar */}
         <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
@@ -3527,68 +3165,12 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        {/* SPRING-ANIMATED FROSTED SHARE SHEET MODAL */}
-        <AnimatePresence>
-          {showShareModal && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setShowShareModal(false)}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.92, y: 16 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: 10 }}
-                transition={springSmooth}
-                onClick={(e) => e.stopPropagation()}
-                className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
-              >
-                <div className="text-center space-y-1">
-                  <h2 className="text-lg font-bold text-white tracking-tight">
-                    Share Live Round Robin
-                  </h2>
-                  <p className="text-xs text-zinc-400">
-                    Scan the QR code or enter the room code to follow courts and standings live.
-                  </p>
-                </div>
-
-                <div className="flex justify-center p-5 bg-white rounded-2xl mx-auto w-fit shadow-inner">
-                  <QRCodeSVG value={shareUrl} size={164} />
-                </div>
-
-                <div className="text-center">
-                  <div className="text-[11px] uppercase tracking-widest text-zinc-500 font-semibold">
-                    Room Code
-                  </div>
-                  <div className="text-3xl font-mono font-black tracking-[0.2em] text-lime-400 mt-1">
-                    {session.code}
-                  </div>
-                </div>
-
-                <div className="flex gap-2.5 pt-1">
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    onClick={copyShareLink}
-                    className="flex-1 py-3 px-4 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-full text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer"
-                  >
-                    {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                    <span>{copied ? 'Copied!' : 'Copy Link'}</span>
-                  </motion.button>
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => setShowShareModal(false)}
-                    className="py-3 px-5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-sm font-semibold transition cursor-pointer"
-                  >
-                    Done
-                  </motion.button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <ShareSessionModal
+          isOpen={showShareModal}
+          sessionCode={session.code}
+          shareUrl={shareUrl}
+          onClose={() => setShowShareModal(false)}
+        />
       </div>
     );
   }
@@ -3654,7 +3236,11 @@ export default function App() {
         transition={{ duration: 0.28, ease: easeApple }}
         className="min-h-screen bg-zinc-950 text-zinc-100 py-6 px-4"
       >
-        {renderMeRemovalModal()}
+        <MeRemovalModal
+          pendingRemoval={pendingMeRemoval}
+          onClose={() => setPendingMeRemoval(null)}
+          onConfirm={executeConfirmedMeRemoval}
+        />
 
         <div className="max-w-xl mx-auto space-y-5">
           {/* Top Navigation Header */}
@@ -4707,8 +4293,18 @@ export default function App() {
   // ============================================================================
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
-      {renderMeRemovalModal()}
-      {renderUnmarkMeModal()}
+      <MeRemovalModal
+        pendingRemoval={pendingMeRemoval}
+        onClose={() => setPendingMeRemoval(null)}
+        onConfirm={executeConfirmedMeRemoval}
+      />
+      <UnmarkMeModal
+        isOpen={showUnmarkMeModal}
+        meProfile={resolvedMeProfile}
+        onClose={() => setShowUnmarkMeModal(false)}
+        onUnmarkToRoster={handleUnmarkMeToRoster}
+        onRemoveCompletely={handleRemoveMeCompletely}
+      />
 
       {/* Subtle Breathing Ambient Radial Glow */}
       <motion.div
