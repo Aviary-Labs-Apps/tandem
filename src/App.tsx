@@ -32,7 +32,6 @@ import {
 } from 'lucide-react';
 import { InstallPrompt } from './components/InstallPrompt';
 import {
-  Match,
   MatchmakingMode,
   PartnerFormat,
   Player,
@@ -55,58 +54,39 @@ import {
   generateNextRound,
 } from './engine/matchmaker';
 
-interface RecentSession {
-  code: string;
-  title: string;
-  isHost: boolean;
-  timestamp: number;
-}
-
-interface SessionPersonalSummary {
-  code: string;
-  title: string;
-  playerId: string;
-  wins: number;
-  losses: number;
-  pointsFor: number;
-  pointsAgainst: number;
-  updatedAt: number;
-}
-
-interface DraftSetupSnapshot {
-  title: string;
-  courtNumbersInput: string;
-  draftPlayers: Player[];
-  settings: SessionSettings;
-  draftMePlayerId: string | null;
-  updatedAt: number;
-}
-
-interface MeProfile {
-  name: string;
-  dupr?: number;
-  savedId?: string;
-}
-
-interface MatchmakingOptionMeta {
-  value: MatchmakingMode;
-  label: string;
-  description: string;
-  rotatingOnly?: boolean;
-}
-
-interface ScoringRuleSpec {
-  target: number;
-  winBy2: boolean;
-  label: string;
-  shortLabel: string;
-}
-
-type MatchScoreValidation =
-  | { status: 'unscored' }
-  | { status: 'in_progress'; message: string }
-  | { status: 'final'; overridden?: boolean }
-  | { status: 'invalid'; message: string };
+import {
+  DEFAULT_SETTINGS,
+  DEFAULT_TITLE,
+  easeApple,
+  MATCHMAKING_OPTIONS,
+  springSmooth,
+} from './constants/ui';
+import {
+  getEffectiveMatchStatus,
+  getScoringRuleSpec,
+  validateMatchScore,
+} from './utils/scoring';
+import {
+  clearAllMySessionSummaries,
+  DraftSetupSnapshot,
+  getMySessionSummaries,
+  getRecentSessions,
+  getSavedDraftSetup,
+  getSavedMeProfile,
+  getSavedPlayers,
+  MeProfile,
+  parseCourtLabels,
+  parseOptionalDupr,
+  persistDraftSetup,
+  persistMeProfile,
+  persistSavedPlayers,
+  RecentSession,
+  removeMySessionSummary,
+  removeRecentSessionFromStorage,
+  saveMySessionSummary,
+  saveRecentSession,
+  SessionPersonalSummary,
+} from './utils/storage';
 
 interface PendingScoreOverride {
   roundIndex: number;
@@ -130,334 +110,6 @@ interface PendingSessionRemoval {
   hasScoredMatches: boolean;
   isFixedTeam: boolean;
 }
-
-const MATCHMAKING_OPTIONS: MatchmakingOptionMeta[] = [
-  {
-    value: 'balanced_dupr',
-    label: 'DUPR Balanced Teams',
-    description:
-      'Pairs higher and lower DUPR players together so every court has evenly matched total team ratings.',
-    rotatingOnly: true,
-  },
-  {
-    value: 'tiered_dupr',
-    label: 'DUPR Grouped Courts',
-    description:
-      'Groups players of similar DUPR skill levels onto the same courts for competitive, peer-level matchups.',
-    rotatingOnly: true,
-  },
-  {
-    value: 'social_mix',
-    label: 'Pure Social Mix',
-    description:
-      'Rotates partners and opponents broadly across all skill levels while minimizing repeat pairings and byes.',
-  },
-  {
-    value: 'king_of_the_court',
-    label: 'King of the Court (Bump Up/Down)',
-    description:
-      'Winners move up a court toward the Challenge Court while losers move down a court after every round.',
-  },
-];
-
-const SAVED_PLAYERS_KEY = 'tandem_saved_players';
-const MY_STATS_KEY = 'tandem_my_stats';
-const RECENT_SESSIONS_KEY = 'tandem_recent_sessions';
-const DRAFT_SETUP_KEY = 'tandem_draft_setup';
-const ME_PROFILE_KEY = 'tandem_me_profile';
-
-const DEFAULT_TITLE = 'Open Play Round Robin';
-
-const DEFAULT_SETTINGS: SessionSettings = {
-  courts: 2,
-  partnerFormat: 'rotating',
-  mode: 'balanced_dupr',
-  scoring: '11_win2',
-  roundMode: 'endless',
-  targetRounds: 6,
-  crowdScoring: false,
-};
-
-function getScoringRuleSpec(scoring: ScoringFormat): ScoringRuleSpec {
-  switch (scoring) {
-    case '11_win2':
-      return {
-        target: 11,
-        winBy2: true,
-        label: 'Game to 11 • Win by 2',
-        shortLabel: 'To 11 • Win by 2',
-      };
-    case '11_cap':
-      return {
-        target: 11,
-        winBy2: false,
-        label: 'Game to 11 • Hard Cap',
-        shortLabel: 'To 11 • Hard Cap',
-      };
-    case '15_win2':
-      return {
-        target: 15,
-        winBy2: true,
-        label: 'Game to 15 • Win by 2',
-        shortLabel: 'To 15 • Win by 2',
-      };
-    case '15_cap':
-      return {
-        target: 15,
-        winBy2: false,
-        label: 'Game to 15 • Hard Cap',
-        shortLabel: 'To 15 • Hard Cap',
-      };
-    case '21_win2':
-      return {
-        target: 21,
-        winBy2: true,
-        label: 'Game to 21 • Win by 2',
-        shortLabel: 'To 21 • Win by 2',
-      };
-    default:
-      return {
-        target: 11,
-        winBy2: true,
-        label: 'Game to 11 • Win by 2',
-        shortLabel: 'To 11 • Win by 2',
-      };
-  }
-}
-
-function validateMatchScore(
-  scoreA: number | null,
-  scoreB: number | null,
-  scoring: ScoringFormat
-): MatchScoreValidation {
-  if (scoreA === null || scoreB === null) {
-    return { status: 'unscored' };
-  }
-
-  const { target, winBy2 } = getScoringRuleSpec(scoring);
-  const high = Math.max(scoreA, scoreB);
-  const low = Math.min(scoreA, scoreB);
-  const diff = high - low;
-
-  if (!winBy2) {
-    if (high > target) {
-      return {
-        status: 'invalid',
-        message: `Hard cap is ${target} — maximum score is ${target}.`,
-      };
-    }
-    if (high < target) {
-      return {
-        status: 'in_progress',
-        message: `Playing to ${target} (hard cap)`,
-      };
-    }
-    if (diff === 0) {
-      return {
-        status: 'invalid',
-        message: `Hard cap is ${target} — game cannot end in a ${target}–${target} tie.`,
-      };
-    }
-    return { status: 'final' };
-  }
-
-  if (high < target) {
-    return {
-      status: 'in_progress',
-      message: `Playing to ${target} (win by 2)`,
-    };
-  }
-
-  if (high === target) {
-    if (diff >= 2) {
-      return { status: 'final' };
-    }
-    return {
-      status: 'invalid',
-      message: `Must win by 2 — play continues past ${target} (e.g. ${target + 1}–${target - 1}).`,
-    };
-  }
-
-  if (diff < 2) {
-    return {
-      status: 'invalid',
-      message: `Must win by 2 (e.g. ${high + 1}–${high - 1}).`,
-    };
-  }
-
-  if (diff > 2) {
-    return {
-      status: 'invalid',
-      message: `Game ends at ${target} unless tied at ${target - 1}–${target - 1} (win by 2).`,
-    };
-  }
-
-  return { status: 'final' };
-}
-
-function getEffectiveMatchStatus(
-  match: Match,
-  scoring: ScoringFormat
-): MatchScoreValidation {
-  if (
-    match.scoreOverridden &&
-    match.scoreA !== null &&
-    match.scoreB !== null &&
-    match.scoreA !== match.scoreB
-  ) {
-    return { status: 'final', overridden: true };
-  }
-  return validateMatchScore(match.scoreA, match.scoreB, scoring);
-}
-
-function getSavedMeProfile(): MeProfile | null {
-  try {
-    const raw = localStorage.getItem(ME_PROFILE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function persistMeProfile(profile: MeProfile | null) {
-  try {
-    if (!profile) {
-      localStorage.removeItem(ME_PROFILE_KEY);
-    } else {
-      localStorage.setItem(ME_PROFILE_KEY, JSON.stringify(profile));
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function getSavedDraftSetup(): DraftSetupSnapshot | null {
-  try {
-    const raw = localStorage.getItem(DRAFT_SETUP_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function persistDraftSetup(snapshot: DraftSetupSnapshot | null) {
-  try {
-    if (!snapshot) {
-      localStorage.removeItem(DRAFT_SETUP_KEY);
-    } else {
-      localStorage.setItem(DRAFT_SETUP_KEY, JSON.stringify(snapshot));
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function getRecentSessions(): RecentSession[] {
-  try {
-    const raw = localStorage.getItem(RECENT_SESSIONS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentSession(entry: RecentSession) {
-  try {
-    const existing = getRecentSessions().filter((item) => item.code !== entry.code);
-    const updated = [entry, ...existing].slice(0, 4);
-    localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(updated));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function removeRecentSessionFromStorage(code: string): RecentSession[] {
-  try {
-    const updated = getRecentSessions().filter((item) => item.code !== code);
-    localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(updated));
-    return updated;
-  } catch {
-    return [];
-  }
-}
-
-function getSavedPlayers(): SavedPlayer[] {
-  try {
-    const raw = localStorage.getItem(SAVED_PLAYERS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistSavedPlayers(list: SavedPlayer[]) {
-  try {
-    localStorage.setItem(SAVED_PLAYERS_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function getMySessionSummaries(): Record<string, SessionPersonalSummary> {
-  try {
-    const raw = localStorage.getItem(MY_STATS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function persistMySessionSummaries(next: Record<string, SessionPersonalSummary>) {
-  try {
-    localStorage.setItem(MY_STATS_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function saveMySessionSummary(summary: SessionPersonalSummary) {
-  const current = getMySessionSummaries();
-  current[summary.code] = summary;
-  persistMySessionSummaries(current);
-}
-
-function clearAllMySessionSummaries() {
-  try {
-    localStorage.removeItem(MY_STATS_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function removeMySessionSummary(code: string) {
-  const current = getMySessionSummaries();
-  delete current[code];
-  persistMySessionSummaries(current);
-}
-
-function parseCourtLabels(input: string, count: number): string[] {
-  const parts = input
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return Array.from({ length: count }, (_, idx) => parts[idx] || String(idx + 1));
-}
-
-function parseOptionalDupr(raw: string): number | undefined {
-  const parsed = parseFloat(raw);
-  if (!isNaN(parsed) && parsed >= 2.0 && parsed <= 8.0) {
-    return Number(parsed.toFixed(2));
-  }
-  return undefined;
-}
-
-const springSmooth = {
-  type: 'spring' as const,
-  stiffness: 380,
-  damping: 32,
-};
-
-const easeApple = [0.22, 1, 0.36, 1] as const;
 
 export default function App() {
   // Routing state via URL query (?code=XXXXXX)
