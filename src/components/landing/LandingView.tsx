@@ -19,6 +19,7 @@ import {
 import { InstallPrompt } from '../InstallPrompt';
 import { LifetimeStats, LifetimeStatsCard } from './LifetimeStatsCard';
 import { SavedRosterDrawer } from './SavedRosterDrawer';
+import { BugReportButton } from '../BugReportButton';
 
 interface LandingViewProps {
   error: string;
@@ -347,6 +348,9 @@ export function LandingView({
 
         {/* Mobile PWA Install Prompt */}
         <InstallPrompt />
+
+        {/* Subtle Feedback & Bug Report Footer Trigger */}
+        <BugReportButton variant="footer" />
       </motion.div>
     </div>
   );

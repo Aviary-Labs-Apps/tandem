@@ -5,6 +5,7 @@ import { Player, SavedPlayer, ScoringFormat, TournamentSession } from '../../typ
 import { LeaderboardRow } from '../../engine/matchmaker';
 import { springSmooth } from '../../constants/ui';
 import { PendingScoreOverride } from '../modals/ScoreOverrideModal';
+import { BugReportButton } from '../BugReportButton';
 import { CourtsTab } from './CourtsTab';
 import { StandingsTab } from './StandingsTab';
 import { SessionPlayersTab } from './SessionPlayersTab';
@@ -157,15 +158,18 @@ export function SessionView({
             </div>
           </div>
 
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={onOpenShareModal}
-            className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
-          >
-            <Share2 className="w-4 h-4 text-lime-400" />
-            <span>Share</span>
-          </motion.button>
+          <div className="flex items-center gap-2 shrink-0">
+            <BugReportButton variant="header" />
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={onOpenShareModal}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
+            >
+              <Share2 className="w-4 h-4 text-lime-400" />
+              <span>Share</span>
+            </motion.button>
+          </div>
         </div>
 
         {/* Spring-Animated Segmented Pill Navigation */}
