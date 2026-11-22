@@ -19,11 +19,30 @@ const firebaseConfig = {
   appId: "1:918171324044:web:90622a57f00bfb0161b5a9"
 };
 
-
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (val !== undefined) {
+        cleaned[key] = stripUndefined(val);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
 
 export function generateRoomCode(length = 6): string {
   let result = '';
@@ -68,10 +87,13 @@ export async function createSession(
     expiresAt: sevenDaysFromNow,
   };
 
-  await setDoc(doc(db, 'sessions', code), {
-    ...fullSession,
-    expiresAt: Timestamp.fromDate(sevenDaysFromNow),
-  });
+  await setDoc(
+    doc(db, 'sessions', code),
+    stripUndefined({
+      ...fullSession,
+      expiresAt: Timestamp.fromDate(sevenDaysFromNow),
+    })
+  );
 
   saveHostToken(code, hostToken);
   return fullSession;
@@ -79,12 +101,15 @@ export async function createSession(
 
 export async function syncSession(session: TournamentSession): Promise<void> {
   const ref = doc(db, 'sessions', session.code);
-  await updateDoc(ref, {
-    title: session.title,
-    settings: session.settings,
-    players: session.players,
-    rounds: session.rounds,
-  });
+  await updateDoc(
+    ref,
+    stripUndefined({
+      title: session.title,
+      settings: session.settings,
+      players: session.players,
+      rounds: session.rounds,
+    })
+  );
 }
 
 export function subscribeToSession(
