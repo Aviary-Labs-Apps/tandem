@@ -300,19 +300,19 @@ export function CourtsTab({
                       return (
                         <div key={idx} className="flex items-center gap-1.5">
                           <span
-                            className={`font-medium text-sm transition-colors ${
+                            className={`font-medium text-sm leading-none transition-colors ${
                               aWon ? 'text-white font-semibold' : 'text-zinc-200'
                             }`}
                           >
                             {p?.name || 'Unknown'}
                           </span>
                           {isMe && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
+                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.5 rounded-full">
                               You
                             </span>
                           )}
-                          {p?.dupr && (
-                            <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
+                          {p?.dupr !== undefined && (
+                            <span className="inline-flex items-center leading-none translate-y-[0.5px] text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}
@@ -360,19 +360,19 @@ export function CourtsTab({
                       return (
                         <div key={idx} className="flex items-center gap-1.5">
                           <span
-                            className={`font-medium text-sm transition-colors ${
+                            className={`font-medium text-sm leading-none transition-colors ${
                               bWon ? 'text-white font-semibold' : 'text-zinc-200'
                             }`}
                           >
                             {p?.name || 'Unknown'}
                           </span>
                           {isMe && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.2 rounded-full">
+                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.5 rounded-full">
                               You
                             </span>
                           )}
-                          {p?.dupr && (
-                            <span className="text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.2 rounded-md">
+                          {p?.dupr !== undefined && (
+                            <span className="inline-flex items-center leading-none translate-y-[0.5px] text-[11px] font-mono bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}

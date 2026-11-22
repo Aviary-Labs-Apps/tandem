@@ -66,6 +66,7 @@ export function DraftRosterEditor({
   const [editDraftPartnerName, setEditDraftPartnerName] = useState('');
   const [editDraftDupr, setEditDraftDupr] = useState('');
 
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const rosterListRef = useRef<HTMLDivElement | null>(null);
   const prevPlayerCountRef = useRef<number>(draftPlayers.length);
 
@@ -147,6 +148,7 @@ export function DraftRosterEditor({
       },
     ]);
     onClearInputs();
+    nameInputRef.current?.focus();
   };
 
   const handleBulkImport = () => {
@@ -310,6 +312,7 @@ export function DraftRosterEditor({
         <form onSubmit={handleAddSingleOrTeam} className="space-y-2">
           <div className="flex items-center gap-2 w-full">
             <input
+              ref={nameInputRef}
               type="text"
               placeholder="Player 1"
               value={newName}
@@ -347,6 +350,7 @@ export function DraftRosterEditor({
       ) : (
         <form onSubmit={handleAddSingleOrTeam} className="flex items-center gap-2 w-full">
           <input
+            ref={nameInputRef}
             type="text"
             placeholder="Player name"
             value={newName}

@@ -9,6 +9,18 @@ export interface MatchmakingOptionMeta {
 
 export const MATCHMAKING_OPTIONS: MatchmakingOptionMeta[] = [
   {
+    value: 'social_mix',
+    label: 'Pure Social Mix',
+    description:
+      'Rotates partners and opponents broadly across all skill levels while minimizing repeat pairings and byes.',
+  },
+  {
+    value: 'king_of_the_court',
+    label: 'King of the Court (Bump Up/Down)',
+    description:
+      'Winners move up a court toward the Challenge Court while losers move down a court after every round.',
+  },
+  {
     value: 'balanced_dupr',
     label: 'DUPR Balanced Teams',
     description:
@@ -22,18 +34,6 @@ export const MATCHMAKING_OPTIONS: MatchmakingOptionMeta[] = [
       'Groups players of similar DUPR skill levels onto the same courts for competitive, peer-level matchups.',
     rotatingOnly: true,
   },
-  {
-    value: 'social_mix',
-    label: 'Pure Social Mix',
-    description:
-      'Rotates partners and opponents broadly across all skill levels while minimizing repeat pairings and byes.',
-  },
-  {
-    value: 'king_of_the_court',
-    label: 'King of the Court (Bump Up/Down)',
-    description:
-      'Winners move up a court toward the Challenge Court while losers move down a court after every round.',
-  },
 ];
 
 export const DEFAULT_TITLE = 'Open Play Round Robin';
@@ -41,7 +41,7 @@ export const DEFAULT_TITLE = 'Open Play Round Robin';
 export const DEFAULT_SETTINGS: SessionSettings = {
   courts: 2,
   partnerFormat: 'rotating',
-  mode: 'balanced_dupr',
+  mode: 'social_mix',
   scoring: '11_win2',
   roundMode: 'endless',
   targetRounds: 6,
