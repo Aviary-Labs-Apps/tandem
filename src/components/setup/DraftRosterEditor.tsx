@@ -69,16 +69,33 @@ export function DraftRosterEditor({
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const rosterListRef = useRef<HTMLDivElement | null>(null);
   const prevPlayerCountRef = useRef<number>(draftPlayers.length);
+  const pendingScrollToBottomRef = useRef<boolean>(false);
+
+  const scrollRosterToBottom = () => {
+    const el = rosterListRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: 'smooth',
+    });
+  };
 
   useEffect(() => {
     if (draftPlayers.length > prevPlayerCountRef.current && rosterListRef.current) {
+      pendingScrollToBottomRef.current = true;
       const el = rosterListRef.current;
-      requestAnimationFrame(() => {
-        el.scrollTo({
-          top: el.scrollHeight,
-          behavior: 'smooth',
-        });
-      });
+      requestAnimationFrame(scrollRosterToBottom);
+
+      // Fallback after the 200ms row expansion finishes (e.g. if reduced-motion skips animation)
+      const timer = window.setTimeout(() => {
+        if (pendingScrollToBottomRef.current) {
+          pendingScrollToBottomRef.current = false;
+          scrollRosterToBottom();
+        }
+      }, 230);
+
+      prevPlayerCountRef.current = draftPlayers.length;
+      return () => window.clearTimeout(timer);
     }
     prevPlayerCountRef.current = draftPlayers.length;
   }, [draftPlayers.length]);
@@ -397,6 +414,12 @@ export function DraftRosterEditor({
       ) : (
         <div
           ref={rosterListRef}
+          onWheel={() => {
+            pendingScrollToBottomRef.current = false;
+          }}
+          onTouchStart={() => {
+            pendingScrollToBottomRef.current = false;
+          }}
           className="max-h-64 overflow-y-auto divide-y divide-white/5 border border-white/10 rounded-2xl bg-zinc-950/60"
         >
           <AnimatePresence initial={false}>
@@ -462,6 +485,15 @@ export function DraftRosterEditor({
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.2 }}
+                      onAnimationComplete={() => {
+                        const isLastItem = isFixed
+                          ? idx === draftFixedTeams.length - 1
+                          : idx === draftPlayers.length - 1;
+                        if (isLastItem && pendingScrollToBottomRef.current) {
+                          pendingScrollToBottomRef.current = false;
+                          scrollRosterToBottom();
+                        }
+                      }}
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -560,6 +592,15 @@ export function DraftRosterEditor({
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.2 }}
+                      onAnimationComplete={() => {
+                        const isLastItem = isFixed
+                          ? idx === draftFixedTeams.length - 1
+                          : idx === draftPlayers.length - 1;
+                        if (isLastItem && pendingScrollToBottomRef.current) {
+                          pendingScrollToBottomRef.current = false;
+                          scrollRosterToBottom();
+                        }
+                      }}
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">

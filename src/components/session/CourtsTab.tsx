@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -64,6 +64,34 @@ export function CourtsTab({
   const currentRound = session.rounds[selectedRoundIdx];
   if (!currentRound) return null;
 
+  const roundsScrollRef = useRef<HTMLDivElement | null>(null);
+  const roundButtonRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const container = roundsScrollRef.current;
+    if (!container) return;
+
+    const frameId = requestAnimationFrame(() => {
+      if (
+        selectedRoundIdx === session.rounds.length - 1 &&
+        session.rounds.length > 1
+      ) {
+        container.scrollTo({
+          left: container.scrollWidth,
+          behavior: 'smooth',
+        });
+      } else if (selectedRoundIdx > 0) {
+        roundButtonRefs.current[selectedRoundIdx]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+          inline: 'nearest',
+        });
+      }
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [selectedRoundIdx, session.rounds.length]);
+
   const isKotcSession = session.settings.mode === 'king_of_the_court';
   const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
 
@@ -82,12 +110,18 @@ export function CourtsTab({
     >
       {/* Round Selector Chips + Host Undo */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div 
+          ref={roundsScrollRef}
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
           {session.rounds.map((r, idx) => {
             const active = selectedRoundIdx === idx;
             return (
               <motion.button
                 key={r.roundNumber}
+                ref={(el) => {
+                  roundButtonRefs.current[idx] = el;
+                }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => onSelectRoundIdx(idx)}
                 className={`relative px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
