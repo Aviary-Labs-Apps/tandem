@@ -1,5 +1,38 @@
 import { Player, SavedPlayer, SessionSettings } from '../types';
 
+export type CareerStatKey =
+  | 'record'
+  | 'winPct'
+  | 'pointDiff'
+  | 'firstPlace'
+  | 'podiums'
+  | 'sessions'
+  | 'avgPointDiff'
+  | 'clutchWinPct'
+  | 'currentStreak'
+  | 'bestStreak'
+  | 'pointsFor';
+
+export const DEFAULT_HIGHLIGHTED_STATS: CareerStatKey[] = [
+  'record',
+  'winPct',
+  'pointDiff',
+];
+
+const VALID_CAREER_STAT_KEYS = new Set<CareerStatKey>([
+  'record',
+  'winPct',
+  'pointDiff',
+  'firstPlace',
+  'podiums',
+  'sessions',
+  'avgPointDiff',
+  'clutchWinPct',
+  'currentStreak',
+  'bestStreak',
+  'pointsFor',
+]);
+
 export interface RecentSession {
   code: string;
   title: string;
@@ -15,6 +48,11 @@ export interface SessionPersonalSummary {
   losses: number;
   pointsFor: number;
   pointsAgainst: number;
+  clutchWins?: number;
+  clutchGames?: number;
+  matchResults?: boolean[];
+  finalRank?: number;
+  sessionCreatedAt?: number;
   updatedAt: number;
 }
 
@@ -38,6 +76,38 @@ const MY_STATS_KEY = 'tandem_my_stats';
 const RECENT_SESSIONS_KEY = 'tandem_recent_sessions';
 const DRAFT_SETUP_KEY = 'tandem_draft_setup';
 const ME_PROFILE_KEY = 'tandem_me_profile';
+const HIGHLIGHTED_STATS_KEY = 'tandem_highlighted_stats';
+
+export function getSavedHighlightedStats(): CareerStatKey[] {
+  try {
+    const raw = localStorage.getItem(HIGHLIGHTED_STATS_KEY);
+    if (raw === null) return [...DEFAULT_HIGHLIGHTED_STATS];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_HIGHLIGHTED_STATS];
+    const deduped: CareerStatKey[] = [];
+    for (const item of parsed) {
+      if (
+        typeof item === 'string' &&
+        VALID_CAREER_STAT_KEYS.has(item as CareerStatKey) &&
+        !deduped.includes(item as CareerStatKey)
+      ) {
+        deduped.push(item as CareerStatKey);
+      }
+      if (deduped.length >= 3) break;
+    }
+    return deduped;
+  } catch {
+    return [...DEFAULT_HIGHLIGHTED_STATS];
+  }
+}
+
+export function persistHighlightedStats(keys: CareerStatKey[]) {
+  try {
+    localStorage.setItem(HIGHLIGHTED_STATS_KEY, JSON.stringify(keys.slice(0, 3)));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function getSavedMeProfile(): MeProfile | null {
   try {

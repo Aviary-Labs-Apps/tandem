@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Player, SavedPlayer, TournamentSession } from '../types';
+import { calculateLeaderboard } from '../engine/matchmaker';
+import { buildPodiumSummary } from '../utils/resultsCardCanvas';
+import { getEffectiveMatchStatus } from '../utils/scoring';
 import {
+  CareerStatKey,
   clearAllMySessionSummaries,
   getMySessionSummaries,
   getRecentSessions,
+  getSavedHighlightedStats,
   getSavedMeProfile,
   getSavedPlayers,
   MeProfile,
+  persistHighlightedStats,
   persistMeProfile,
   persistSavedPlayers,
   RecentSession,
@@ -26,6 +32,9 @@ export function useLocalProfile() {
   const [mySummaries, setMySummaries] = useState<
     Record<string, SessionPersonalSummary>
   >(getMySessionSummaries);
+  const [highlightedStats, setHighlightedStats] = useState<CareerStatKey[]>(
+    getSavedHighlightedStats
+  );
   const [sessionMeOverride, setSessionMeOverride] = useState<
     Record<string, string>
   >({});
@@ -69,6 +78,12 @@ export function useLocalProfile() {
   const updateMeProfile = useCallback((next: MeProfile | null) => {
     setMeProfile(next);
     persistMeProfile(next);
+  }, []);
+
+  const updateHighlightedStats = useCallback((next: CareerStatKey[]) => {
+    const sanitized = next.slice(0, 3);
+    setHighlightedStats(sanitized);
+    persistHighlightedStats(sanitized);
   }, []);
 
   const purgeCareerStats = useCallback(() => {
@@ -134,8 +149,15 @@ export function useLocalProfile() {
       let losses = 0;
       let pointsFor = 0;
       let pointsAgainst = 0;
+      let clutchWins = 0;
+      let clutchGames = 0;
+      const matchResults: boolean[] = [];
 
-      for (const r of session.rounds) {
+      const orderedRounds = [...session.rounds].sort(
+        (a, b) => a.roundNumber - b.roundNumber
+      );
+
+      for (const r of orderedRounds) {
         for (const m of r.matches) {
           if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) {
             continue;
@@ -146,14 +168,59 @@ export function useLocalProfile() {
 
           const myScore = onA ? m.scoreA : m.scoreB;
           const oppScore = onA ? m.scoreB : m.scoreA;
+          const won = myScore > oppScore;
+
           pointsFor += myScore;
           pointsAgainst += oppScore;
-          if (myScore > oppScore) wins++;
+          if (won) wins++;
           else losses++;
+          matchResults.push(won);
+
+          if (Math.abs(myScore - oppScore) === 2) {
+            clutchGames++;
+            if (won) clutchWins++;
+          }
         }
       }
 
       if (wins + losses > 0) {
+        const isEndlessSession =
+          session.settings.roundMode === 'endless' ||
+          session.settings.mode === 'king_of_the_court';
+        const allScheduledMatchesFinal =
+          !isEndlessSession &&
+          session.rounds.length > 0 &&
+          session.rounds.every(
+            (r) =>
+              r.matches.length > 0 &&
+              r.matches.every(
+                (m) =>
+                  getEffectiveMatchStatus(m, session.settings.scoring).status ===
+                  'final'
+              )
+          );
+        const isSessionFinished =
+          session.status === 'completed' || allScheduledMatchesFinal;
+
+        let finalRank: number | undefined;
+        if (isSessionFinished) {
+          const leaderboard = calculateLeaderboard(
+            session.players,
+            session.rounds
+          );
+          const lookup: Record<string, Player> = {};
+          session.players.forEach((p) => {
+            lookup[p.id] = p;
+          });
+          const { requesterEntry } = buildPodiumSummary(
+            session,
+            leaderboard,
+            lookup,
+            activeSessionMeId
+          );
+          finalRank = requesterEntry?.rank;
+        }
+
         saveMySessionSummary({
           code: session.code,
           title: session.title,
@@ -162,6 +229,11 @@ export function useLocalProfile() {
           losses,
           pointsFor,
           pointsAgainst,
+          clutchWins,
+          clutchGames,
+          matchResults,
+          finalRank,
+          sessionCreatedAt: session.createdAt,
           updatedAt: Date.now(),
         });
         setMySummaries(getMySessionSummaries());
@@ -182,21 +254,75 @@ export function useLocalProfile() {
 
   const lifetimeMeStats = useMemo<LifetimeStats | null>(() => {
     if (!resolvedMeProfile) return null;
-    const list = Object.values(mySummaries);
+    const list = Object.values(mySummaries).sort(
+      (a, b) =>
+        (a.sessionCreatedAt ?? a.updatedAt) -
+        (b.sessionCreatedAt ?? b.updatedAt)
+    );
     if (list.length === 0) return null;
+
     const wins = list.reduce((acc, s) => acc + s.wins, 0);
     const losses = list.reduce((acc, s) => acc + s.losses, 0);
     const pointsFor = list.reduce((acc, s) => acc + s.pointsFor, 0);
     const pointsAgainst = list.reduce((acc, s) => acc + s.pointsAgainst, 0);
+    const clutchWins = list.reduce((acc, s) => acc + (s.clutchWins ?? 0), 0);
+    const clutchGames = list.reduce((acc, s) => acc + (s.clutchGames ?? 0), 0);
+    const firstPlaceFinishes = list.reduce(
+      (acc, s) => acc + (s.finalRank === 1 ? 1 : 0),
+      0
+    );
+    const podiumFinishes = list.reduce(
+      (acc, s) =>
+        acc +
+        (s.finalRank !== undefined && s.finalRank >= 1 && s.finalRank <= 3
+          ? 1
+          : 0),
+      0
+    );
+
     const games = wins + losses;
     if (games === 0) return null;
+
+    let currentStreak = 0;
+    let bestStreak = 0;
+    for (const s of list) {
+      const results =
+        s.matchResults ??
+        (s.wins > 0 && s.losses === 0
+          ? Array<boolean>(s.wins).fill(true)
+          : s.losses > 0 && s.wins === 0
+          ? Array<boolean>(s.losses).fill(false)
+          : []);
+
+      for (const won of results) {
+        if (won) {
+          currentStreak++;
+          if (currentStreak > bestStreak) bestStreak = currentStreak;
+        } else {
+          currentStreak = 0;
+        }
+      }
+    }
+
+    const pointDiff = pointsFor - pointsAgainst;
+
     return {
       wins,
       losses,
       games,
       winPct: Math.round((wins / games) * 100),
-      pointDiff: pointsFor - pointsAgainst,
+      pointDiff,
+      avgPointDiff: Number((pointDiff / games).toFixed(1)),
+      pointsFor,
       sessionsCount: list.length,
+      firstPlaceFinishes,
+      podiumFinishes,
+      clutchWins,
+      clutchGames,
+      clutchWinPct:
+        clutchGames > 0 ? Math.round((clutchWins / clutchGames) * 100) : null,
+      currentStreak,
+      bestStreak,
     };
   }, [mySummaries, resolvedMeProfile]);
 
@@ -475,92 +601,90 @@ export function useLocalProfile() {
     }
   };
 
-const promoteSavedPlayerToMe = useCallback(
-  (
-    target: SavedPlayer,
-    draftPlayers: Player[],
-    previousMeToRoster: boolean
-  ) => {
-    const lowerTargetName = target.name.trim().toLowerCase();
+  const promoteSavedPlayerToMe = useCallback(
+    (
+      target: SavedPlayer,
+      draftPlayers: Player[],
+      previousMeToRoster: boolean
+    ) => {
+      const lowerTargetName = target.name.trim().toLowerCase();
 
-    // Remove newly promoted player from the saved roster
-    let nextSaved = savedPlayers
-      .filter(
-        (sp) =>
-          sp.id !== target.id &&
-          sp.name.trim().toLowerCase() !== lowerTargetName
-      )
-      .map((sp) => ({ ...sp, isMe: false }));
+      let nextSaved = savedPlayers
+        .filter(
+          (sp) =>
+            sp.id !== target.id &&
+            sp.name.trim().toLowerCase() !== lowerTargetName
+        )
+        .map((sp) => ({ ...sp, isMe: false }));
 
-    // If swapping, place the previous "Me" player into the saved roster
-    if (previousMeToRoster && resolvedMeProfile) {
-      const prevLower = resolvedMeProfile.name.trim().toLowerCase();
-      const alreadyInRoster = nextSaved.some(
-        (sp) => sp.name.trim().toLowerCase() === prevLower
-      );
-      if (!alreadyInRoster && prevLower !== lowerTargetName) {
-        nextSaved.unshift({
-          id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: resolvedMeProfile.name.trim(),
-          dupr: resolvedMeProfile.dupr,
-          isMe: false,
-          updatedAt: Date.now(),
-        });
+      if (previousMeToRoster && resolvedMeProfile) {
+        const prevLower = resolvedMeProfile.name.trim().toLowerCase();
+        const alreadyInRoster = nextSaved.some(
+          (sp) => sp.name.trim().toLowerCase() === prevLower
+        );
+        if (!alreadyInRoster && prevLower !== lowerTargetName) {
+          nextSaved.unshift({
+            id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: resolvedMeProfile.name.trim(),
+            dupr: resolvedMeProfile.dupr,
+            isMe: false,
+            updatedAt: Date.now(),
+          });
+        }
       }
-    }
 
-    setSavedPlayers(nextSaved);
-    persistSavedPlayers(nextSaved);
+      setSavedPlayers(nextSaved);
+      persistSavedPlayers(nextSaved);
 
-    const matchingDraft = draftPlayers.find(
-      (dp) =>
-        dp.savedId === target.id ||
-        dp.name.trim().toLowerCase() === lowerTargetName
-    );
-    setDraftMePlayerId(matchingDraft ? matchingDraft.id : null);
+      const matchingDraft = draftPlayers.find(
+        (dp) =>
+          dp.savedId === target.id ||
+          dp.name.trim().toLowerCase() === lowerTargetName
+      );
+      setDraftMePlayerId(matchingDraft ? matchingDraft.id : null);
 
-    purgeCareerStats();
-    updateMeProfile({
-      name: target.name.trim(),
-      dupr: target.dupr,
-    });
-  },
-  [savedPlayers, resolvedMeProfile, purgeCareerStats, updateMeProfile]
-);
+      purgeCareerStats();
+      updateMeProfile({
+        name: target.name.trim(),
+        dupr: target.dupr,
+      });
+    },
+    [savedPlayers, resolvedMeProfile, purgeCareerStats, updateMeProfile]
+  );
 
-const handleToggleSavedPlayerIsMe = (
-  savedId: string,
-  draftPlayers: Player[]
-) => {
-  const target = savedPlayers.find((sp) => sp.id === savedId);
-  if (!target) return;
+  const handleToggleSavedPlayerIsMe = (
+    savedId: string,
+    draftPlayers: Player[]
+  ) => {
+    const target = savedPlayers.find((sp) => sp.id === savedId);
+    if (!target) return;
 
-  if (resolvedMeProfile) {
-    const isSamePerson =
-      resolvedMeProfile.name.trim().toLowerCase() ===
-      target.name.trim().toLowerCase();
-    if (isSamePerson) {
-      const cleaned = savedPlayers.filter((sp) => sp.id !== target.id);
-      setSavedPlayers(cleaned);
-      persistSavedPlayers(cleaned);
+    if (resolvedMeProfile) {
+      const isSamePerson =
+        resolvedMeProfile.name.trim().toLowerCase() ===
+        target.name.trim().toLowerCase();
+      if (isSamePerson) {
+        const cleaned = savedPlayers.filter((sp) => sp.id !== target.id);
+        setSavedPlayers(cleaned);
+        persistSavedPlayers(cleaned);
+        return;
+      }
+      setPendingSwitchMe(target);
       return;
     }
-    setPendingSwitchMe(target);
-    return;
-  }
 
-  promoteSavedPlayerToMe(target, draftPlayers, false);
-};
+    promoteSavedPlayerToMe(target, draftPlayers, false);
+  };
 
-const handleConfirmSwitchMe = (
-  mode: 'swap' | 'replace_delete',
-  draftPlayers: Player[]
-) => {
-  if (!pendingSwitchMe) return;
-  const target = pendingSwitchMe;
-  setPendingSwitchMe(null);
-  promoteSavedPlayerToMe(target, draftPlayers, mode === 'swap');
-};
+  const handleConfirmSwitchMe = (
+    mode: 'swap' | 'replace_delete',
+    draftPlayers: Player[]
+  ) => {
+    if (!pendingSwitchMe) return;
+    const target = pendingSwitchMe;
+    setPendingSwitchMe(null);
+    promoteSavedPlayerToMe(target, draftPlayers, mode === 'swap');
+  };
 
   const handleToggleDraftPlayerMe = (p: Player) => {
     const linkedSaved = findSavedMatch(p);
@@ -657,6 +781,8 @@ const handleConfirmSwitchMe = (
     setDraftMePlayerId,
     resolvedMeProfile,
     lifetimeMeStats,
+    highlightedStats,
+    updateHighlightedStats,
     pendingMeRemoval,
     setPendingMeRemoval,
     showUnmarkMeModal,
@@ -681,6 +807,6 @@ const handleConfirmSwitchMe = (
     handleClaimSessionPlayerAsMe,
     pendingSwitchMe,
     handleConfirmSwitchMe,
-    setPendingSwitchMe
+    setPendingSwitchMe,
   };
 }

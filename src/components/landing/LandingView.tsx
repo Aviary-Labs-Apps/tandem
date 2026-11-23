@@ -12,6 +12,7 @@ import {
 import { SavedPlayer } from '../../types';
 import { easeApple, springSmooth } from '../../constants/ui';
 import {
+  CareerStatKey,
   DraftSetupSnapshot,
   MeProfile,
   RecentSession,
@@ -25,6 +26,7 @@ interface LandingViewProps {
   error: string;
   meProfile: MeProfile | null;
   lifetimeMeStats: LifetimeStats | null;
+  highlightedStats: CareerStatKey[];
   savedDraftSetup: DraftSetupSnapshot | null;
   savedPlayers: SavedPlayer[];
   recentSessions: RecentSession[];
@@ -35,6 +37,7 @@ interface LandingViewProps {
   onDeleteRecentSession: (code: string) => void;
   onOpenUnmarkMeModal: () => void;
   onUpdateMeProfile: (name: string, dupr?: number) => void;
+  onUpdateHighlightedStats: (next: CareerStatKey[]) => void;
   onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
   onToggleSavedPlayerIsMe: (savedId: string) => void;
   onDeleteSavedPlayer: (savedId: string) => void;
@@ -44,6 +47,7 @@ export function LandingView({
   error,
   meProfile,
   lifetimeMeStats,
+  highlightedStats,
   savedDraftSetup,
   savedPlayers,
   recentSessions,
@@ -54,6 +58,7 @@ export function LandingView({
   onDeleteRecentSession,
   onOpenUnmarkMeModal,
   onUpdateMeProfile,
+  onUpdateHighlightedStats,
   onUpdateSavedPlayer,
   onToggleSavedPlayerIsMe,
   onDeleteSavedPlayer,
@@ -114,6 +119,8 @@ export function LandingView({
         <LifetimeStatsCard
           meProfile={meProfile}
           stats={lifetimeMeStats}
+          highlightedStats={highlightedStats}
+          onUpdateHighlightedStats={onUpdateHighlightedStats}
           onOpenUnmarkModal={onOpenUnmarkMeModal}
           onUpdateMeProfile={onUpdateMeProfile}
         />
@@ -262,7 +269,7 @@ export function LandingView({
           </motion.div>
         </div>
 
-{/* Expandable/Collapsible Saved Roster Section */}
+        {/* Expandable/Collapsible Saved Roster Section */}
         <SavedRosterDrawer
           savedPlayers={savedPlayers.filter(
             (sp) =>

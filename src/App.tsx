@@ -54,6 +54,8 @@ export default function App() {
     setDraftMePlayerId,
     resolvedMeProfile,
     lifetimeMeStats,
+    highlightedStats,
+    updateHighlightedStats,
     pendingMeRemoval,
     setPendingMeRemoval,
     showUnmarkMeModal,
@@ -548,6 +550,7 @@ export default function App() {
         error={error}
         meProfile={resolvedMeProfile}
         lifetimeMeStats={lifetimeMeStats}
+        highlightedStats={highlightedStats}
         savedDraftSetup={savedDraftSetup}
         savedPlayers={savedPlayers}
         recentSessions={recentSessions}
@@ -563,6 +566,7 @@ export default function App() {
         onUpdateMeProfile={(cleanName, validDupr) =>
           handleUpdateMeProfile(cleanName, validDupr, setDraftPlayers)
         }
+        onUpdateHighlightedStats={updateHighlightedStats}
         onUpdateSavedPlayer={(savedId, cleanName, validDupr) =>
           handleUpdateSavedPlayerRecord(
             savedId,
