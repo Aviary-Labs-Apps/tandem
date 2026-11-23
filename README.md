@@ -8,15 +8,25 @@ Tandem is built around frictionless play without the need for accounts and not g
 
 ## Key Features
 
-* **Zero-Signup Live Rooms:** Create a session and share a room code or QR code for instant real-time updates across devices.
+* **Zero-Signup Live Rooms & Crowd Scoring:** Create a session and share a room code or QR code for instant real-time updates across devices, with optional crowd score entry.
 
-* **Flexible Partner & Matchmaking Modes:** Support rotating or fixed partners, DUPR-balanced and DUPR-grouped matchups, social mix, and King of the Court.
+* **Flexible Partner & Matchmaking Modes:** Support rotating or fixed partners across DUPR-balanced, DUPR-grouped, social mix, and King of the Court formats.
 
-* **Custom Court & Round Controls:** Configure court counts, custom court numbers, scoring formats, and endless, fixed, or full round-robin schedules.
+* **Custom Court, Scoring & Round Controls:** Configure court counts, custom court numbers, game-to-11/15/21 rules (win by 2 or hard cap), and endless, fixed-count, or full round-robin schedules.
 
-* **Live Leaderboard & Dynamic Roster:** Track wins, losses, win percentage, and point differential while managing active/resting players or adding late arrivals mid-session.
+* **Live Leaderboard & Dynamic Roster:** Track wins, losses, win percentage, and point differential while bulk-pasting rosters, managing active/resting players, or adding late arrivals mid-session.
 
-* **Personal Stats & Saved Regulars:** Save frequent players locally, mark a "Me" profile to track lifetime match stats, and resume in-progress setup drafts.
+* **Career Stats, Saved Regulars & Share Cards:** Save frequent players locally, mark a "Me" profile with customizable highlighted metrics across 11 lifetime stats, export PNG share cards for session results or career stats, and auto-save in-progress setup drafts.
+
+## Tech Stack
+
+* **Frontend:** React, TypeScript, Tailwind CSS, Motion, Lucide Icons, and HTML5 Canvas (for PNG share card generation).
+
+* **Database & Persistence:** Firebase Cloud Firestore (real-time room sync and automatic TTL cleanup) and browser `localStorage` (saved players, career stats, and draft sessions).
+
+* **Deployment & Domain:** Cloudflare (`tandemrr.com`).
+
+* **Project Management:** Linear (ticket and story tracking).
 
 ## AI Development Disclosure
 
