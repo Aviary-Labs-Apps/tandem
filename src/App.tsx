@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PartnerFormat, Player, SessionSettings } from './types';
 import { createSession } from './firebase';
 import { generateInitialRounds } from './engine/matchmaker';
@@ -9,6 +9,7 @@ import {
   getSavedDraftSetup,
   parseCourtLabels,
   persistDraftSetup,
+  RecentSession,
 } from './utils/storage';
 import { ShareSessionModal } from './components/modals/ShareSessionModal';
 import { EndSessionModal } from './components/modals/EndSessionModal';
@@ -19,6 +20,7 @@ import {
   UnmarkMeModal,
 } from './components/modals/ConfirmationModals';
 import { SwitchMeModal } from './components/modals/SwitchMeModal';
+import { CloneSessionModal } from './components/modals/CloneSessionModal';
 import { LandingView } from './components/landing/LandingView';
 import { SetupView } from './components/setup/SetupView';
 import { SessionView } from './components/session/SessionView';
@@ -35,6 +37,9 @@ export default function App() {
     initialCode ? 'session' : 'landing'
   );
   const [showShareModal, setShowShareModal] = useState(false);
+  const [sessionToClone, setSessionToClone] = useState<RecentSession | null>(
+    null
+  );
 
   // Setup draft state
   const [savedDraftSetup, setSavedDraftSetup] =
@@ -50,12 +55,18 @@ export default function App() {
     recentSessions,
     savedPlayers,
     setSavedPlayers,
+    savedPairs,
     draftMePlayerId,
     setDraftMePlayerId,
     resolvedMeProfile,
     lifetimeMeStats,
     highlightedStats,
     updateHighlightedStats,
+    exportBackupJson,
+    importBackupPayload,
+    handleToggleSaveFixedPair,
+    handleUpdateSavedPairRecord,
+    handleDeleteSavedPair,
     pendingMeRemoval,
     setPendingMeRemoval,
     showUnmarkMeModal,
@@ -80,7 +91,7 @@ export default function App() {
     handleClaimSessionPlayerAsMe,
     pendingSwitchMe,
     handleConfirmSwitchMe,
-    setPendingSwitchMe
+    setPendingSwitchMe,
   } = useLocalProfile();
 
   const handleSessionLoaded = useCallback(() => {
@@ -144,6 +155,19 @@ export default function App() {
     onSessionLoaded: handleSessionLoaded,
   });
 
+  // Cache live session settings & roster in recentSessions for future cloning
+  useEffect(() => {
+    if (!session) return;
+    recordRecentSession({
+      code: session.code,
+      title: session.title,
+      isHost,
+      timestamp: Date.now(),
+      settings: session.settings,
+      players: session.players,
+    });
+  }, [session, isHost, recordRecentSession]);
+
   const resetSetupFormState = () => {
     setTitle(DEFAULT_TITLE);
     setCourtNumbersInput('');
@@ -168,6 +192,90 @@ export default function App() {
     setDraftPlayers(savedDraftSetup.draftPlayers);
     setSettings({ ...savedDraftSetup.settings });
     setDraftMePlayerId(savedDraftSetup.draftMePlayerId);
+    setView('setup');
+  };
+
+  const handleCloneRecentSession = (
+    source: RecentSession,
+    includeRoster: boolean
+  ) => {
+    if (!source.settings) return;
+    setError('');
+
+    const clonedSettings: SessionSettings = {
+      ...DEFAULT_SETTINGS,
+      ...source.settings,
+    };
+
+    // Restore custom court labels only if they differ from default 1..N numbering
+    const labels = clonedSettings.courtLabels;
+    const isDefaultLabels =
+      !labels ||
+      (labels.length === clonedSettings.courts &&
+        labels.every((lbl, idx) => lbl === String(idx + 1)));
+
+    setTitle(source.title || DEFAULT_TITLE);
+    setCourtNumbersInput(isDefaultLabels ? '' : labels.join(', '));
+    setSettings(clonedSettings);
+
+    if (includeRoster && source.players && source.players.length > 0) {
+      const teamIdMap = new Map<string, string>();
+      let matchedMeDraftId: string | null = null;
+
+      const clonedPlayers: Player[] = source.players.map((p, idx) => {
+        const newId = `p_${Date.now()}_${idx}_${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+
+        let mappedTeamId: string | undefined;
+        if (clonedSettings.partnerFormat === 'fixed' && p.teamId) {
+          if (!teamIdMap.has(p.teamId)) {
+            teamIdMap.set(
+              p.teamId,
+              `team_${Date.now()}_${teamIdMap.size}_${Math.random()
+                .toString(36)
+                .slice(2, 5)}`
+            );
+          }
+          mappedTeamId = teamIdMap.get(p.teamId);
+        }
+
+        const matchedSaved = savedPlayers.find(
+          (sp) =>
+            (p.savedId && sp.id === p.savedId) ||
+            sp.name.trim().toLowerCase() === p.name.trim().toLowerCase()
+        );
+
+        const isMePlayer =
+          resolvedMeProfile &&
+          ((resolvedMeProfile.savedId &&
+            (p.savedId === resolvedMeProfile.savedId ||
+              matchedSaved?.id === resolvedMeProfile.savedId)) ||
+            p.name.trim().toLowerCase() ===
+              resolvedMeProfile.name.trim().toLowerCase());
+
+        if (isMePlayer && !matchedMeDraftId) {
+          matchedMeDraftId = newId;
+        }
+
+        return {
+          id: newId,
+          name: p.name,
+          dupr: p.dupr ?? matchedSaved?.dupr,
+          active: true,
+          teamId: mappedTeamId,
+          savedId: matchedSaved?.id ?? p.savedId,
+        };
+      });
+
+      setDraftPlayers(clonedPlayers);
+      setDraftMePlayerId(matchedMeDraftId);
+    } else {
+      setDraftPlayers([]);
+      setDraftMePlayerId(null);
+    }
+
+    setSessionToClone(null);
     setView('setup');
   };
 
@@ -249,6 +357,15 @@ export default function App() {
         settings: finalSettings,
         players: draftPlayers,
         rounds: initialRounds,
+      });
+
+      recordRecentSession({
+        code: created.code,
+        title: created.title,
+        isHost: true,
+        timestamp: Date.now(),
+        settings: created.settings,
+        players: created.players,
       });
 
       setSavedDraftSetup(null);
@@ -364,6 +481,7 @@ export default function App() {
           canEditScores={canEditScores}
           activeSessionMeId={activeSessionMeId}
           savedPlayers={savedPlayers}
+          savedPairs={savedPairs}
           leaderboard={leaderboard}
           playerLookup={playerLookup}
           selectedRoundIdx={selectedRoundIdx}
@@ -385,6 +503,7 @@ export default function App() {
           onUpdateActiveRotating={handleUpdateActiveRotating}
           onUpdateActiveFixedTeam={handleUpdateActiveFixedTeam}
           onToggleManualSavePlayer={(player) => handleToggleManualSavePlayer(player)}
+          onToggleSaveFixedPair={handleToggleSaveFixedPair}
           onClaimSessionPlayerAsMe={(player) =>
             handleClaimSessionPlayerAsMe(session, player, activeSessionMeId)
           }
@@ -411,6 +530,7 @@ export default function App() {
           draftPlayers={draftPlayers}
           settings={settings}
           savedPlayers={savedPlayers}
+          savedPairs={savedPairs}
           meProfile={resolvedMeProfile}
           draftMePlayerId={draftMePlayerId}
           loading={loading}
@@ -436,6 +556,9 @@ export default function App() {
             handleToggleSavedPlayerIsMe(savedId, draftPlayers)
           }
           onDeleteSavedPlayer={handleDeleteSavedPlayer}
+          onUpdateSavedPair={handleUpdateSavedPairRecord}
+          onDeleteSavedPair={handleDeleteSavedPair}
+          onToggleSaveFixedPair={handleToggleSaveFixedPair}
           onUpdateRotatingPlayer={(playerId, cleanName, validDupr) => {
             const target = draftPlayers.find((p) => p.id === playerId);
             setDraftPlayers((prev) =>
@@ -546,6 +669,11 @@ export default function App() {
           handleConfirmSwitchMe('replace_delete', draftPlayers)
         }
       />
+      <CloneSessionModal
+        sourceSession={sessionToClone}
+        onClose={() => setSessionToClone(null)}
+        onConfirmClone={handleCloneRecentSession}
+      />
       <LandingView
         error={error}
         meProfile={resolvedMeProfile}
@@ -553,6 +681,7 @@ export default function App() {
         highlightedStats={highlightedStats}
         savedDraftSetup={savedDraftSetup}
         savedPlayers={savedPlayers}
+        savedPairs={savedPairs}
         recentSessions={recentSessions}
         onResumeDraft={handleResumeSavedDraft}
         onDismissDraft={() => {
@@ -561,6 +690,7 @@ export default function App() {
         }}
         onStartFreshSetup={handleStartFreshSetup}
         onJoinCode={handleJoinCode}
+        onSelectSessionToClone={setSessionToClone}
         onDeleteRecentSession={deleteRecentSession}
         onOpenUnmarkMeModal={() => setShowUnmarkMeModal(true)}
         onUpdateMeProfile={(cleanName, validDupr) =>
@@ -579,6 +709,10 @@ export default function App() {
           handleToggleSavedPlayerIsMe(savedId, draftPlayers)
         }
         onDeleteSavedPlayer={handleDeleteSavedPlayer}
+        onUpdateSavedPair={handleUpdateSavedPairRecord}
+        onDeleteSavedPair={handleDeleteSavedPair}
+        onExportBackup={exportBackupJson}
+        onImportBackup={importBackupPayload}
       />
     </>
   );

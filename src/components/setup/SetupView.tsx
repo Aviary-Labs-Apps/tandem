@@ -4,11 +4,16 @@ import { ArrowLeft, Play } from 'lucide-react';
 import {
   PartnerFormat,
   Player,
+  SavedPair,
   SavedPlayer,
   SessionSettings,
 } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { MeProfile, parseOptionalDupr } from '../../utils/storage';
+import {
+  isSamePairNames,
+  MeProfile,
+  parseOptionalDupr,
+} from '../../utils/storage';
 import { FormatAccordion } from './FormatAccordion';
 import { SavedPlayersPicker } from './SavedPlayersPicker';
 import { DraftRosterEditor } from './DraftRosterEditor';
@@ -19,6 +24,7 @@ interface SetupViewProps {
   draftPlayers: Player[];
   settings: SessionSettings;
   savedPlayers: SavedPlayer[];
+  savedPairs: SavedPair[];
   meProfile: MeProfile | null;
   draftMePlayerId: string | null;
   loading: boolean;
@@ -35,6 +41,14 @@ interface SetupViewProps {
   onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
   onToggleSavedPlayerIsMe: (savedId: string) => void;
   onDeleteSavedPlayer: (savedId: string) => void;
+  onUpdateSavedPair: (
+    pairId: string,
+    p1Name: string,
+    p2Name: string,
+    dupr?: number
+  ) => void;
+  onDeleteSavedPair: (pairId: string) => void;
+  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
   onUpdateRotatingPlayer: (playerId: string, name: string, dupr?: number) => void;
   onUpdateFixedTeam: (
     teamId: string,
@@ -57,6 +71,7 @@ export function SetupView({
   draftPlayers,
   settings,
   savedPlayers,
+  savedPairs,
   meProfile,
   draftMePlayerId,
   loading,
@@ -73,6 +88,9 @@ export function SetupView({
   onUpdateSavedPlayer,
   onToggleSavedPlayerIsMe,
   onDeleteSavedPlayer,
+  onUpdateSavedPair,
+  onDeleteSavedPair,
+  onToggleSaveFixedPair,
   onUpdateRotatingPlayer,
   onUpdateFixedTeam,
   onRemoveRotatingPlayer,
@@ -101,6 +119,59 @@ export function SetupView({
 
   const neededPlayers = Math.max(0, 4 - draftPlayers.length);
   const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
+
+  const handleQuickAddSavedPair = (pair: SavedPair) => {
+    if (!isFixed) return;
+    const alreadyAdded = draftFixedTeams.some((team) =>
+      isSamePairNames(
+        team.p1.name,
+        team.p2.name,
+        pair.p1Name,
+        pair.p2Name
+      )
+    );
+    if (alreadyAdded) return;
+
+    const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const sp1 = savedPlayers.find(
+      (item) => item.name.trim().toLowerCase() === pair.p1Name.trim().toLowerCase()
+    );
+    const sp2 = savedPlayers.find(
+      (item) => item.name.trim().toLowerCase() === pair.p2Name.trim().toLowerCase()
+    );
+
+    const p1Id = `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`;
+    const p2Id = `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`;
+
+    onDraftPlayersChange((prev) => [
+      ...prev,
+      {
+        id: p1Id,
+        name: pair.p1Name,
+        dupr: pair.dupr ?? sp1?.dupr,
+        active: true,
+        teamId,
+        savedId: sp1?.id,
+      },
+      {
+        id: p2Id,
+        name: pair.p2Name,
+        dupr: pair.dupr ?? sp2?.dupr,
+        active: true,
+        teamId,
+        savedId: sp2?.id,
+      },
+    ]);
+
+    if (!draftMePlayerId && meProfile) {
+      const meLower = meProfile.name.trim().toLowerCase();
+      if (pair.p1Name.trim().toLowerCase() === meLower) {
+        onDraftMePlayerIdChange(p1Id);
+      } else if (pair.p2Name.trim().toLowerCase() === meLower) {
+        onDraftMePlayerIdChange(p2Id);
+      }
+    }
+  };
 
   const handleQuickAddMeProfile = () => {
     if (!meProfile) return;
@@ -390,19 +461,23 @@ export function SetupView({
             onChangeSettings={onSettingsChange}
           />
 
-          {/* Saved Regulars & "Me" Quick-Add Grid */}
+          {/* Saved Regulars, Pairs & "Me" Quick-Add Grid */}
           {!showBulkPaste && (
             <SavedPlayersPicker
               isFixed={isFixed}
               draftPlayers={draftPlayers}
               savedPlayers={savedPlayers}
+              savedPairs={savedPairs}
               meProfile={meProfile}
               onQuickAddMe={handleQuickAddMeProfile}
               onClearMeProfile={onClearMeProfile}
               onQuickAddSavedPlayer={handleQuickAddSavedPlayer}
+              onQuickAddSavedPair={handleQuickAddSavedPair}
               onUpdateSavedPlayer={onUpdateSavedPlayer}
               onToggleSavedPlayerIsMe={onToggleSavedPlayerIsMe}
               onDeleteSavedPlayer={onDeleteSavedPlayer}
+              onUpdateSavedPair={onUpdateSavedPair}
+              onDeleteSavedPair={onDeleteSavedPair}
             />
           )}
 
@@ -412,6 +487,7 @@ export function SetupView({
             draftPlayers={draftPlayers}
             draftFixedTeams={draftFixedTeams}
             savedPlayers={savedPlayers}
+            savedPairs={savedPairs}
             draftMePlayerId={draftMePlayerId}
             showBulkPaste={showBulkPaste}
             onToggleBulkPaste={() => setShowBulkPaste((v) => !v)}
@@ -438,6 +514,7 @@ export function SetupView({
             }
             onRemoveRotatingPlayer={onRemoveRotatingPlayer}
             onToggleManualSavePlayer={onToggleManualSavePlayer}
+            onToggleSaveFixedPair={onToggleSaveFixedPair}
             onToggleDraftPlayerMe={onToggleDraftPlayerMe}
           />
 

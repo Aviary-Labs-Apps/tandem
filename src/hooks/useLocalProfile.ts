@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Player, SavedPlayer, TournamentSession } from '../types';
+import { Player, SavedPair, SavedPlayer, TournamentSession } from '../types';
 import { calculateLeaderboard } from '../engine/matchmaker';
 import { buildPodiumSummary } from '../utils/resultsCardCanvas';
 import { getEffectiveMatchStatus } from '../utils/scoring';
 import {
+  applyBackupImport,
+  buildBackupPayload,
   CareerStatKey,
   clearAllMySessionSummaries,
   getMySessionSummaries,
   getRecentSessions,
   getSavedHighlightedStats,
   getSavedMeProfile,
+  getSavedPairs,
   getSavedPlayers,
+  isSamePairNames,
   MeProfile,
   persistHighlightedStats,
   persistMeProfile,
+  persistSavedPairs,
   persistSavedPlayers,
   RecentSession,
   removeMySessionSummary,
@@ -21,6 +26,7 @@ import {
   saveMySessionSummary,
   saveRecentSession,
   SessionPersonalSummary,
+  TandemBackupPayload,
 } from '../utils/storage';
 import { PendingMeRemovalAction } from '../components/modals/ConfirmationModals';
 import { LifetimeStats } from '../components/landing/LifetimeStatsCard';
@@ -29,6 +35,7 @@ export function useLocalProfile() {
   const [recentSessions, setRecentSessions] =
     useState<RecentSession[]>(getRecentSessions);
   const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>(getSavedPlayers);
+  const [savedPairs, setSavedPairs] = useState<SavedPair[]>(getSavedPairs);
   const [mySummaries, setMySummaries] = useState<
     Record<string, SessionPersonalSummary>
   >(getMySessionSummaries);
@@ -91,6 +98,129 @@ export function useLocalProfile() {
     setMySummaries({});
     setSessionMeOverride({});
   }, []);
+
+  const exportBackupJson = useCallback(() => {
+    const payload = buildBackupPayload({
+      meProfile: resolvedMeProfile,
+      savedPlayers,
+      savedPairs,
+      mySummaries,
+      highlightedStats,
+      recentSessions,
+    });
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const dateSlug = new Date().toISOString().slice(0, 10);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tandem-backup-${dateSlug}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, [
+    resolvedMeProfile,
+    savedPlayers,
+    savedPairs,
+    mySummaries,
+    highlightedStats,
+    recentSessions,
+  ]);
+
+  const importBackupPayload = useCallback(
+    (payload: TandemBackupPayload, mode: 'replace' | 'merge') => {
+      const nextState = applyBackupImport(payload, mode, {
+        meProfile: resolvedMeProfile,
+        savedPlayers,
+        savedPairs,
+        mySummaries,
+        highlightedStats,
+        recentSessions,
+      });
+
+      setMeProfile(nextState.meProfile);
+      setSavedPlayers(nextState.savedPlayers);
+      setSavedPairs(nextState.savedPairs);
+      setMySummaries(nextState.mySummaries);
+      setHighlightedStats(nextState.highlightedStats);
+      setRecentSessions(nextState.recentSessions);
+      setSessionMeOverride({});
+      setDraftMePlayerId(null);
+    },
+    [
+      resolvedMeProfile,
+      savedPlayers,
+      savedPairs,
+      mySummaries,
+      highlightedStats,
+      recentSessions,
+    ]
+  );
+
+  const handleToggleSaveFixedPair = useCallback(
+    (p1Name: string, p2Name: string, dupr?: number) => {
+      const cleanP1 = p1Name.trim();
+      const cleanP2 = p2Name.trim();
+      if (!cleanP1 || !cleanP2) return;
+
+      const existing = savedPairs.find((pair) =>
+        isSamePairNames(pair.p1Name, pair.p2Name, cleanP1, cleanP2)
+      );
+
+      let next: SavedPair[];
+      if (existing) {
+        next = savedPairs.filter((pair) => pair.id !== existing.id);
+      } else {
+        const created: SavedPair = {
+          id: `pair_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          p1Name: cleanP1,
+          p2Name: cleanP2,
+          dupr,
+          updatedAt: Date.now(),
+        };
+        next = [created, ...savedPairs];
+      }
+
+      setSavedPairs(next);
+      persistSavedPairs(next);
+    },
+    [savedPairs]
+  );
+
+  const handleUpdateSavedPairRecord = useCallback(
+    (
+      pairId: string,
+      cleanP1: string,
+      cleanP2: string,
+      validDupr: number | undefined
+    ) => {
+      if (!cleanP1 || !cleanP2) return;
+      const next = savedPairs.map((pair) =>
+        pair.id === pairId
+          ? {
+              ...pair,
+              p1Name: cleanP1,
+              p2Name: cleanP2,
+              dupr: validDupr,
+              updatedAt: Date.now(),
+            }
+          : pair
+      );
+      setSavedPairs(next);
+      persistSavedPairs(next);
+    },
+    [savedPairs]
+  );
+
+  const handleDeleteSavedPair = useCallback(
+    (pairId: string) => {
+      const next = savedPairs.filter((pair) => pair.id !== pairId);
+      setSavedPairs(next);
+      persistSavedPairs(next);
+    },
+    [savedPairs]
+  );
 
   const recordRecentSession = useCallback((entry: RecentSession) => {
     saveRecentSession(entry);
@@ -777,12 +907,18 @@ export function useLocalProfile() {
     recentSessions,
     savedPlayers,
     setSavedPlayers,
+    savedPairs,
     draftMePlayerId,
     setDraftMePlayerId,
     resolvedMeProfile,
     lifetimeMeStats,
     highlightedStats,
     updateHighlightedStats,
+    exportBackupJson,
+    importBackupPayload,
+    handleToggleSaveFixedPair,
+    handleUpdateSavedPairRecord,
+    handleDeleteSavedPair,
     pendingMeRemoval,
     setPendingMeRemoval,
     showUnmarkMeModal,

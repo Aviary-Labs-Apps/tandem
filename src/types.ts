@@ -37,6 +37,14 @@ export interface SavedPlayer {
   updatedAt: number;
 }
 
+export interface SavedPair {
+  id: string;
+  p1Name: string;
+  p2Name: string;
+  dupr?: number;
+  updatedAt: number;
+}
+
 export interface SessionSettings {
   courts: number;
   courtLabels?: string[]; // Optional custom court numbers/names (top court first)

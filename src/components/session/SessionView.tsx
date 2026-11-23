@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, CheckCircle2, Eye, Share2, ShieldCheck } from 'lucide-react';
-import { Player, SavedPlayer, ScoringFormat, TournamentSession } from '../../types';
+import {
+  Player,
+  SavedPair,
+  SavedPlayer,
+  ScoringFormat,
+  TournamentSession,
+} from '../../types';
 import { LeaderboardRow } from '../../engine/matchmaker';
 import { springSmooth } from '../../constants/ui';
 import { getEffectiveMatchStatus } from '../../utils/scoring';
@@ -19,6 +25,7 @@ interface SessionViewProps {
   canEditScores: boolean;
   activeSessionMeId?: string;
   savedPlayers: SavedPlayer[];
+  savedPairs: SavedPair[];
   leaderboard: LeaderboardRow[];
   playerLookup: Record<string, Player>;
   selectedRoundIdx: number;
@@ -59,6 +66,7 @@ interface SessionViewProps {
     dupr?: number
   ) => Promise<void> | void;
   onToggleManualSavePlayer: (player: Player) => void;
+  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
   onClaimSessionPlayerAsMe: (player: Player) => void;
   onRequestRemoveSessionEntry: (player: Player) => void;
   onTogglePlayerActive: (player: Player) => void;
@@ -71,6 +79,7 @@ export function SessionView({
   canEditScores,
   activeSessionMeId,
   savedPlayers,
+  savedPairs,
   leaderboard,
   playerLookup,
   selectedRoundIdx,
@@ -92,6 +101,7 @@ export function SessionView({
   onUpdateActiveRotating,
   onUpdateActiveFixedTeam,
   onToggleManualSavePlayer,
+  onToggleSaveFixedPair,
   onClaimSessionPlayerAsMe,
   onRequestRemoveSessionEntry,
   onTogglePlayerActive,
@@ -289,10 +299,12 @@ export function SessionView({
               isHost={isHost && !isCompleted}
               activeSessionMeId={activeSessionMeId}
               savedPlayers={savedPlayers}
+              savedPairs={savedPairs}
               onAddLatePlayer={onAddLatePlayer}
               onUpdateActiveRotating={onUpdateActiveRotating}
               onUpdateActiveFixedTeam={onUpdateActiveFixedTeam}
               onToggleManualSavePlayer={onToggleManualSavePlayer}
+              onToggleSaveFixedPair={onToggleSaveFixedPair}
               onClaimSessionPlayerAsMe={onClaimSessionPlayerAsMe}
               onRequestRemoveSessionEntry={onRequestRemoveSessionEntry}
               onTogglePlayerActive={onTogglePlayerActive}

@@ -9,15 +9,16 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { Player, SavedPlayer, TournamentSession } from '../../types';
+import { Player, SavedPair, SavedPlayer, TournamentSession } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { parseOptionalDupr } from '../../utils/storage';
+import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
 
 interface SessionPlayersTabProps {
   session: TournamentSession;
   isHost: boolean;
   activeSessionMeId?: string;
   savedPlayers: SavedPlayer[];
+  savedPairs: SavedPair[];
   onAddLatePlayer: (
     name: string,
     partnerName: string,
@@ -36,6 +37,7 @@ interface SessionPlayersTabProps {
     dupr?: number
   ) => Promise<void> | void;
   onToggleManualSavePlayer: (player: Player) => void;
+  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
   onClaimSessionPlayerAsMe: (player: Player) => void;
   onRequestRemoveSessionEntry: (player: Player) => void;
   onTogglePlayerActive: (player: Player) => void;
@@ -46,10 +48,12 @@ export function SessionPlayersTab({
   isHost,
   activeSessionMeId,
   savedPlayers,
+  savedPairs,
   onAddLatePlayer,
   onUpdateActiveRotating,
   onUpdateActiveFixedTeam,
   onToggleManualSavePlayer,
+  onToggleSaveFixedPair,
   onClaimSessionPlayerAsMe,
   onRequestRemoveSessionEntry,
   onTogglePlayerActive,
@@ -193,6 +197,9 @@ export function SessionPlayersTab({
                   if (!p1 || !p2) return null;
                   const teamKey = p1.teamId || `${p1.id}_${p2.id}`;
                   const isEditingThisTeam = editingActiveId === teamKey;
+                  const isSavedPair = savedPairs.some((pair) =>
+                    isSamePairNames(pair.p1Name, pair.p2Name, p1.name, p2.name)
+                  );
 
                   if (isEditingThisTeam && isHost) {
                     return (
@@ -272,6 +279,29 @@ export function SessionPlayersTab({
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleSaveFixedPair(p1.name, p2.name, p1.dupr)
+                          }
+                          className={`p-1.5 rounded-full transition cursor-pointer ${
+                            isSavedPair
+                              ? 'text-lime-400 bg-lime-400/15'
+                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                          }`}
+                          title={
+                            isSavedPair
+                              ? 'Saved in Pairs (click to unsave)'
+                              : 'Save to Pairs'
+                          }
+                        >
+                          <Bookmark
+                            className={`w-3.5 h-3.5 ${
+                              isSavedPair ? 'fill-current' : ''
+                            }`}
+                          />
+                        </button>
+
                         {[p1, p2].map((member) => {
                           const isMemberMe = activeSessionMeId === member.id;
                           return (

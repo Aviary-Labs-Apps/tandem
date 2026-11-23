@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
-import { Player, SavedPlayer } from '../../types';
-import { parseOptionalDupr } from '../../utils/storage';
+import { Player, SavedPair, SavedPlayer } from '../../types';
+import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
 
 interface DraftRosterEditorProps {
   isFixed: boolean;
   draftPlayers: Player[];
   draftFixedTeams: Array<{ teamId: string; p1: Player; p2: Player }>;
   savedPlayers: SavedPlayer[];
+  savedPairs: SavedPair[];
   draftMePlayerId: string | null;
   showBulkPaste: boolean;
   onToggleBulkPaste: () => void;
@@ -34,6 +35,7 @@ interface DraftRosterEditorProps {
     isMe?: boolean
   ) => void;
   onToggleManualSavePlayer: (player: Player) => void;
+  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
   onToggleDraftPlayerMe: (player: Player) => void;
 }
 
@@ -42,6 +44,7 @@ export function DraftRosterEditor({
   draftPlayers,
   draftFixedTeams,
   savedPlayers,
+  savedPairs,
   draftMePlayerId,
   showBulkPaste,
   onToggleBulkPaste,
@@ -58,6 +61,7 @@ export function DraftRosterEditor({
   onRemoveFixedTeam,
   onRemoveRotatingPlayer,
   onToggleManualSavePlayer,
+  onToggleSaveFixedPair,
   onToggleDraftPlayerMe,
 }: DraftRosterEditorProps) {
   const [bulkText, setBulkText] = useState('');
@@ -427,6 +431,15 @@ export function DraftRosterEditor({
           <AnimatePresence initial={false}>
             {isFixed
               ? draftFixedTeams.map((team, idx) => {
+                  const isSavedPair = savedPairs.some((pair) =>
+                    isSamePairNames(
+                      pair.p1Name,
+                      pair.p2Name,
+                      team.p1.name,
+                      team.p2.name
+                    )
+                  );
+
                   if (editingDraftId === team.teamId) {
                     return (
                       <form
@@ -512,6 +525,32 @@ export function DraftRosterEditor({
                         )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleSaveFixedPair(
+                              team.p1.name,
+                              team.p2.name,
+                              team.p1.dupr
+                            )
+                          }
+                          className={`p-1.5 rounded-full transition cursor-pointer ${
+                            isSavedPair
+                              ? 'text-lime-400 bg-lime-400/15'
+                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                          }`}
+                          title={
+                            isSavedPair
+                              ? 'Saved in Pairs (click to unsave)'
+                              : 'Save to Pairs'
+                          }
+                        >
+                          <Bookmark
+                            className={`w-3.5 h-3.5 ${
+                              isSavedPair ? 'fill-current' : ''
+                            }`}
+                          />
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
