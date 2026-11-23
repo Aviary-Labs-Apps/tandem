@@ -83,7 +83,6 @@ export function DraftRosterEditor({
   useEffect(() => {
     if (draftPlayers.length > prevPlayerCountRef.current && rosterListRef.current) {
       pendingScrollToBottomRef.current = true;
-      const el = rosterListRef.current;
       requestAnimationFrame(scrollRosterToBottom);
 
       // Fallback after the 200ms row expansion finishes (e.g. if reduced-motion skips animation)
@@ -148,6 +147,7 @@ export function DraftRosterEditor({
         },
       ]);
       onClearInputs();
+      nameInputRef.current?.focus();
       return;
     }
 
@@ -261,6 +261,7 @@ export function DraftRosterEditor({
     if (!cleanName) return;
     onUpdateRotatingPlayer(editingDraftId, cleanName, parseOptionalDupr(editDraftDupr));
     setEditingDraftId(null);
+    nameInputRef.current?.focus();
   };
 
   const handleStartEditFixedTeam = (teamId: string, p1: Player, p2: Player) => {
@@ -283,6 +284,7 @@ export function DraftRosterEditor({
       parseOptionalDupr(editDraftDupr)
     );
     setEditingDraftId(null);
+    nameInputRef.current?.focus();
   };
 
   return (
