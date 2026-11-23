@@ -2,8 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   Crown,
+  Flag,
   Info,
   RotateCcw,
   ShieldCheck,
@@ -22,6 +24,7 @@ interface CourtsTabProps {
   selectedRoundIdx: number;
   onSelectRoundIdx: (idx: number) => void;
   isHost: boolean;
+  isCompleted: boolean;
   canEditScores: boolean;
   canUndo: boolean;
   onUndo: () => void;
@@ -40,6 +43,8 @@ interface CourtsTabProps {
   onRequestScoreOverride: (override: PendingScoreOverride) => void;
   onClearScoreOverride: (roundIndex: number, matchId: string) => void;
   onGenerateNextRound: (forceIncomplete: boolean) => void;
+  onRequestEndSession: () => void;
+  onViewStandings: () => void;
 }
 
 export function CourtsTab({
@@ -47,6 +52,7 @@ export function CourtsTab({
   selectedRoundIdx,
   onSelectRoundIdx,
   isHost,
+  isCompleted,
   canEditScores,
   canUndo,
   onUndo,
@@ -60,10 +66,9 @@ export function CourtsTab({
   onRequestScoreOverride,
   onClearScoreOverride,
   onGenerateNextRound,
+  onRequestEndSession,
+  onViewStandings,
 }: CourtsTabProps) {
-  const currentRound = session.rounds[selectedRoundIdx];
-  if (!currentRound) return null;
-
   const roundsScrollRef = useRef<HTMLDivElement | null>(null);
   const roundButtonRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
@@ -92,7 +97,12 @@ export function CourtsTab({
     return () => cancelAnimationFrame(frameId);
   }, [selectedRoundIdx, session.rounds.length]);
 
+  const currentRound = session.rounds[selectedRoundIdx];
+  if (!currentRound) return null;
+
   const isKotcSession = session.settings.mode === 'king_of_the_court';
+  const isEndlessSession =
+    session.settings.roundMode === 'endless' || isKotcSession;
   const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
 
   const finalizedCourtsCount = currentRound.matches.filter(
@@ -110,9 +120,9 @@ export function CourtsTab({
     >
       {/* Round Selector Chips + Host Undo */}
       <div className="flex items-center justify-between gap-2">
-        <div 
+        <div
           ref={roundsScrollRef}
-          className="flex items-center gap-2 overflow-x-auto pb-1"
+          className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto pb-1"
         >
           {session.rounds.map((r, idx) => {
             const active = selectedRoundIdx === idx;
@@ -154,7 +164,7 @@ export function CourtsTab({
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-zinc-900/70 border border-white/10 text-xs">
         <div className="flex items-center gap-2">
           <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-          {isHost ? (
+          {isHost && !isCompleted ? (
             <div className="relative inline-flex items-center">
               <select
                 aria-label="Active scoring format"
@@ -566,8 +576,33 @@ export function CourtsTab({
         </motion.div>
       )}
 
-      {/* Host Next Round Enforcement Alerts & Pill CTA */}
-      {isHost && selectedRoundIdx === session.rounds.length - 1 && (
+      {/* Completed Session Banner */}
+      {isCompleted && (
+        <div className="p-4 rounded-3xl bg-zinc-900/80 border border-lime-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-lime-400 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Round Robin Ended
+              </p>
+              <p className="text-xs text-zinc-400">
+                Scores are locked and final standings are ready.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onViewStandings}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-lime-400 hover:bg-lime-300 text-zinc-950 text-xs font-bold transition cursor-pointer"
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>View Final Leaderboard</span>
+          </button>
+        </div>
+      )}
+
+      {/* Host Next Round & End Session Controls */}
+      {!isCompleted && isHost && selectedRoundIdx === session.rounds.length - 1 && (
         <div className="space-y-2.5">
           <AnimatePresence>
             {roundValidationError && (
@@ -625,6 +660,18 @@ export function CourtsTab({
           >
             Generate Round {session.rounds.length + 1}
           </motion.button>
+
+          {isEndlessSession && (
+            <motion.button
+              whileTap={{ scale: 0.98 }}
+              type="button"
+              onClick={onRequestEndSession}
+              className="w-full py-3 px-5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white font-semibold text-sm rounded-full border border-white/10 hover:border-white/20 flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Flag className="w-4 h-4 text-zinc-400" />
+              <span>End Round Robin</span>
+            </motion.button>
+          )}
         </div>
       )}
     </motion.div>

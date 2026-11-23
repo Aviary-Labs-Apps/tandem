@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ChevronDown, Info, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
   MatchmakingMode,
   RoundGenerationMode,
@@ -8,71 +8,63 @@ import {
   SessionSettings,
 } from '../../types';
 import { easeApple, MATCHMAKING_OPTIONS } from '../../constants/ui';
+import { CustomSelect, CustomSelectOption } from '../ui/CustomSelect';
 
 interface FormatAccordionProps {
   settings: SessionSettings;
   onChangeSettings: React.Dispatch<React.SetStateAction<SessionSettings>>;
 }
 
+const SCORING_OPTIONS: CustomSelectOption<ScoringFormat>[] = [
+  { value: '11_win2', label: 'Game to 11 (Win by 2)' },
+  { value: '11_cap', label: 'Game to 11 (Hard Cap)' },
+  { value: '15_win2', label: 'Game to 15 (Win by 2)' },
+  { value: '15_cap', label: 'Game to 15 (Hard Cap)' },
+  { value: '21_win2', label: 'Game to 21 (Win by 2)' },
+];
+
+type OpenDropdownKey = 'mode' | 'scoring' | 'roundMode' | null;
+
 export function FormatAccordion({
   settings,
   onChangeSettings,
 }: FormatAccordionProps) {
   const [showRules, setShowRules] = useState(false);
-  const [modeMenuOpen, setModeMenuOpen] = useState(false);
-  const [hoveredMode, setHoveredMode] = useState<MatchmakingMode | null>(null);
+  const [openMenu, setOpenMenu] = useState<OpenDropdownKey>(null);
   const [showSelectedModeTip, setShowSelectedModeTip] = useState(false);
-  const modeDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const isFixed = settings.partnerFormat === 'fixed';
   const isKotc = settings.mode === 'king_of_the_court';
+  const hasOpenOverlay = openMenu !== null || showSelectedModeTip;
 
-  useEffect(() => {
-    if (!modeMenuOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (
-        modeDropdownRef.current &&
-        !modeDropdownRef.current.contains(e.target as Node)
-      ) {
-        setModeMenuOpen(false);
-        setHoveredMode(null);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setModeMenuOpen(false);
-        setHoveredMode(null);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [modeMenuOpen]);
+  const visibleMatchmakingOptions: CustomSelectOption<MatchmakingMode>[] =
+    MATCHMAKING_OPTIONS.filter((opt) => !(isFixed && opt.rotatingOnly)).map(
+      (opt) =>
+        opt.value === 'social_mix' && isFixed
+          ? {
+              ...opt,
+              label: 'Standard Round Robin',
+              description:
+                'Rotates fixed partner teams fairly across courts so everyone plays a balanced slate of opponents.',
+            }
+          : opt
+    );
 
-  const visibleMatchmakingOptions = MATCHMAKING_OPTIONS.filter(
-    (opt) => !(isFixed && opt.rotatingOnly)
-  ).map((opt) =>
-    opt.value === 'social_mix' && isFixed
-      ? {
-          ...opt,
-          label: 'Standard Round Robin',
-          description:
-            'Rotates fixed partner teams fairly across courts so everyone plays a balanced slate of opponents.',
-        }
-      : opt
-  );
-
-  const selectedModeMeta =
-    visibleMatchmakingOptions.find((o) => o.value === settings.mode) ||
-    visibleMatchmakingOptions[0];
+  const roundModeOptions: CustomSelectOption<RoundGenerationMode>[] = [
+    { value: 'endless', label: 'Round-by-Round (Endless)' },
+    { value: 'fixed_count', label: 'Fixed Number of Rounds' },
+    {
+      value: 'all_combinations',
+      label: isFixed
+        ? 'Full Round Robin (Play Every Team)'
+        : 'All Partner Combinations',
+    },
+  ];
 
   return (
     <div
       className={`border border-white/10 rounded-2xl bg-zinc-950/60 ${
-        modeMenuOpen || showSelectedModeTip ? 'overflow-visible' : 'overflow-hidden'
+        hasOpenOverlay ? 'overflow-visible' : 'overflow-hidden'
       }`}
     >
       <button
@@ -80,8 +72,7 @@ export function FormatAccordion({
         onClick={() => {
           setShowRules(!showRules);
           if (showRules) {
-            setModeMenuOpen(false);
-            setHoveredMode(null);
+            setOpenMenu(null);
             setShowSelectedModeTip(false);
           }
         }}
@@ -106,179 +97,40 @@ export function FormatAccordion({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: easeApple }}
-            className={
-              modeMenuOpen || showSelectedModeTip ? 'overflow-visible' : 'overflow-hidden'
-            }
+            className={hasOpenOverlay ? 'overflow-visible' : 'overflow-hidden'}
           >
             <div className="p-4 space-y-4 border-t border-white/10 text-sm bg-zinc-900/50 rounded-b-2xl">
               <div className="grid sm:grid-cols-2 gap-3.5">
-                {/* Custom Matchmaking Mode Selector with Option Hover Tooltips */}
-                <div ref={modeDropdownRef} className="relative">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-zinc-400">
-                      Matchmaking Mode
-                    </label>
-                    <div
-                      className="relative"
-                      onMouseEnter={() => setShowSelectedModeTip(true)}
-                      onMouseLeave={() => setShowSelectedModeTip(false)}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setShowSelectedModeTip((v) => !v)}
-                        className="text-zinc-500 hover:text-lime-400 transition cursor-pointer p-0.5 rounded-full"
-                        aria-label="About selected matchmaking mode"
-                      >
-                        <Info className="w-3.5 h-3.5" />
-                      </button>
-                      <AnimatePresence>
-                        {showSelectedModeTip && selectedModeMeta && !modeMenuOpen && (
-                          <motion.div
-                            initial={{ opacity: 0, y: 4, scale: 0.97 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                            transition={{ duration: 0.16, ease: easeApple }}
-                            className="pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-white/15 shadow-xl shadow-black/50 text-xs text-zinc-200 leading-relaxed z-40"
-                          >
-                            <div className="font-semibold text-lime-300 mb-0.5">
-                              {selectedModeMeta.label}
-                            </div>
-                            <p className="text-zinc-300">{selectedModeMeta.description}</p>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </div>
+                <CustomSelect
+                  label="Matchmaking Mode"
+                  value={settings.mode}
+                  options={visibleMatchmakingOptions}
+                  isOpen={openMenu === 'mode'}
+                  onOpenChange={(open) => setOpenMenu(open ? 'mode' : null)}
+                  onChange={(mode) =>
+                    onChangeSettings((prev) => ({
+                      ...prev,
+                      mode,
+                    }))
+                  }
+                  showSelectedInfoTooltip
+                  infoAriaLabel="About selected matchmaking mode"
+                  onSelectedTooltipVisibilityChange={setShowSelectedModeTip}
+                />
 
-                  <button
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={modeMenuOpen}
-                    onClick={() => {
-                      setModeMenuOpen((prev) => !prev);
-                      setHoveredMode(null);
-                      setShowSelectedModeTip(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-zinc-950 text-left text-zinc-100 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-lime-400 ${
-                      modeMenuOpen
-                        ? 'border-lime-400/60 ring-2 ring-lime-400/20'
-                        : 'border-white/10 hover:border-white/20'
-                    }`}
-                  >
-                    <span className="truncate">{selectedModeMeta?.label}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
-                        modeMenuOpen ? 'rotate-180 text-lime-400' : ''
-                      }`}
-                    />
-                  </button>
-
-                  <AnimatePresence>
-                    {modeMenuOpen && (
-                      <motion.div
-                        role="listbox"
-                        initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                        transition={{ duration: 0.18, ease: easeApple }}
-                        className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/70 p-1.5 space-y-1"
-                      >
-                        {visibleMatchmakingOptions.map((option) => {
-                          const isSelected = settings.mode === option.value;
-                          const isHovered = hoveredMode === option.value;
-
-                          return (
-                            <div
-                              key={option.value}
-                              className="relative"
-                              onMouseEnter={() => setHoveredMode(option.value)}
-                              onMouseLeave={() =>
-                                setHoveredMode((curr) =>
-                                  curr === option.value ? null : curr
-                                )
-                              }
-                            >
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={isSelected}
-                                onFocus={() => setHoveredMode(option.value)}
-                                onBlur={() =>
-                                  setHoveredMode((curr) =>
-                                    curr === option.value ? null : curr
-                                  )
-                                }
-                                onClick={() => {
-                                  onChangeSettings((prev) => ({
-                                    ...prev,
-                                    mode: option.value,
-                                  }));
-                                  setModeMenuOpen(false);
-                                  setHoveredMode(null);
-                                }}
-                                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                                    : 'text-zinc-200 hover:bg-white/[0.06] border border-transparent'
-                                }`}
-                              >
-                                <span className="truncate">{option.label}</span>
-                                {isSelected && (
-                                  <Check className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-                                )}
-                              </button>
-
-                              <AnimatePresence>
-                                {isHovered && (
-                                  <motion.div
-                                    initial={{ opacity: 0, y: 4, scale: 0.97 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                                    transition={{ duration: 0.15, ease: easeApple }}
-                                    className="pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-lime-400/35 shadow-2xl shadow-black/60 z-50"
-                                  >
-                                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-lime-300 mb-1">
-                                      <Info className="w-3 h-3 shrink-0" />
-                                      <span className="truncate">{option.label}</span>
-                                    </div>
-                                    <p className="text-xs text-zinc-200 leading-relaxed">
-                                      {option.description}
-                                    </p>
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
-                          );
-                        })}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Scoring Format
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={settings.scoring}
-                      onChange={(e) =>
-                        onChangeSettings((prev) => ({
-                          ...prev,
-                          scoring: e.target.value as ScoringFormat,
-                        }))
-                      }
-                      className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                    >
-                      <option value="11_win2">Game to 11 (Win by 2)</option>
-                      <option value="11_cap">Game to 11 (Hard Cap)</option>
-                      <option value="15_win2">Game to 15 (Win by 2)</option>
-                      <option value="15_cap">Game to 15 (Hard Cap)</option>
-                      <option value="21_win2">Game to 21 (Win by 2)</option>
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                  </div>
-                </div>
+                <CustomSelect
+                  label="Scoring Format"
+                  value={settings.scoring}
+                  options={SCORING_OPTIONS}
+                  isOpen={openMenu === 'scoring'}
+                  onOpenChange={(open) => setOpenMenu(open ? 'scoring' : null)}
+                  onChange={(scoring) =>
+                    onChangeSettings((prev) => ({
+                      ...prev,
+                      scoring,
+                    }))
+                  }
+                />
               </div>
 
               {isKotc && (
@@ -294,32 +146,25 @@ export function FormatAccordion({
               {!isKotc && (
                 <div className="grid sm:grid-cols-2 gap-3.5 items-end">
                   <div
-                    className={settings.roundMode === 'fixed_count' ? '' : 'sm:col-span-2'}
+                    className={
+                      settings.roundMode === 'fixed_count' ? '' : 'sm:col-span-2'
+                    }
                   >
-                    <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                      Number of Rounds
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={settings.roundMode}
-                        onChange={(e) =>
-                          onChangeSettings((prev) => ({
-                            ...prev,
-                            roundMode: e.target.value as RoundGenerationMode,
-                          }))
-                        }
-                        className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-white/10 bg-zinc-950 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
-                      >
-                        <option value="endless">Round-by-Round (Endless)</option>
-                        <option value="fixed_count">Fixed Number of Rounds</option>
-                        <option value="all_combinations">
-                          {isFixed
-                            ? 'Full Round Robin (Play Every Team)'
-                            : 'All Partner Combinations'}
-                        </option>
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                    </div>
+                    <CustomSelect
+                      label="Number of Rounds"
+                      value={settings.roundMode}
+                      options={roundModeOptions}
+                      isOpen={openMenu === 'roundMode'}
+                      onOpenChange={(open) =>
+                        setOpenMenu(open ? 'roundMode' : null)
+                      }
+                      onChange={(roundMode) =>
+                        onChangeSettings((prev) => ({
+                          ...prev,
+                          roundMode,
+                        }))
+                      }
+                    />
                   </div>
 
                   {settings.roundMode === 'fixed_count' && (

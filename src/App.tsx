@@ -11,6 +11,7 @@ import {
   persistDraftSetup,
 } from './utils/storage';
 import { ShareSessionModal } from './components/modals/ShareSessionModal';
+import { EndSessionModal } from './components/modals/EndSessionModal';
 import { ScoreOverrideModal } from './components/modals/ScoreOverrideModal';
 import {
   MeRemovalModal,
@@ -93,6 +94,7 @@ export default function App() {
     error,
     setError,
     isHost,
+    isSessionCompleted,
     canEditScores,
     activeSessionMeId,
     selectedRoundIdx,
@@ -101,6 +103,8 @@ export default function App() {
     roundValidationError,
     confirmIncompleteRound,
     setConfirmIncompleteRound,
+    showEndSessionModal,
+    setShowEndSessionModal,
     pendingScoreOverride,
     setPendingScoreOverride,
     pendingSessionRemoval,
@@ -115,6 +119,7 @@ export default function App() {
     handleConfirmScoreOverride,
     handleClearScoreOverride,
     handleGenerateNextRound,
+    handleEndSession,
     handleTogglePlayerActive,
     handleRequestRemoveSessionEntry,
     handleConfirmRemoveSessionEntry,
@@ -336,6 +341,13 @@ export default function App() {
           onConfirmRemove={handleConfirmRemoveSessionEntry}
         />
 
+        <EndSessionModal
+          isOpen={showEndSessionModal}
+          session={session}
+          onClose={() => setShowEndSessionModal(false)}
+          onConfirm={handleEndSession}
+        />
+
         <ShareSessionModal
           isOpen={showShareModal}
           sessionCode={session.code}
@@ -346,6 +358,7 @@ export default function App() {
         <SessionView
           session={session}
           isHost={isHost}
+          isCompleted={isSessionCompleted}
           canEditScores={canEditScores}
           activeSessionMeId={activeSessionMeId}
           savedPlayers={savedPlayers}
@@ -360,6 +373,7 @@ export default function App() {
           onSetConfirmIncompleteRound={setConfirmIncompleteRound}
           onReturnHome={handleReturnHome}
           onOpenShareModal={() => setShowShareModal(true)}
+          onRequestEndSession={() => setShowEndSessionModal(true)}
           onUpdateScoring={handleUpdateSessionScoring}
           onScoreChange={handleScoreChange}
           onRequestScoreOverride={setPendingScoreOverride}

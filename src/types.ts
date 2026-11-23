@@ -18,6 +18,8 @@ export type RoundGenerationMode =
   | 'fixed_count'
   | 'all_combinations';
 
+export type SessionStatus = 'active' | 'completed';
+
 export interface Player {
   id: string;
   name: string;
@@ -71,6 +73,8 @@ export interface TournamentSession {
   hostToken: string;
   title: string;
   createdAt: number;
+  endedAt?: number;
+  status?: SessionStatus;
   expiresAt?: Date | number;
   settings: SessionSettings;
   players: Player[];

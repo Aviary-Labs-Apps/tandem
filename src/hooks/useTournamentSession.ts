@@ -62,6 +62,7 @@ export function useTournamentSession({
     string | null
   >(null);
   const [confirmIncompleteRound, setConfirmIncompleteRound] = useState(false);
+  const [showEndSessionModal, setShowEndSessionModal] = useState(false);
   const [pendingScoreOverride, setPendingScoreOverride] =
     useState<PendingScoreOverride | null>(null);
   const [pendingSessionRemoval, setPendingSessionRemoval] =
@@ -78,6 +79,10 @@ export function useTournamentSession({
     setConfirmIncompleteRound(false);
   }, [selectedRoundIdx, session?.code]);
 
+  useEffect(() => {
+    setShowEndSessionModal(false);
+  }, [session?.code]);
+
   const isHost = useMemo(() => {
     if (!session) return false;
     const saved = getSavedHostToken(session.code);
@@ -89,7 +94,10 @@ export function useTournamentSession({
     return saved === session.hostToken;
   }, [session]);
 
-  const canEditScores = isHost || Boolean(session?.settings.crowdScoring);
+  const isSessionCompleted = session?.status === 'completed';
+
+  const canEditScores =
+    !isSessionCompleted && (isHost || Boolean(session?.settings.crowdScoring));
 
   const activeSessionMeId = useMemo(
     () => resolveSessionMeId(session),
@@ -178,6 +186,7 @@ export function useTournamentSession({
     setSessionHistory([]);
     lastScoreEditRef.current = null;
     setError('');
+    setShowEndSessionModal(false);
     setPendingScoreOverride(null);
     setPendingSessionRemoval(null);
   }, []);
@@ -189,6 +198,7 @@ export function useTournamentSession({
     lastScoreEditRef.current = null;
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
+    setShowEndSessionModal(false);
     setPendingScoreOverride(null);
     setSession(previous);
     setSelectedRoundIdx((curr) =>
@@ -200,7 +210,7 @@ export function useTournamentSession({
   };
 
   const handleUpdateSessionScoring = async (nextScoring: ScoringFormat) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
     pushSessionHistory(session);
 
     const updatedRounds = session.rounds.map((r) => ({
@@ -366,7 +376,7 @@ export function useTournamentSession({
   };
 
   const handleGenerateNextRound = async (forceIncomplete = false) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
 
     const latestRound = session.rounds[session.rounds.length - 1];
     if (latestRound) {
@@ -425,8 +435,26 @@ export function useTournamentSession({
     await syncSession(nextSession);
   };
 
+  const handleEndSession = async () => {
+    if (!session || !isHost || isSessionCompleted) return;
+
+    pushSessionHistory(session);
+    setRoundValidationError(null);
+    setConfirmIncompleteRound(false);
+    setShowEndSessionModal(false);
+
+    const nextSession: TournamentSession = {
+      ...session,
+      status: 'completed',
+      endedAt: Date.now(),
+    };
+
+    setSession(nextSession);
+    await syncSession(nextSession);
+  };
+
   const handleTogglePlayerActive = async (player: Player) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
     const nextState = !player.active;
     const updatedPlayers = session.players.map((p) => {
       if (player.teamId && p.teamId === player.teamId) {
@@ -440,7 +468,7 @@ export function useTournamentSession({
   };
 
   const handleRequestRemoveSessionEntry = (player: Player) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
     const isFixed = session.settings.partnerFormat === 'fixed';
     const targetMembers =
       isFixed && player.teamId
@@ -466,7 +494,7 @@ export function useTournamentSession({
   };
 
   const handleConfirmRemoveSessionEntry = async () => {
-    if (!session || !isHost || !pendingSessionRemoval) return;
+    if (!session || !isHost || isSessionCompleted || !pendingSessionRemoval) return;
     const { playerIds } = pendingSessionRemoval;
 
     pushSessionHistory(session);
@@ -537,7 +565,7 @@ export function useTournamentSession({
     rawPartnerName: string,
     validDupr?: number
   ) => {
-    if (!session || !isHost || !rawName) return;
+    if (!session || !isHost || isSessionCompleted || !rawName) return;
 
     if (session.settings.partnerFormat === 'fixed') {
       if (!rawPartnerName) return;
@@ -598,7 +626,7 @@ export function useTournamentSession({
     cleanName: string,
     validDupr?: number
   ) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
     const target = session.players.find((p) => p.id === playerId);
     const updatedPlayers = session.players.map((p) => {
       if (p.id !== playerId) return p;
@@ -641,7 +669,7 @@ export function useTournamentSession({
     cleanP2: string,
     validDupr?: number
   ) => {
-    if (!session || !isHost) return;
+    if (!session || !isHost || isSessionCompleted) return;
     const p1Orig = session.players.find((p) => p.id === p1Id);
     const p2Orig = session.players.find((p) => p.id === p2Id);
 
@@ -690,6 +718,7 @@ export function useTournamentSession({
     error,
     setError,
     isHost,
+    isSessionCompleted,
     canEditScores,
     activeSessionMeId,
     selectedRoundIdx,
@@ -698,6 +727,8 @@ export function useTournamentSession({
     roundValidationError,
     confirmIncompleteRound,
     setConfirmIncompleteRound,
+    showEndSessionModal,
+    setShowEndSessionModal,
     pendingScoreOverride,
     setPendingScoreOverride,
     pendingSessionRemoval,
@@ -712,6 +743,7 @@ export function useTournamentSession({
     handleConfirmScoreOverride,
     handleClearScoreOverride,
     handleGenerateNextRound,
+    handleEndSession,
     handleTogglePlayerActive,
     handleRequestRemoveSessionEntry,
     handleConfirmRemoveSessionEntry,

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Eye, Share2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, Share2, ShieldCheck } from 'lucide-react';
 import { Player, SavedPlayer, ScoringFormat, TournamentSession } from '../../types';
 import { LeaderboardRow } from '../../engine/matchmaker';
 import { springSmooth } from '../../constants/ui';
+import { getEffectiveMatchStatus } from '../../utils/scoring';
 import { PendingScoreOverride } from '../modals/ScoreOverrideModal';
+import { ShareResultsModal } from '../modals/ShareResultsModal';
 import { BugReportButton } from '../BugReportButton';
 import { CourtsTab } from './CourtsTab';
 import { StandingsTab } from './StandingsTab';
@@ -13,6 +15,7 @@ import { SessionPlayersTab } from './SessionPlayersTab';
 interface SessionViewProps {
   session: TournamentSession;
   isHost: boolean;
+  isCompleted: boolean;
   canEditScores: boolean;
   activeSessionMeId?: string;
   savedPlayers: SavedPlayer[];
@@ -27,6 +30,7 @@ interface SessionViewProps {
   onSetConfirmIncompleteRound: (val: boolean) => void;
   onReturnHome: () => void;
   onOpenShareModal: () => void;
+  onRequestEndSession: () => void;
   onUpdateScoring: (scoring: ScoringFormat) => void;
   onScoreChange: (
     roundIndex: number,
@@ -63,6 +67,7 @@ interface SessionViewProps {
 export function SessionView({
   session,
   isHost,
+  isCompleted,
   canEditScores,
   activeSessionMeId,
   savedPlayers,
@@ -77,6 +82,7 @@ export function SessionView({
   onSetConfirmIncompleteRound,
   onReturnHome,
   onOpenShareModal,
+  onRequestEndSession,
   onUpdateScoring,
   onScoreChange,
   onRequestScoreOverride,
@@ -91,11 +97,36 @@ export function SessionView({
   onTogglePlayerActive,
 }: SessionViewProps) {
   const [activeTab, setActiveTab] = useState<'courts' | 'standings' | 'players'>(
-    'courts'
+    session.status === 'completed' ? 'standings' : 'courts'
   );
+  const [showShareResultsModal, setShowShareResultsModal] = useState(false);
+  const prevStatusRef = useRef(session.status);
+
+  useEffect(() => {
+    if (prevStatusRef.current !== 'completed' && session.status === 'completed') {
+      setActiveTab('standings');
+    }
+    prevStatusRef.current = session.status;
+  }, [session.status]);
 
   const isFixedSession = session.settings.partnerFormat === 'fixed';
   const isKotcSession = session.settings.mode === 'king_of_the_court';
+  const isEndlessSession =
+    session.settings.roundMode === 'endless' || isKotcSession;
+
+  const hasCompletedGames = leaderboard.some((row) => row.gamesPlayed > 0);
+  const allScheduledMatchesFinal =
+    !isEndlessSession &&
+    session.rounds.length > 0 &&
+    session.rounds.every(
+      (r) =>
+        r.matches.length > 0 &&
+        r.matches.every(
+          (m) =>
+            getEffectiveMatchStatus(m, session.settings.scoring).status === 'final'
+        )
+    );
+  const isSessionFinished = isCompleted || allScheduledMatchesFinal;
 
   const tabs = [
     { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
@@ -110,6 +141,15 @@ export function SessionView({
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
+      <ShareResultsModal
+        isOpen={showShareResultsModal}
+        session={session}
+        leaderboard={leaderboard}
+        playerLookup={playerLookup}
+        activeSessionMeId={activeSessionMeId}
+        onClose={() => setShowShareResultsModal(false)}
+      />
+
       {/* Frosted Apple/Material Sticky App Bar */}
       <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
@@ -141,6 +181,14 @@ export function SessionView({
                   <span className="inline-flex items-center gap-1 text-zinc-400">
                     <Eye className="w-3.5 h-3.5" /> Live Viewer
                   </span>
+                )}
+                {isCompleted && (
+                  <>
+                    <span className="text-zinc-600">•</span>
+                    <span className="inline-flex items-center gap-1 text-lime-300 font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Final
+                    </span>
+                  </>
                 )}
                 <span className="text-zinc-600">•</span>
                 <span>
@@ -206,6 +254,7 @@ export function SessionView({
               selectedRoundIdx={selectedRoundIdx}
               onSelectRoundIdx={onSelectRoundIdx}
               isHost={isHost}
+              isCompleted={isCompleted}
               canEditScores={canEditScores}
               canUndo={canUndo}
               onUndo={onUndo}
@@ -219,6 +268,8 @@ export function SessionView({
               onRequestScoreOverride={onRequestScoreOverride}
               onClearScoreOverride={onClearScoreOverride}
               onGenerateNextRound={onGenerateNextRound}
+              onRequestEndSession={onRequestEndSession}
+              onViewStandings={() => setActiveTab('standings')}
             />
           )}
 
@@ -226,13 +277,16 @@ export function SessionView({
             <StandingsTab
               leaderboard={leaderboard}
               activeSessionMeId={activeSessionMeId}
+              isFinished={isSessionFinished}
+              hasCompletedGames={hasCompletedGames}
+              onOpenShareResults={() => setShowShareResultsModal(true)}
             />
           )}
 
           {activeTab === 'players' && (
             <SessionPlayersTab
               session={session}
-              isHost={isHost}
+              isHost={isHost && !isCompleted}
               activeSessionMeId={activeSessionMeId}
               savedPlayers={savedPlayers}
               onAddLatePlayer={onAddLatePlayer}
