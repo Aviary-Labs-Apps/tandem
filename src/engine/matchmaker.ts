@@ -6,6 +6,7 @@ import {
   Round,
   RoundGenerationMode,
 } from '../types';
+import { groupPlayersIntoFixedTeams } from '../utils/teams';
 
 export interface LeaderboardRow {
   playerId: string;
@@ -82,52 +83,24 @@ function buildFixedTeams(activePlayers: Player[]): {
   teams: TeamUnit[];
   unpairedPlayerIds: string[];
 } {
-  const teams: TeamUnit[] = [];
-  const unpairedPlayerIds: string[] = [];
-  const usedIds = new Set<string>();
+  const groupedTeams = groupPlayersIntoFixedTeams(activePlayers);
+  const pairedIds = new Set<string>();
 
-  // Group players sharing an explicit teamId first
-  const byTeamId = new Map<string, Player[]>();
-  for (const p of activePlayers) {
-    if (p.teamId) {
-      const list = byTeamId.get(p.teamId) || [];
-      list.push(p);
-      byTeamId.set(p.teamId, list);
-    }
-  }
-
-  for (const [teamId, members] of byTeamId.entries()) {
-    if (members.length >= 2) {
-      const [p1, p2] = members;
-      usedIds.add(p1.id);
-      usedIds.add(p2.id);
-      const d1 = p1.dupr ?? DEFAULT_DUPR;
-      const d2 = p2.dupr ?? DEFAULT_DUPR;
-      teams.push({
-        id: teamId,
-        playerIds: [p1.id, p2.id],
-        avgDupr: (d1 + d2) / 2,
-      });
-    }
-  }
-
-  // Pair remaining active players sequentially if any
-  const remaining = activePlayers.filter((p) => !usedIds.has(p.id));
-  for (let i = 0; i + 1 < remaining.length; i += 2) {
-    const p1 = remaining[i];
-    const p2 = remaining[i + 1];
-    const d1 = p1.dupr ?? DEFAULT_DUPR;
-    const d2 = p2.dupr ?? DEFAULT_DUPR;
-    teams.push({
-      id: p1.teamId || `team_${p1.id}_${p2.id}`,
-      playerIds: [p1.id, p2.id],
+  const teams: TeamUnit[] = groupedTeams.map((team) => {
+    pairedIds.add(team.p1.id);
+    pairedIds.add(team.p2.id);
+    const d1 = team.p1.dupr ?? DEFAULT_DUPR;
+    const d2 = team.p2.dupr ?? DEFAULT_DUPR;
+    return {
+      id: team.teamId,
+      playerIds: [team.p1.id, team.p2.id],
       avgDupr: (d1 + d2) / 2,
-    });
-  }
+    };
+  });
 
-  if (remaining.length % 2 === 1) {
-    unpairedPlayerIds.push(remaining[remaining.length - 1].id);
-  }
+  const unpairedPlayerIds = activePlayers
+    .filter((p) => !pairedIds.has(p.id))
+    .map((p) => p.id);
 
   return { teams, unpairedPlayerIds };
 }

@@ -29,6 +29,14 @@ export interface Player {
   savedId?: string; // Links player to a local SavedPlayer profile
 }
 
+export interface FixedTeam {
+  teamId: string;
+  p1: Player;
+  p2: Player;
+  active: boolean;
+  dupr?: number;
+}
+
 export interface SavedPlayer {
   id: string;
   name: string;

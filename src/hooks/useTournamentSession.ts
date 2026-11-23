@@ -21,6 +21,13 @@ import {
   validateMatchScore,
 } from '../utils/scoring';
 import { MeProfile, persistSavedPlayers, RecentSession } from '../utils/storage';
+import {
+  createFixedTeamPlayers,
+  findFixedTeamByPlayerId,
+  removeFixedTeamPlayers,
+  toggleFixedTeamActive,
+  updateFixedTeamPlayers,
+} from '../utils/teams';
 import { PendingScoreOverride } from '../components/modals/ScoreOverrideModal';
 import { PendingSessionRemoval } from '../components/modals/ConfirmationModals';
 
@@ -455,13 +462,18 @@ export function useTournamentSession({
 
   const handleTogglePlayerActive = async (player: Player) => {
     if (!session || !isHost || isSessionCompleted) return;
-    const nextState = !player.active;
-    const updatedPlayers = session.players.map((p) => {
-      if (player.teamId && p.teamId === player.teamId) {
-        return { ...p, active: nextState };
-      }
-      return p.id === player.id ? { ...p, active: nextState } : p;
-    });
+    const isFixed =
+      session.settings.partnerFormat === 'fixed' || Boolean(player.teamId);
+    const fixedTeam = isFixed
+      ? findFixedTeamByPlayerId(session.players, player.id)
+      : undefined;
+
+    const updatedPlayers = fixedTeam
+      ? toggleFixedTeamActive(session.players, fixedTeam.teamId)
+      : session.players.map((p) =>
+          p.id === player.id ? { ...p, active: !p.active } : p
+        );
+
     const nextSession = { ...session, players: updatedPlayers };
     setSession(nextSession);
     await syncSession(nextSession);
@@ -470,10 +482,10 @@ export function useTournamentSession({
   const handleRequestRemoveSessionEntry = (player: Player) => {
     if (!session || !isHost || isSessionCompleted) return;
     const isFixed = session.settings.partnerFormat === 'fixed';
-    const targetMembers =
-      isFixed && player.teamId
-        ? session.players.filter((p) => p.teamId === player.teamId)
-        : [player];
+    const fixedTeam = isFixed
+      ? findFixedTeamByPlayerId(session.players, player.id)
+      : undefined;
+    const targetMembers = fixedTeam ? [fixedTeam.p1, fixedTeam.p2] : [player];
     const playerIds = targetMembers.map((p) => p.id);
     const displayName = targetMembers.map((p) => p.name).join(' & ');
 
@@ -489,19 +501,24 @@ export function useTournamentSession({
       playerIds,
       displayName,
       hasScoredMatches,
-      isFixedTeam: Boolean(isFixed && player.teamId),
+      isFixedTeam: Boolean(fixedTeam),
     });
   };
 
   const handleConfirmRemoveSessionEntry = async () => {
     if (!session || !isHost || isSessionCompleted || !pendingSessionRemoval) return;
-    const { playerIds } = pendingSessionRemoval;
+    const { playerIds, isFixedTeam } = pendingSessionRemoval;
 
     pushSessionHistory(session);
 
-    const remainingPlayers = session.players.filter(
-      (p) => !playerIds.includes(p.id)
-    );
+    const fixedTeam =
+      isFixedTeam && playerIds.length > 0
+        ? findFixedTeamByPlayerId(session.players, playerIds[0])
+        : undefined;
+
+    const remainingPlayers = fixedTeam
+      ? removeFixedTeamPlayers(session.players, fixedTeam.teamId)
+      : session.players.filter((p) => !playerIds.includes(p.id));
     const updatedRounds = [...session.rounds];
 
     for (let i = 0; i < updatedRounds.length; i++) {
@@ -576,23 +593,14 @@ export function useTournamentSession({
         (s) => s.name.toLowerCase() === rawPartnerName.toLowerCase()
       );
 
-      const teamId = `team_${Date.now()}`;
-      const p1: Player = {
-        id: `p_${Date.now()}_a`,
-        name: rawName,
+      const [p1, p2] = createFixedTeamPlayers({
+        p1Name: rawName,
+        p2Name: rawPartnerName,
         dupr: validDupr,
-        active: true,
-        teamId,
-        savedId: sp1?.id,
-      };
-      const p2: Player = {
-        id: `p_${Date.now()}_b`,
-        name: rawPartnerName,
-        dupr: validDupr,
-        active: true,
-        teamId,
-        savedId: sp2?.id,
-      };
+        p1SavedId: sp1?.id,
+        p2SavedId: sp2?.id,
+      });
+
       const nextSession = {
         ...session,
         players: [...session.players, p1, p2],
@@ -672,22 +680,31 @@ export function useTournamentSession({
     if (!session || !isHost || isSessionCompleted) return;
     const p1Orig = session.players.find((p) => p.id === p1Id);
     const p2Orig = session.players.find((p) => p.id === p2Id);
+    const fixedTeam =
+      findFixedTeamByPlayerId(session.players, p1Id) ??
+      findFixedTeamByPlayerId(session.players, p2Id);
 
-    const updatedPlayers = session.players.map((p) => {
-      if (p.id === p1Id || p.id === p2Id) {
-        const nextPlayer: Player = {
-          ...p,
-          name: p.id === p1Id ? cleanP1 : cleanP2,
-        };
-        if (validDupr !== undefined) {
-          nextPlayer.dupr = validDupr;
-        } else {
-          delete nextPlayer.dupr;
-        }
-        return nextPlayer;
-      }
-      return p;
-    });
+    const updatedPlayers = fixedTeam
+      ? updateFixedTeamPlayers(session.players, fixedTeam.teamId, {
+          p1Name: fixedTeam.p1.id === p1Id ? cleanP1 : cleanP2,
+          p2Name: fixedTeam.p2.id === p2Id ? cleanP2 : cleanP1,
+          dupr: validDupr,
+        })
+      : session.players.map((p) => {
+          if (p.id === p1Id || p.id === p2Id) {
+            const nextPlayer: Player = {
+              ...p,
+              name: p.id === p1Id ? cleanP1 : cleanP2,
+            };
+            if (validDupr !== undefined) {
+              nextPlayer.dupr = validDupr;
+            } else {
+              delete nextPlayer.dupr;
+            }
+            return nextPlayer;
+          }
+          return p;
+        });
 
     if (p1Orig?.savedId || p2Orig?.savedId) {
       const nextSaved = savedPlayers.map((sp) => {

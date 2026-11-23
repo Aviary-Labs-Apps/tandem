@@ -23,6 +23,7 @@ import {
   RecentSession,
   TandemBackupPayload,
 } from '../../utils/storage';
+import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { InstallPrompt } from '../InstallPrompt';
 import { LifetimeStats, LifetimeStatsCard } from './LifetimeStatsCard';
 import { SavedRosterDrawer } from './SavedRosterDrawer';
@@ -117,6 +118,10 @@ export function LandingView({
     onImportBackup(payload, mode);
     setBackupNotice(mode === 'merge' ? 'Backup merged' : 'Backup restored');
   };
+
+  const draftTeamCount = savedDraftSetup
+    ? groupPlayersIntoFixedTeams(savedDraftSetup.draftPlayers).length
+    : 0;
 
   return (
     <>
@@ -227,8 +232,8 @@ export function LandingView({
                       </div>
                       <div className="text-xs text-zinc-400">
                         {savedDraftSetup.settings.partnerFormat === 'fixed'
-                          ? `${Math.floor(savedDraftSetup.draftPlayers.length / 2)} team${
-                              Math.floor(savedDraftSetup.draftPlayers.length / 2) === 1 ? '' : 's'
+                          ? `${draftTeamCount} team${
+                              draftTeamCount === 1 ? '' : 's'
                             }`
                           : `${savedDraftSetup.draftPlayers.length} player${
                               savedDraftSetup.draftPlayers.length === 1 ? '' : 's'

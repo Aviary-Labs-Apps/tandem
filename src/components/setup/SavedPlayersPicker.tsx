@@ -16,6 +16,7 @@ import {
   MeProfile,
   parseOptionalDupr,
 } from '../../utils/storage';
+import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 
 interface SavedPlayersPickerProps {
   isFixed: boolean;
@@ -65,23 +66,17 @@ export function SavedPlayersPicker({
   const [editPairP2, setEditPairP2] = useState('');
   const [editPairDupr, setEditPairDupr] = useState('');
 
-  const draftTeams = useMemo(() => {
-    const teams: Array<{ p1Name: string; p2Name: string }> = [];
-    for (let i = 0; i + 1 < draftPlayers.length; i += 2) {
-      teams.push({
-        p1Name: draftPlayers[i].name,
-        p2Name: draftPlayers[i + 1].name,
-      });
-    }
-    return teams;
-  }, [draftPlayers]);
+  const draftTeams = useMemo(
+    () => groupPlayersIntoFixedTeams(draftPlayers),
+    [draftPlayers]
+  );
 
   const availableSavedPairs = useMemo(() => {
     if (!isFixed) return [];
     return savedPairs.filter(
       (pair) =>
         !draftTeams.some((t) =>
-          isSamePairNames(t.p1Name, t.p2Name, pair.p1Name, pair.p2Name)
+          isSamePairNames(t.p1.name, t.p2.name, pair.p1Name, pair.p2Name)
         )
     );
   }, [isFixed, savedPairs, draftTeams]);

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
-import { Player, SavedPair, SavedPlayer } from '../../types';
+import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
 import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
+import { createFixedTeamId, createFixedTeamPlayers } from '../../utils/teams';
 
 interface DraftRosterEditorProps {
   isFixed: boolean;
   draftPlayers: Player[];
-  draftFixedTeams: Array<{ teamId: string; p1: Player; p2: Player }>;
+  draftFixedTeams: FixedTeam[];
   savedPlayers: SavedPlayer[];
   savedPairs: SavedPair[];
   draftMePlayerId: string | null;
@@ -89,7 +90,6 @@ export function DraftRosterEditor({
       pendingScrollToBottomRef.current = true;
       requestAnimationFrame(scrollRosterToBottom);
 
-      // Fallback after the 200ms row expansion finishes (e.g. if reduced-motion skips animation)
       const timer = window.setTimeout(() => {
         if (pendingScrollToBottomRef.current) {
           pendingScrollToBottomRef.current = false;
@@ -131,25 +131,15 @@ export function DraftRosterEditor({
         (s) => s.name.toLowerCase() === trimmedPartner.toLowerCase()
       );
 
-      const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      onAddPlayers([
-        {
-          id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
-          name: trimmed,
+      onAddPlayers(
+        createFixedTeamPlayers({
+          p1Name: trimmed,
+          p2Name: trimmedPartner,
           dupr: validDupr,
-          active: true,
-          teamId,
-          savedId: existingSp1?.id,
-        },
-        {
-          id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
-          name: trimmedPartner,
-          dupr: validDupr,
-          active: true,
-          teamId,
-          savedId: existingSp2?.id,
-        },
-      ]);
+          p1SavedId: existingSp1?.id,
+          p2SavedId: existingSp2?.id,
+        })
+      );
       onClearInputs();
       nameInputRef.current?.focus();
       return;
@@ -199,24 +189,15 @@ export function DraftRosterEditor({
           const sp2 = savedPlayers.find(
             (s) => s.name.toLowerCase() === parts[1].toLowerCase()
           );
-          const teamId = `team_${Date.now()}_${i}`;
           parsedPairs.push(
-            {
-              id: `p_${Date.now()}_${i}_a`,
-              name: parts[0],
+            ...createFixedTeamPlayers({
+              p1Name: parts[0],
+              p2Name: parts[1],
               dupr: duprVal,
-              active: true,
-              teamId,
-              savedId: sp1?.id,
-            },
-            {
-              id: `p_${Date.now()}_${i}_b`,
-              name: parts[1],
-              dupr: duprVal,
-              active: true,
-              teamId,
-              savedId: sp2?.id,
-            }
+              p1SavedId: sp1?.id,
+              p2SavedId: sp2?.id,
+              teamId: createFixedTeamId(String(i)),
+            })
           );
         }
       });
@@ -268,11 +249,11 @@ export function DraftRosterEditor({
     nameInputRef.current?.focus();
   };
 
-  const handleStartEditFixedTeam = (teamId: string, p1: Player, p2: Player) => {
-    setEditingDraftId(teamId);
-    setEditDraftName(p1.name);
-    setEditDraftPartnerName(p2.name);
-    setEditDraftDupr(p1.dupr !== undefined ? p1.dupr.toString() : '');
+  const handleStartEditFixedTeam = (team: FixedTeam) => {
+    setEditingDraftId(team.teamId);
+    setEditDraftName(team.p1.name);
+    setEditDraftPartnerName(team.p2.name);
+    setEditDraftDupr(team.dupr !== undefined ? team.dupr.toString() : '');
   };
 
   const handleSaveEditFixedTeam = (e: React.FormEvent) => {
@@ -290,6 +271,10 @@ export function DraftRosterEditor({
     setEditingDraftId(null);
     nameInputRef.current?.focus();
   };
+
+  const hasEntries = isFixed
+    ? draftFixedTeams.length > 0
+    : draftPlayers.length > 0;
 
   return (
     <div className="space-y-3">
@@ -401,7 +386,7 @@ export function DraftRosterEditor({
       )}
 
       {/* Animated Auto-Scrolling Roster List */}
-      {draftPlayers.length === 0 ? (
+      {!hasEntries ? (
         <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-white/10 bg-zinc-950/40">
           <p className="text-sm text-zinc-400">
             {isFixed ? (
@@ -501,10 +486,10 @@ export function DraftRosterEditor({
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.2 }}
                       onAnimationComplete={() => {
-                        const isLastItem = isFixed
-                          ? idx === draftFixedTeams.length - 1
-                          : idx === draftPlayers.length - 1;
-                        if (isLastItem && pendingScrollToBottomRef.current) {
+                        if (
+                          idx === draftFixedTeams.length - 1 &&
+                          pendingScrollToBottomRef.current
+                        ) {
                           pendingScrollToBottomRef.current = false;
                           scrollRosterToBottom();
                         }
@@ -518,9 +503,9 @@ export function DraftRosterEditor({
                         <span className="font-medium text-zinc-100 truncate">
                           {team.p1.name} &amp; {team.p2.name}
                         </span>
-                        {team.p1.dupr && (
+                        {team.dupr !== undefined && (
                           <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
-                            {team.p1.dupr.toFixed(2)}
+                            {team.dupr.toFixed(2)}
                           </span>
                         )}
                       </div>
@@ -531,7 +516,7 @@ export function DraftRosterEditor({
                             onToggleSaveFixedPair(
                               team.p1.name,
                               team.p2.name,
-                              team.p1.dupr
+                              team.dupr
                             )
                           }
                           className={`p-1.5 rounded-full transition cursor-pointer ${
@@ -553,9 +538,7 @@ export function DraftRosterEditor({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            handleStartEditFixedTeam(team.teamId, team.p1, team.p2)
-                          }
+                          onClick={() => handleStartEditFixedTeam(team)}
                           className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
                           title="Edit team"
                         >
@@ -634,10 +617,10 @@ export function DraftRosterEditor({
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.2 }}
                       onAnimationComplete={() => {
-                        const isLastItem = isFixed
-                          ? idx === draftFixedTeams.length - 1
-                          : idx === draftPlayers.length - 1;
-                        if (isLastItem && pendingScrollToBottomRef.current) {
+                        if (
+                          idx === draftPlayers.length - 1 &&
+                          pendingScrollToBottomRef.current
+                        ) {
                           pendingScrollToBottomRef.current = false;
                           scrollRosterToBottom();
                         }

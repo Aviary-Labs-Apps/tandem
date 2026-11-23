@@ -11,6 +11,12 @@ import {
   persistDraftSetup,
   RecentSession,
 } from './utils/storage';
+import {
+  createFixedTeamId,
+  findFixedTeamById,
+  groupPlayersIntoFixedTeams,
+  updateFixedTeamPlayers,
+} from './utils/teams';
 import { ShareSessionModal } from './components/modals/ShareSessionModal';
 import { EndSessionModal } from './components/modals/EndSessionModal';
 import { ScoreOverrideModal } from './components/modals/ScoreOverrideModal';
@@ -230,12 +236,7 @@ export default function App() {
         let mappedTeamId: string | undefined;
         if (clonedSettings.partnerFormat === 'fixed' && p.teamId) {
           if (!teamIdMap.has(p.teamId)) {
-            teamIdMap.set(
-              p.teamId,
-              `team_${Date.now()}_${teamIdMap.size}_${Math.random()
-                .toString(36)
-                .slice(2, 5)}`
-            );
+            teamIdMap.set(p.teamId, createFixedTeamId(String(teamIdMap.size)));
           }
           mappedTeamId = teamIdMap.get(p.teamId);
         }
@@ -325,9 +326,14 @@ export default function App() {
   };
 
   const handleStartRoundRobin = async () => {
-    if (draftPlayers.length < 4) {
+    const isFixed = settings.partnerFormat === 'fixed';
+    const hasEnoughEntries = isFixed
+      ? groupPlayersIntoFixedTeams(draftPlayers).length >= 2
+      : draftPlayers.length >= 4;
+
+    if (!hasEnoughEntries) {
       setError(
-        settings.partnerFormat === 'fixed'
+        isFixed
           ? 'Add at least 2 fixed teams (4 players) to start.'
           : 'Add at least 4 players to start a doubles round robin.'
       );
@@ -585,40 +591,46 @@ export default function App() {
             }
           }}
           onUpdateFixedTeam={(teamId, cleanP1, cleanP2, validDupr) => {
-            let memberIndex = 0;
-            let p1SavedId: string | undefined;
-            let p2SavedId: string | undefined;
-
+            const targetTeam = findFixedTeamById(draftPlayers, teamId);
             setDraftPlayers((prev) =>
-              prev.map((p) => {
-                if (p.teamId !== teamId) return p;
-                const isFirst = memberIndex === 0;
-                memberIndex++;
-                if (isFirst) p1SavedId = p.savedId;
-                else p2SavedId = p.savedId;
-                return {
-                  ...p,
-                  name: isFirst ? cleanP1 : cleanP2,
-                  dupr: validDupr,
-                };
+              updateFixedTeamPlayers(prev, teamId, {
+                p1Name: cleanP1,
+                p2Name: cleanP2,
+                dupr: validDupr,
               })
             );
 
-            if (p1SavedId) {
-              handleUpdateSavedPlayerRecord(
-                p1SavedId,
-                cleanP1,
-                validDupr,
-                setDraftPlayers
-              );
-            }
-            if (p2SavedId) {
-              handleUpdateSavedPlayerRecord(
-                p2SavedId,
-                cleanP2,
-                validDupr,
-                setDraftPlayers
-              );
+            if (targetTeam) {
+              if (draftMePlayerId === targetTeam.p1.id) {
+                updateMeProfile({
+                  name: cleanP1,
+                  dupr: validDupr,
+                  savedId: targetTeam.p1.savedId,
+                });
+              } else if (draftMePlayerId === targetTeam.p2.id) {
+                updateMeProfile({
+                  name: cleanP2,
+                  dupr: validDupr,
+                  savedId: targetTeam.p2.savedId,
+                });
+              }
+
+              if (targetTeam.p1.savedId) {
+                handleUpdateSavedPlayerRecord(
+                  targetTeam.p1.savedId,
+                  cleanP1,
+                  validDupr,
+                  setDraftPlayers
+                );
+              }
+              if (targetTeam.p2.savedId) {
+                handleUpdateSavedPlayerRecord(
+                  targetTeam.p2.savedId,
+                  cleanP2,
+                  validDupr,
+                  setDraftPlayers
+                );
+              }
             }
           }}
           onRemoveRotatingPlayer={(player, linkedSavedId, isMe) => {

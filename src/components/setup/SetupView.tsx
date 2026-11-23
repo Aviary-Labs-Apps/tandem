@@ -14,6 +14,11 @@ import {
   MeProfile,
   parseOptionalDupr,
 } from '../../utils/storage';
+import {
+  createFixedTeamPlayers,
+  groupPlayersIntoFixedTeams,
+  removeFixedTeamPlayers,
+} from '../../utils/teams';
 import { FormatAccordion } from './FormatAccordion';
 import { SavedPlayersPicker } from './SavedPlayersPicker';
 import { DraftRosterEditor } from './DraftRosterEditor';
@@ -105,20 +110,16 @@ export function SetupView({
   const isFixed = settings.partnerFormat === 'fixed';
   const isKotc = settings.mode === 'king_of_the_court';
 
-  const draftFixedTeams = useMemo(() => {
-    const teams: Array<{ teamId: string; p1: Player; p2: Player }> = [];
-    for (let i = 0; i + 1 < draftPlayers.length; i += 2) {
-      teams.push({
-        teamId: draftPlayers[i].teamId || `t_${i}`,
-        p1: draftPlayers[i],
-        p2: draftPlayers[i + 1],
-      });
-    }
-    return teams;
-  }, [draftPlayers]);
+  const draftFixedTeams = useMemo(
+    () => groupPlayersIntoFixedTeams(draftPlayers),
+    [draftPlayers]
+  );
 
   const neededPlayers = Math.max(0, 4 - draftPlayers.length);
   const neededTeams = Math.max(0, 2 - draftFixedTeams.length);
+  const canStart = isFixed
+    ? draftFixedTeams.length >= 2
+    : draftPlayers.length >= 4;
 
   const handleQuickAddSavedPair = (pair: SavedPair) => {
     if (!isFixed) return;
@@ -132,7 +133,6 @@ export function SetupView({
     );
     if (alreadyAdded) return;
 
-    const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const sp1 = savedPlayers.find(
       (item) => item.name.trim().toLowerCase() === pair.p1Name.trim().toLowerCase()
     );
@@ -140,35 +140,22 @@ export function SetupView({
       (item) => item.name.trim().toLowerCase() === pair.p2Name.trim().toLowerCase()
     );
 
-    const p1Id = `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`;
-    const p2Id = `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`;
+    const [p1, p2] = createFixedTeamPlayers({
+      p1Name: pair.p1Name,
+      p2Name: pair.p2Name,
+      dupr: pair.dupr ?? sp1?.dupr ?? sp2?.dupr,
+      p1SavedId: sp1?.id,
+      p2SavedId: sp2?.id,
+    });
 
-    onDraftPlayersChange((prev) => [
-      ...prev,
-      {
-        id: p1Id,
-        name: pair.p1Name,
-        dupr: pair.dupr ?? sp1?.dupr,
-        active: true,
-        teamId,
-        savedId: sp1?.id,
-      },
-      {
-        id: p2Id,
-        name: pair.p2Name,
-        dupr: pair.dupr ?? sp2?.dupr,
-        active: true,
-        teamId,
-        savedId: sp2?.id,
-      },
-    ]);
+    onDraftPlayersChange((prev) => [...prev, p1, p2]);
 
     if (!draftMePlayerId && meProfile) {
       const meLower = meProfile.name.trim().toLowerCase();
       if (pair.p1Name.trim().toLowerCase() === meLower) {
-        onDraftMePlayerIdChange(p1Id);
+        onDraftMePlayerIdChange(p1.id);
       } else if (pair.p2Name.trim().toLowerCase() === meLower) {
-        onDraftMePlayerIdChange(p2Id);
+        onDraftMePlayerIdChange(p2.id);
       }
     }
   };
@@ -187,33 +174,20 @@ export function SetupView({
         !newPartnerName.trim() &&
         newName.trim().toLowerCase() !== meProfile.name.trim().toLowerCase()
       ) {
-        const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         const firstSaved = savedPlayers.find(
           (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
         );
         const teamDupr = parseOptionalDupr(newDupr) ?? meProfile.dupr;
-        const mePlayerId = `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`;
+        const [p1, p2] = createFixedTeamPlayers({
+          p1Name: newName.trim(),
+          p2Name: meProfile.name,
+          dupr: teamDupr,
+          p1SavedId: firstSaved?.id,
+          p2SavedId: meProfile.savedId,
+        });
 
-        onDraftPlayersChange((prev) => [
-          ...prev,
-          {
-            id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
-            name: newName.trim(),
-            dupr: firstSaved?.dupr ?? teamDupr,
-            active: true,
-            teamId,
-            savedId: firstSaved?.id,
-          },
-          {
-            id: mePlayerId,
-            name: meProfile.name,
-            dupr: meProfile.dupr ?? teamDupr,
-            active: true,
-            teamId,
-            savedId: meProfile.savedId,
-          },
-        ]);
-        onDraftMePlayerIdChange(mePlayerId);
+        onDraftPlayersChange((prev) => [...prev, p1, p2]);
+        onDraftMePlayerIdChange(p2.id);
         setNewName('');
         setNewPartnerName('');
         setNewDupr('');
@@ -250,31 +224,19 @@ export function SetupView({
         return;
       }
       if (!newPartnerName.trim() && newName.trim().toLowerCase() !== sp.name.toLowerCase()) {
-        const teamId = `team_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         const firstSaved = savedPlayers.find(
           (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
         );
         const teamDupr = parseOptionalDupr(newDupr) ?? sp.dupr;
+        const [p1, p2] = createFixedTeamPlayers({
+          p1Name: newName.trim(),
+          p2Name: sp.name,
+          dupr: teamDupr,
+          p1SavedId: firstSaved?.id,
+          p2SavedId: sp.id,
+        });
 
-        onDraftPlayersChange((prev) => [
-          ...prev,
-          {
-            id: `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`,
-            name: newName.trim(),
-            dupr: firstSaved?.dupr ?? teamDupr,
-            active: true,
-            teamId,
-            savedId: firstSaved?.id,
-          },
-          {
-            id: `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
-            name: sp.name,
-            dupr: sp.dupr ?? teamDupr,
-            active: true,
-            teamId,
-            savedId: sp.id,
-          },
-        ]);
+        onDraftPlayersChange((prev) => [...prev, p1, p2]);
         setNewName('');
         setNewPartnerName('');
         setNewDupr('');
@@ -508,9 +470,7 @@ export function SetupView({
             onUpdateRotatingPlayer={onUpdateRotatingPlayer}
             onUpdateFixedTeam={onUpdateFixedTeam}
             onRemoveFixedTeam={(teamId) =>
-              onDraftPlayersChange((prev) =>
-                prev.filter((item) => item.teamId !== teamId)
-              )
+              onDraftPlayersChange((prev) => removeFixedTeamPlayers(prev, teamId))
             }
             onRemoveRotatingPlayer={onRemoveRotatingPlayer}
             onToggleManualSavePlayer={onToggleManualSavePlayer}
@@ -520,10 +480,10 @@ export function SetupView({
 
           {/* Primary Pill CTA */}
           <motion.button
-            whileHover={{ scale: draftPlayers.length >= 4 ? 1.01 : 1 }}
-            whileTap={{ scale: draftPlayers.length >= 4 ? 0.98 : 1 }}
+            whileHover={{ scale: canStart ? 1.01 : 1 }}
+            whileTap={{ scale: canStart ? 0.98 : 1 }}
             type="button"
-            disabled={loading || draftPlayers.length < 4}
+            disabled={loading || !canStart}
             onClick={onStartRoundRobin}
             className="w-full py-4 px-6 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:hover:bg-lime-400 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center gap-2 transition cursor-pointer"
           >

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, CheckCircle2, Eye, Share2, ShieldCheck } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
 import { LeaderboardRow } from '../../engine/matchmaker';
 import { springSmooth } from '../../constants/ui';
 import { getEffectiveMatchStatus } from '../../utils/scoring';
+import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { PendingScoreOverride } from '../modals/ScoreOverrideModal';
 import { ShareResultsModal } from '../modals/ShareResultsModal';
 import { BugReportButton } from '../BugReportButton';
@@ -124,6 +125,11 @@ export function SessionView({
   const isEndlessSession =
     session.settings.roundMode === 'endless' || isKotcSession;
 
+  const fixedTeams = useMemo(
+    () => (isFixedSession ? groupPlayersIntoFixedTeams(session.players) : []),
+    [isFixedSession, session.players]
+  );
+
   const hasCompletedGames = leaderboard.some((row) => row.gamesPlayed > 0);
   const allScheduledMatchesFinal =
     !isEndlessSession &&
@@ -138,13 +144,16 @@ export function SessionView({
     );
   const isSessionFinished = isCompleted || allScheduledMatchesFinal;
 
+  const activeTeamsCount = fixedTeams.filter((t) => t.active).length;
+  const activePlayersCount = session.players.filter((p) => p.active).length;
+
   const tabs = [
     { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
     { id: 'standings' as const, label: 'Leaderboard' },
     {
       id: 'players' as const,
       label: isFixedSession
-        ? `Teams (${Math.floor(session.players.length / 2)})`
+        ? `Teams (${fixedTeams.length})`
         : `Players (${session.players.length})`,
     },
   ];
@@ -203,8 +212,10 @@ export function SessionView({
                 <span className="text-zinc-600">•</span>
                 <span>
                   {isFixedSession
-                    ? `${Math.floor(session.players.filter((p) => p.active).length / 2)} active teams`
-                    : `${session.players.filter((p) => p.active).length} active`}
+                    ? `${activeTeamsCount} active team${
+                        activeTeamsCount === 1 ? '' : 's'
+                      }`
+                    : `${activePlayersCount} active`}
                 </span>
                 {isKotcSession && (
                   <>
