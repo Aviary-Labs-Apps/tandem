@@ -16,13 +16,15 @@ Tandem is built around frictionless play without the need for accounts and not g
 
 * **Live Leaderboard & Dynamic Roster:** Track wins, losses, win percentage, and point differential while bulk-pasting rosters, managing active/resting players, or adding late arrivals mid-session.
 
-* **Career Stats, Saved Regulars & Share Cards:** Save frequent players locally, mark a "Me" profile with customizable highlighted metrics across 11 lifetime stats, export PNG share cards for session results or career stats, and auto-save in-progress setup drafts.
+* **Career Stats, Saved Roster & Share Cards:** Save frequent players and fixed pairs locally, mark a "Me" profile with customizable highlighted metrics across 11 lifetime stats, export PNG share cards for session results or career stats, and auto-save in-progress setup drafts.
+
+* **Reusable Match Templates & Local Backups:** Save session settings (with or without rosters) from setup, active rooms, or recent sessions for one-tap reuse, and export or restore local data as JSON.
 
 ## Tech Stack
 
 * **Frontend:** React, TypeScript, Tailwind CSS, Motion, Lucide Icons, and HTML5 Canvas (for PNG share card generation).
 
-* **Database & Persistence:** Firebase Cloud Firestore (real-time room sync and automatic TTL cleanup) and browser `localStorage` (saved players, career stats, and draft sessions).
+* **Database & Persistence:** Firebase Cloud Firestore (real-time room sync and automatic TTL cleanup) and browser `localStorage` (saved players, templates, career stats, and draft sessions).
 
 * **Deployment & Domain:** Cloudflare (`tandemrr.com`).
 
