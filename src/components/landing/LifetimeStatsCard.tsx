@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Pencil,
   Share2,
   UserCheck,
   UserMinus,
+  X,
 } from 'lucide-react';
 import { LifetimeStats } from '../../constants/careerStats';
 import { easeApple } from '../../constants/ui';
@@ -16,6 +19,24 @@ import { CareerStatKey, DEFAULT_HIGHLIGHTED_STATS } from '../../utils/storage';
 import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
 
 export type { LifetimeStats };
+
+const EMPTY_LIFETIME_STATS: LifetimeStats = {
+  wins: 0,
+  losses: 0,
+  games: 0,
+  winPct: 0,
+  pointDiff: 0,
+  avgPointDiff: 0,
+  pointsFor: 0,
+  sessionsCount: 0,
+  firstPlaceFinishes: 0,
+  podiumFinishes: 0,
+  clutchWins: 0,
+  clutchGames: 0,
+  clutchWinPct: null,
+  currentStreak: 0,
+  bestStreak: 0,
+};
 
 const CAREER_STAT_OPTIONS: {
   key: CareerStatKey;
@@ -63,71 +84,88 @@ export function LifetimeStatsCard() {
     );
   }, [canonicalMePlayer?.name, canonicalMePlayer?.dupr]);
 
-  if (!canonicalMePlayer || !resolvedMeProfile || !lifetimeMeStats) return null;
+  if (!canonicalMePlayer || !resolvedMeProfile) return null;
+
+  const activeStats = lifetimeMeStats ?? EMPTY_LIFETIME_STATS;
 
   const visibleKeys: CareerStatKey[] =
     highlightedStats.length > 0 ? highlightedStats : DEFAULT_HIGHLIGHTED_STATS;
 
+  const handleRemoveFeaturedStat = (key: CareerStatKey) => {
+    if (visibleKeys.length <= 1) return;
+    updateHighlightedStats(visibleKeys.filter((k) => k !== key));
+  };
+
   const handleToggleStat = (key: CareerStatKey) => {
     if (visibleKeys.includes(key)) {
-      if (visibleKeys.length <= 1) return;
-      updateHighlightedStats(visibleKeys.filter((k) => k !== key));
+      handleRemoveFeaturedStat(key);
       return;
     }
     if (visibleKeys.length >= 3) return;
     updateHighlightedStats([...visibleKeys, key]);
   };
 
+  const handleMoveFeaturedStat = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= visibleKeys.length) return;
+    const next = [...visibleKeys];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    updateHighlightedStats(next);
+  };
+
   const formatStatValue = (key: CareerStatKey): string => {
     switch (key) {
       case 'record':
-        return `${lifetimeMeStats.wins}-${lifetimeMeStats.losses}`;
+        return `${activeStats.wins}-${activeStats.losses}`;
       case 'winPct':
-        return `${lifetimeMeStats.winPct}%`;
+        return `${activeStats.winPct}%`;
       case 'pointDiff':
-        return lifetimeMeStats.pointDiff > 0
-          ? `+${lifetimeMeStats.pointDiff}`
-          : `${lifetimeMeStats.pointDiff}`;
+        return activeStats.pointDiff > 0
+          ? `+${activeStats.pointDiff}`
+          : `${activeStats.pointDiff}`;
       case 'firstPlace':
-        return `${lifetimeMeStats.firstPlaceFinishes}`;
+        return `${activeStats.firstPlaceFinishes}`;
       case 'podiums':
-        return `${lifetimeMeStats.podiumFinishes}`;
+        return `${activeStats.podiumFinishes}`;
       case 'sessions':
-        return `${lifetimeMeStats.sessionsCount}`;
+        return `${activeStats.sessionsCount}`;
       case 'avgPointDiff':
-        return lifetimeMeStats.avgPointDiff > 0
-          ? `+${lifetimeMeStats.avgPointDiff.toFixed(1)}`
-          : lifetimeMeStats.avgPointDiff.toFixed(1);
+        return activeStats.avgPointDiff > 0
+          ? `+${activeStats.avgPointDiff.toFixed(1)}`
+          : activeStats.avgPointDiff.toFixed(1);
       case 'clutchWinPct':
-        return lifetimeMeStats.clutchWinPct !== null
-          ? `${lifetimeMeStats.clutchWinPct}%`
+        return activeStats.clutchWinPct !== null
+          ? `${activeStats.clutchWinPct}%`
           : '—';
       case 'currentStreak':
-        return lifetimeMeStats.currentStreak > 0
-          ? `W${lifetimeMeStats.currentStreak}`
+        return activeStats.currentStreak > 0
+          ? `W${activeStats.currentStreak}`
           : '0';
       case 'bestStreak':
-        return `${lifetimeMeStats.bestStreak}`;
+        return `${activeStats.bestStreak}`;
       case 'pointsFor':
-        return `${lifetimeMeStats.pointsFor}`;
+        return `${activeStats.pointsFor}`;
     }
   };
 
   const getValueColor = (key: CareerStatKey): string => {
     if (key === 'winPct') {
-      return lifetimeMeStats.winPct >= 50 ? 'text-lime-400' : 'text-zinc-200';
+      return activeStats.games > 0 && activeStats.winPct >= 50
+        ? 'text-lime-400'
+        : 'text-zinc-200';
     }
     if (key === 'pointDiff') {
-      if (lifetimeMeStats.pointDiff > 0) return 'text-lime-400';
-      if (lifetimeMeStats.pointDiff < 0) return 'text-rose-400';
+      if (activeStats.pointDiff > 0) return 'text-lime-400';
+      if (activeStats.pointDiff < 0) return 'text-rose-400';
       return 'text-zinc-200';
     }
     if (key === 'avgPointDiff') {
-      if (lifetimeMeStats.avgPointDiff > 0) return 'text-lime-400';
-      if (lifetimeMeStats.avgPointDiff < 0) return 'text-rose-400';
+      if (activeStats.avgPointDiff > 0) return 'text-lime-400';
+      if (activeStats.avgPointDiff < 0) return 'text-rose-400';
       return 'text-zinc-200';
     }
-    if (key === 'currentStreak' && lifetimeMeStats.currentStreak > 0) {
+    if (key === 'currentStreak' && activeStats.currentStreak > 0) {
       return 'text-lime-400';
     }
     return 'text-zinc-100';
@@ -252,7 +290,7 @@ export function LifetimeStatsCard() {
           })}
         </div>
 
-        {/* Expandable Edit Drawer: Profile Details + Stat Selection + Unmark */}
+        {/* Expandable Edit Drawer: Profile Details + Featured Order/Remove + Stat Selection + Unmark */}
         <AnimatePresence>
           {isEditing && (
             <motion.div
@@ -306,11 +344,84 @@ export function LifetimeStatsCard() {
                   </div>
                 </div>
 
+                {/* Featured Slot Order & Quick Remove (1-3 Slots) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Featured Order
+                    </span>
+                    <span className="text-[11px] font-mono text-zinc-400">
+                      {visibleKeys.length}/3 slots
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {visibleKeys.map((key, index) => {
+                      const meta = CAREER_STAT_OPTIONS.find(
+                        (opt) => opt.key === key
+                      );
+                      const canRemove = visibleKeys.length > 1;
+                      return (
+                        <div
+                          key={key}
+                          className="bg-zinc-950/90 border border-lime-400/35 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
+                        >
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="text-[10px] font-mono text-lime-400 shrink-0">
+                              {index + 1}.
+                            </span>
+                            <span className="text-xs font-semibold text-zinc-100 truncate">
+                              {meta?.shortLabel ?? key}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => handleMoveFeaturedStat(index, -1)}
+                              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              aria-label={`Move ${meta?.shortLabel ?? key} left`}
+                              title="Move left"
+                            >
+                              <ChevronLeft className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === visibleKeys.length - 1}
+                              onClick={() => handleMoveFeaturedStat(index, 1)}
+                              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              aria-label={`Move ${meta?.shortLabel ?? key} right`}
+                              title="Move right"
+                            >
+                              <ChevronRight className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canRemove}
+                              onClick={() => handleRemoveFeaturedStat(key)}
+                              className="p-1 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              aria-label={`Remove ${meta?.shortLabel ?? key} from featured stats`}
+                              title={
+                                canRemove
+                                  ? 'Remove from featured stats'
+                                  : 'Keep at least 1 featured stat'
+                              }
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Highlighted Metrics Picker */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                      Highlighted Metrics
+                      All Metrics
                     </span>
                     <span className="text-[11px] font-mono text-zinc-400">
                       {visibleKeys.length}/3 selected
@@ -324,24 +435,51 @@ export function LifetimeStatsCard() {
                         (!selected && visibleKeys.length >= 3) ||
                         (selected && visibleKeys.length <= 1);
                       return (
-                        <button
+                        <div
                           key={opt.key}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => handleToggleStat(opt.key)}
-                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border text-left transition-all cursor-pointer ${
+                          className={`flex items-center justify-between gap-1 rounded-xl border text-xs font-medium transition-all ${
                             selected
                               ? 'bg-lime-400/15 border-lime-400/50 text-lime-200'
                               : disabled
-                                ? 'bg-zinc-950/40 border-white/5 text-zinc-600 cursor-not-allowed'
+                                ? 'bg-zinc-950/40 border-white/5 text-zinc-600'
                                 : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/20'
                           }`}
                         >
-                          <span className="truncate">{opt.label}</span>
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => handleToggleStat(opt.key)}
+                            className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left ${
+                              disabled
+                                ? 'cursor-not-allowed'
+                                : 'cursor-pointer'
+                            }`}
+                          >
+                            <span className="truncate">{opt.label}</span>
+                            {!selected && (
+                              <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                                +
+                              </span>
+                            )}
+                          </button>
+
                           {selected && (
-                            <Check className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                            <button
+                              type="button"
+                              disabled={visibleKeys.length <= 1}
+                              onClick={() => handleRemoveFeaturedStat(opt.key)}
+                              className="pr-2 py-1.5 text-lime-300 hover:text-rose-400 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
+                              aria-label={`Remove ${opt.label}`}
+                              title={
+                                visibleKeys.length > 1
+                                  ? `Remove ${opt.label}`
+                                  : 'Keep at least 1 featured stat'
+                              }
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
