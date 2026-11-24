@@ -1,460 +1,350 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  GripVertical,
-  Pencil,
-  Plus,
-  Share2,
-  User,
+  UserCheck,
   UserMinus,
-  X,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Share2,
+  Pencil,
 } from 'lucide-react';
 import {
-  ALL_CAREER_STATS,
+  LifetimeStatKey,
   LifetimeStats,
-  STAT_META_MAP,
-} from '../../constants/careerStats';
+  ALL_LIFETIME_STAT_KEYS,
+  LIFETIME_STAT_META,
+} from '../../types';
 import { easeApple } from '../../constants/ui';
+import { ShareCardModal } from '../share/ShareCardModal';
 import { useLocalProfileContext } from '../../context/LocalProfileContext';
-import { CareerStatKey } from '../../utils/storage';
-import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
-import { InlinePlayerEditForm } from '../shared/InlineRosterEditForms';
 
-export type { LifetimeStats };
+interface LifetimeStatsCardProps {
+  stats: LifetimeStats;
+  highlightedStats: LifetimeStatKey[];
+  onToggleStat: (key: LifetimeStatKey) => void;
+  onUnmarkMe: () => void;
+}
 
-export function LifetimeStatsCard() {
-  const {
-    resolvedMeProfile: meProfile,
-    lifetimeMeStats: stats,
-    highlightedStats,
-    updateHighlightedStats,
-    setShowUnmarkMeModal,
-    handleUpdateMeProfile,
-  } = useLocalProfileContext();
-
-  const [showShareModal, setShowShareModal] = useState(false);
+export function LifetimeStatsCard({
+  stats,
+  highlightedStats,
+  onToggleStat,
+  onUnmarkMe,
+}: LifetimeStatsCardProps) {
+  const { mePlayer, handleUpdateMeProfile } = useLocalProfileContext();
   const [isEditing, setIsEditing] = useState(false);
-  const [pendingReplaceKey, setPendingReplaceKey] =
-    useState<CareerStatKey | null>(null);
-  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [editName, setEditName] = useState(mePlayer?.name || '');
+  const [editRating, setEditRating] = useState(
+    mePlayer?.rating !== undefined ? String(mePlayer.rating) : ''
+  );
+  const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    if (!meProfile) {
-      setIsEditing(false);
-      setShowShareModal(false);
-      setPendingReplaceKey(null);
-    }
-  }, [meProfile]);
-
-  const handleToggleEditor = () => {
-    if (!meProfile) return;
-    if (isEditing) {
-      setIsEditing(false);
-      setPendingReplaceKey(null);
-      setDraggedIdx(null);
-      setDragOverIdx(null);
-      return;
-    }
-    setPendingReplaceKey(null);
-    setIsEditing(true);
-  };
-
-  const handleRemoveHighlighted = (keyToRemove: CareerStatKey) => {
-    updateHighlightedStats(
-      highlightedStats.filter((key) => key !== keyToRemove)
+    setEditName(mePlayer?.name || '');
+    setEditRating(
+      mePlayer?.rating !== undefined ? String(mePlayer.rating) : ''
     );
-    if (pendingReplaceKey) {
-      setPendingReplaceKey(null);
+  }, [mePlayer?.name, mePlayer?.rating]);
+
+  if (!mePlayer) return null;
+
+  const visibleKeys =
+    highlightedStats.length > 0
+      ? highlightedStats
+      : (['record', 'winRate', 'pointDiff'] as LifetimeStatKey[]);
+
+  const formatStatValue = (key: LifetimeStatKey): string => {
+    switch (key) {
+      case 'record':
+        return `${stats.wins}-${stats.losses}`;
+      case 'winRate':
+        return stats.gamesPlayed > 0
+          ? `${Math.round((stats.wins / stats.gamesPlayed) * 100)}%`
+          : '0%';
+      case 'pointDiff':
+        return stats.pointDiff > 0
+          ? `+${stats.pointDiff}`
+          : `${stats.pointDiff}`;
+      case 'gamesPlayed':
+        return `${stats.gamesPlayed}`;
+      case 'sessionsPlayed':
+        return `${stats.sessionsPlayed}`;
+      case 'pointsFor':
+        return `${stats.pointsFor}`;
+      case 'pointsAgainst':
+        return `${stats.pointsAgainst}`;
+      case 'avgPointsFor':
+        return stats.gamesPlayed > 0
+          ? (stats.pointsFor / stats.gamesPlayed).toFixed(1)
+          : '0.0';
+      case 'avgPointsAgainst':
+        return stats.gamesPlayed > 0
+          ? (stats.pointsAgainst / stats.gamesPlayed).toFixed(1)
+          : '0.0';
+      case 'currentStreak': {
+        if (stats.currentStreak > 0) return `W${stats.currentStreak}`;
+        if (stats.currentStreak < 0)
+          return `L${Math.abs(stats.currentStreak)}`;
+        return '-';
+      }
+      case 'bestWinStreak':
+        return `${stats.bestWinStreak}`;
+      default:
+        return '-';
     }
   };
 
-  const handleMoveHighlighted = (index: number, direction: -1 | 1) => {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= highlightedStats.length) return;
-    const next = [...highlightedStats];
-    const [moved] = next.splice(index, 1);
-    next.splice(targetIndex, 0, moved);
-    updateHighlightedStats(next);
-  };
-
-  const handleDropReorder = (fromIndex: number, toIndex: number) => {
-    if (
-      fromIndex === toIndex ||
-      fromIndex < 0 ||
-      toIndex < 0 ||
-      fromIndex >= highlightedStats.length ||
-      toIndex >= highlightedStats.length
-    ) {
-      return;
+  const getValueColor = (key: LifetimeStatKey): string => {
+    if (key === 'winRate') {
+      const rate = stats.gamesPlayed > 0 ? stats.wins / stats.gamesPlayed : 0;
+      return rate >= 0.5 ? 'text-lime-400' : 'text-zinc-200';
     }
-    const next = [...highlightedStats];
-    const [moved] = next.splice(fromIndex, 1);
-    next.splice(toIndex, 0, moved);
-    updateHighlightedStats(next);
-  };
-
-  const handleSelectUnusedStat = (key: CareerStatKey) => {
-    if (highlightedStats.includes(key)) return;
-    if (highlightedStats.length < 3) {
-      updateHighlightedStats([...highlightedStats, key]);
-      setPendingReplaceKey(null);
-      return;
+    if (key === 'pointDiff') {
+      if (stats.pointDiff > 0) return 'text-lime-400';
+      if (stats.pointDiff < 0) return 'text-rose-400';
+      return 'text-zinc-200';
     }
-    setPendingReplaceKey((prev) => (prev === key ? null : key));
+    if (key === 'currentStreak') {
+      if (stats.currentStreak > 0) return 'text-lime-400';
+      if (stats.currentStreak < 0) return 'text-rose-400';
+      return 'text-zinc-200';
+    }
+    return 'text-zinc-100';
   };
 
-  const handleConfirmReplaceSlot = (slotIndex: number) => {
-    if (!pendingReplaceKey) return;
-    const next = [...highlightedStats];
-    next[slotIndex] = pendingReplaceKey;
-    updateHighlightedStats(next);
-    setPendingReplaceKey(null);
+  const handleSaveProfile = () => {
+    const trimmedName = editName.trim();
+    if (!trimmedName) return;
+    const parsed = parseFloat(editRating);
+    const validRating =
+      !isNaN(parsed) && parsed >= 1.0 && parsed <= 8.0
+        ? Math.round(parsed * 100) / 100
+        : undefined;
+    handleUpdateMeProfile(trimmedName, validRating);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 1800);
   };
 
-  const unusedStats = ALL_CAREER_STATS.filter(
-    (item) => !highlightedStats.includes(item.key)
-  );
+  const handleUnmarkFromDrawer = () => {
+    setIsEditing(false);
+    onUnmarkMe();
+  };
 
-  const gridColsClass =
-    highlightedStats.length === 1
-      ? 'grid-cols-1'
-      : highlightedStats.length === 2
-      ? 'grid-cols-2'
-      : 'grid-cols-3';
+  const profileDirty =
+    editName.trim() !== mePlayer.name ||
+    editRating !==
+      (mePlayer.rating !== undefined ? String(mePlayer.rating) : '');
 
   return (
-    <>
-      {meProfile && (
-        <ShareCareerStatsModal
-          isOpen={showShareModal}
-          meProfile={meProfile}
-          stats={stats}
-          highlightedStats={highlightedStats}
-          onClose={() => setShowShareModal(false)}
-        />
-      )}
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: easeApple }}
+      className="bg-zinc-900/90 backdrop-blur-xl rounded-3xl p-4 sm:p-5 border border-lime-400/25 shadow-xl space-y-3.5"
+    >
+      {/* Header: Single-Row Name/DUPR + Share & Edit Pills */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <UserCheck className="w-4 h-4 text-lime-400 shrink-0" />
+          <span className="text-xs font-bold uppercase tracking-wider text-lime-300 truncate">
+            {mePlayer.name}&apos;s Stats
+          </span>
+          {mePlayer.rating !== undefined && (
+            <span className="text-[11px] font-mono bg-white/10 text-zinc-200 px-1.5 py-0.5 rounded shrink-0">
+              {mePlayer.rating.toFixed(2)}
+            </span>
+          )}
+        </div>
 
-      <AnimatePresence>
-        {meProfile && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="p-4 rounded-3xl bg-zinc-900/90 border border-lime-400/25 shadow-lg shadow-black/25 space-y-3"
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-lime-400/15 text-lime-300 hover:bg-lime-400/25 border border-lime-400/30 transition-colors cursor-pointer"
+            title="Share career stats card"
           >
-            {/* Card Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lime-400 min-w-0">
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{`${meProfile.name}'s Stats`}</span>
-                {meProfile.dupr !== undefined && (
-                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300 shrink-0">
-                    {meProfile.dupr.toFixed(2)}
-                  </span>
-                )}
-              </div>
+            <Share2 className="w-3 h-3" />
+            <span>Share</span>
+          </button>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowShareModal(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
-                  title="Share career stats card"
-                >
-                  <Share2 className="w-3 h-3 text-lime-400" />
-                  <span>Share</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowUnmarkMeModal(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
-                  title="Unmark Me or remove player"
-                >
-                  <UserMinus className="w-3 h-3 text-zinc-400" />
-                  <span>Unmark</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleEditor}
-                  aria-expanded={isEditing}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
-                    isEditing
-                      ? 'bg-lime-400/15 text-lime-300 border-lime-400/35'
-                      : 'bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border-white/10'
-                  }`}
-                  title="Edit Me profile and highlighted stats"
-                >
-                  <Pencil className="w-3 h-3 text-lime-400" />
-                  <span>Edit</span>
-                  <ChevronDown
-                    className={`w-3 h-3 text-zinc-400 transition-transform duration-200 ${
-                      isEditing ? 'rotate-180 text-lime-400' : ''
-                    }`}
-                  />
-                </button>
-              </div>
+          <button
+            type="button"
+            onClick={() => setIsEditing((prev) => !prev)}
+            aria-expanded={isEditing}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+              isEditing
+                ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-white/10'
+            }`}
+          >
+            <Pencil className="w-3 h-3" />
+            <span>{isEditing ? 'Done' : 'Edit'}</span>
+            {isEditing ? (
+              <ChevronUp className="w-3 h-3" />
+            ) : (
+              <ChevronDown className="w-3 h-3" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Highlighted Stats Grid */}
+      <div
+        className={`grid gap-2.5 ${
+          visibleKeys.length === 1
+            ? 'grid-cols-1'
+            : visibleKeys.length === 2
+              ? 'grid-cols-2'
+              : 'grid-cols-3'
+        }`}
+      >
+        {visibleKeys.map((key) => {
+          const meta = LIFETIME_STAT_META[key];
+          return (
+            <div
+              key={key}
+              className="bg-zinc-950/75 rounded-2xl px-3 py-2.5 border border-white/5 flex flex-col items-center justify-center text-center"
+            >
+              <span
+                className={`text-lg sm:text-xl font-bold font-mono tracking-tight ${getValueColor(
+                  key
+                )}`}
+              >
+                {formatStatValue(key)}
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mt-0.5">
+                {meta.shortLabel}
+              </span>
             </div>
+          );
+        })}
+      </div>
 
-            {/* Highlighted Stats Grid (0 to 3 stats) */}
-            {highlightedStats.length > 0 ? (
-              <div className="space-y-1.5">
-                {isEditing && highlightedStats.length > 1 && (
-                  <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-400">
-                    <GripVertical className="w-3 h-3 text-zinc-500" />
-                    <span>Drag or use arrows to reorder highlighted stats</span>
-                  </div>
-                )}
+      {/* Expandable Edit Drawer: Profile Details + Stat Selection + Unmark */}
+      <AnimatePresence>
+        {isEditing && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25, ease: easeApple }}
+            className="overflow-hidden"
+          >
+            <div className="pt-3 border-t border-white/10 space-y-3.5">
+              {/* Inline Profile Name & DUPR Editor */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Your Profile
+                  </span>
+                  {savedNotice && (
+                    <span className="text-[11px] font-semibold text-lime-400 flex items-center gap-1">
+                      <Check className="w-3 h-3" />
+                      Saved
+                    </span>
+                  )}
+                </div>
 
-                <div className={`grid ${gridColsClass} gap-2 text-center`}>
-                  {highlightedStats.map((statKey, idx) => {
-                    const meta = STAT_META_MAP[statKey];
-                    if (!meta) return null;
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Your name"
+                    className="flex-1 min-w-0 bg-zinc-950 text-zinc-100 placeholder-zinc-500 px-3 py-2 rounded-xl border border-white/10 focus:outline-none focus:ring-2 focus:ring-lime-400/50 text-xs font-medium"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="1.0"
+                    max="8.0"
+                    value={editRating}
+                    onChange={(e) => setEditRating(e.target.value)}
+                    placeholder="DUPR"
+                    className="w-20 bg-zinc-950 text-zinc-100 placeholder-zinc-500 px-2.5 py-2 rounded-xl border border-white/10 focus:outline-none focus:ring-2 focus:ring-lime-400/50 text-xs font-mono text-center"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveProfile}
+                    disabled={!editName.trim() || !profileDirty}
+                    className="px-3 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-bold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
 
-                    const isAwaitingSlotPick = pendingReplaceKey !== null;
-                    const isDragged = draggedIdx === idx;
-                    const isDragTarget =
-                      dragOverIdx === idx &&
-                      draggedIdx !== null &&
-                      draggedIdx !== idx;
+              {/* Highlighted Metrics Picker */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Highlighted Metrics
+                  </span>
+                  <span className="text-[11px] font-mono text-zinc-400">
+                    {highlightedStats.length}/6 selected
+                  </span>
+                </div>
 
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {ALL_LIFETIME_STAT_KEYS.map((key) => {
+                    const meta = LIFETIME_STAT_META[key];
+                    const selected = highlightedStats.includes(key);
+                    const disabled = !selected && highlightedStats.length >= 6;
                     return (
-                      <div
-                        key={statKey}
-                        draggable={isEditing}
-                        onDragStart={() => setDraggedIdx(idx)}
-                        onDragOver={(e) => {
-                          if (!isEditing) return;
-                          e.preventDefault();
-                          if (dragOverIdx !== idx) setDragOverIdx(idx);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverIdx === idx) setDragOverIdx(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          if (draggedIdx !== null) {
-                            handleDropReorder(draggedIdx, idx);
-                          }
-                          setDraggedIdx(null);
-                          setDragOverIdx(null);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedIdx(null);
-                          setDragOverIdx(null);
-                        }}
-                        onClick={() => {
-                          if (isEditing && isAwaitingSlotPick) {
-                            handleConfirmReplaceSlot(idx);
-                          }
-                        }}
-                        className={`relative p-2.5 rounded-2xl bg-zinc-950/70 border transition ${
-                          isEditing ? 'pt-5' : ''
-                        } ${
-                          isAwaitingSlotPick
-                            ? 'border-lime-400/60 bg-lime-400/10 cursor-pointer ring-1 ring-lime-400/35'
-                            : isDragTarget
-                            ? 'border-lime-400 bg-lime-400/10'
-                            : isDragged
-                            ? 'opacity-50 border-white/20'
-                            : 'border-white/5'
-                        } ${
-                          isEditing && !isAwaitingSlotPick
-                            ? 'cursor-grab active:cursor-grabbing'
-                            : ''
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onToggleStat(key)}
+                        className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border text-left transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-lime-400/15 border-lime-400/50 text-lime-200'
+                            : disabled
+                              ? 'bg-zinc-950/40 border-white/5 text-zinc-600 cursor-not-allowed'
+                              : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/20'
                         }`}
                       >
-                        {isEditing && (
-                          <>
-                            {highlightedStats.length > 1 && (
-                              <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5">
-                                <button
-                                  type="button"
-                                  disabled={idx === 0}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleMoveHighlighted(idx, -1);
-                                  }}
-                                  className="p-0.5 rounded text-zinc-400 hover:text-white disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                                  title={`Move ${meta.label} left`}
-                                  aria-label={`Move ${meta.label} left`}
-                                >
-                                  <ArrowLeft className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={idx === highlightedStats.length - 1}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleMoveHighlighted(idx, 1);
-                                  }}
-                                  className="p-0.5 rounded text-zinc-400 hover:text-white disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                                  title={`Move ${meta.label} right`}
-                                  aria-label={`Move ${meta.label} right`}
-                                >
-                                  <ArrowRight className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleRemoveHighlighted(statKey);
-                              }}
-                              className="absolute top-1.5 right-1.5 p-0.5 rounded-full bg-white/5 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 transition cursor-pointer"
-                              title={`Remove ${meta.label} from highlights`}
-                              aria-label={`Remove ${meta.label} from highlights`}
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </>
+                        <span className="truncate">{meta.label}</span>
+                        {selected && (
+                          <Check className="w-3.5 h-3.5 text-lime-400 shrink-0" />
                         )}
-
-                        <div
-                          className={`text-base sm:text-lg font-extrabold ${meta.getValueClass(
-                            stats
-                          )}`}
-                        >
-                          {meta.formatValue(stats)}
-                        </div>
-                        <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
-                          {meta.label}
-                        </div>
-
-                        {isEditing && isAwaitingSlotPick && (
-                          <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-lime-300">
-                            Replace
-                          </div>
-                        )}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               </div>
-            ) : (
-              isEditing && (
-                <div className="rounded-2xl border border-dashed border-white/15 bg-zinc-950/40 py-3 px-4 text-center text-xs text-zinc-400">
-                  No stats highlighted — choose up to 3 from the options below
-                </div>
-              )
-            )}
 
-            {/* Edit Drawer: Name/DUPR + Unused Stats Picker */}
-            <AnimatePresence initial={false}>
-              {isEditing && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.22, ease: easeApple }}
-                  className="overflow-hidden"
+              {/* Unmark "Me" Action */}
+              <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-400">
+                  Stop tracking career stats for {mePlayer.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleUnmarkFromDrawer}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 transition-colors cursor-pointer shrink-0"
+                  title="Unmark Me and reset career stats"
                 >
-                  <div className="pt-3 mt-1 border-t border-white/10 space-y-3.5">
-                    <InlinePlayerEditForm
-                      initialName={meProfile.name}
-                      initialDupr={meProfile.dupr}
-                      namePlaceholder="Your name"
-                      className="p-0.5 flex items-center gap-2"
-                      onSave={(cleanName, validDupr) => {
-                        handleUpdateMeProfile(cleanName, validDupr);
-                        setPendingReplaceKey(null);
-                        setIsEditing(false);
-                      }}
-                      onCancel={() => {
-                        setPendingReplaceKey(null);
-                        setIsEditing(false);
-                      }}
-                    />
-
-                    <AnimatePresence>
-                      {pendingReplaceKey && STAT_META_MAP[pendingReplaceKey] && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          className="p-3 rounded-2xl bg-lime-400/10 border border-lime-400/35 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="text-zinc-200">
-                              Replace which stat with{' '}
-                              <strong className="text-lime-300 font-semibold">
-                                {STAT_META_MAP[pendingReplaceKey].label}
-                              </strong>
-                              ?
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setPendingReplaceKey(null)}
-                              className="text-[11px] font-semibold text-zinc-400 hover:text-white cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {highlightedStats.map((activeKey, slotIdx) => {
-                              const activeMeta = STAT_META_MAP[activeKey];
-                              if (!activeMeta) return null;
-                              return (
-                                <button
-                                  key={activeKey}
-                                  type="button"
-                                  onClick={() =>
-                                    handleConfirmReplaceSlot(slotIdx)
-                                  }
-                                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-950 hover:bg-lime-400 text-zinc-200 hover:text-zinc-950 border border-white/15 hover:border-lime-400 transition cursor-pointer"
-                                >
-                                  {activeMeta.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    <div className="space-y-2 pt-1 border-t border-white/5">
-                      <p className="text-[11px] text-zinc-400">
-                        {highlightedStats.length < 3
-                          ? 'Select a stat below to highlight it above (up to 3):'
-                          : 'Select a stat below to highlight it instead of one of the three above:'}
-                      </p>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {unusedStats.map((item) => {
-                          const isPendingThis = pendingReplaceKey === item.key;
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              onClick={() => handleSelectUnusedStat(item.key)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs border transition cursor-pointer ${
-                                isPendingThis
-                                  ? 'bg-lime-400/20 text-lime-200 border-lime-400/50 font-semibold'
-                                  : 'bg-zinc-950/80 hover:bg-white/[0.07] text-zinc-300 hover:text-white border-white/10'
-                              }`}
-                            >
-                              <Plus className="w-3 h-3 text-lime-400 shrink-0" />
-                              <span>{item.label}</span>
-                              <span className="font-mono text-[11px] text-zinc-400">
-                                {item.formatValue(stats)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <UserMinus className="w-3.5 h-3.5" />
+                  <span>Unmark &ldquo;Me&rdquo;</span>
+                </button>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+
+      <ShareCardModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        variant="career"
+        playerName={mePlayer.name}
+        playerRating={mePlayer.rating}
+        stats={stats}
+        highlightedStats={visibleKeys}
+      />
+    </motion.div>
   );
 }
