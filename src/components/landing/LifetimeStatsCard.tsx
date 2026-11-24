@@ -9,28 +9,13 @@ import {
   UserCheck,
   UserMinus,
 } from 'lucide-react';
+import { LifetimeStats } from '../../constants/careerStats';
 import { easeApple } from '../../constants/ui';
 import { useLocalProfileContext } from '../../context/LocalProfileContext';
 import { CareerStatKey, DEFAULT_HIGHLIGHTED_STATS } from '../../utils/storage';
 import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
 
-export interface LifetimeStats {
-  wins: number;
-  losses: number;
-  games: number;
-  winPct: number;
-  pointDiff: number;
-  avgPointDiff: number;
-  pointsFor: number;
-  sessionsCount: number;
-  firstPlaceFinishes: number;
-  podiumFinishes: number;
-  clutchWins: number;
-  clutchGames: number;
-  clutchWinPct: number | null;
-  currentStreak: number;
-  bestStreak: number;
-}
+export type { LifetimeStats };
 
 const CAREER_STAT_OPTIONS: {
   key: CareerStatKey;
@@ -53,6 +38,7 @@ const CAREER_STAT_OPTIONS: {
 export function LifetimeStatsCard() {
   const {
     canonicalMePlayer,
+    resolvedMeProfile,
     lifetimeMeStats,
     highlightedStats,
     updateHighlightedStats,
@@ -77,7 +63,7 @@ export function LifetimeStatsCard() {
     );
   }, [canonicalMePlayer?.name, canonicalMePlayer?.dupr]);
 
-  if (!canonicalMePlayer || !lifetimeMeStats) return null;
+  if (!canonicalMePlayer || !resolvedMeProfile || !lifetimeMeStats) return null;
 
   const visibleKeys: CareerStatKey[] =
     highlightedStats.length > 0 ? highlightedStats : DEFAULT_HIGHLIGHTED_STATS;
@@ -176,8 +162,7 @@ export function LifetimeStatsCard() {
     <>
       <ShareCareerStatsModal
         isOpen={showShareModal}
-        playerName={canonicalMePlayer.name}
-        playerDupr={canonicalMePlayer.dupr}
+        meProfile={resolvedMeProfile}
         stats={lifetimeMeStats}
         highlightedStats={visibleKeys}
         onClose={() => setShowShareModal(false)}
