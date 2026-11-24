@@ -11,76 +11,52 @@ import {
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
-import { Player, ScoringFormat, TournamentSession } from '../../types';
+import { ScoringFormat } from '../../types';
 import { easeApple } from '../../constants/ui';
+import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
   getEffectiveMatchStatus,
   getScoringRuleSpec,
 } from '../../utils/scoring';
-import { PendingScoreOverride } from '../modals/ScoreOverrideModal';
 
 interface CourtsTabProps {
-  session: TournamentSession;
-  selectedRoundIdx: number;
-  onSelectRoundIdx: (idx: number) => void;
-  isHost: boolean;
-  isCompleted: boolean;
-  canEditScores: boolean;
-  canUndo: boolean;
-  onUndo: () => void;
-  activeSessionMeId?: string;
-  playerLookup: Record<string, Player>;
-  roundValidationError: string | null;
-  confirmIncompleteRound: boolean;
-  onSetConfirmIncompleteRound: (val: boolean) => void;
-  onUpdateScoring: (scoring: ScoringFormat) => void;
-  onScoreChange: (
-    roundIndex: number,
-    matchId: string,
-    team: 'A' | 'B',
-    value: string
-  ) => void;
-  onRequestScoreOverride: (override: PendingScoreOverride) => void;
-  onClearScoreOverride: (roundIndex: number, matchId: string) => void;
-  onGenerateNextRound: (forceIncomplete: boolean) => void;
-  onRequestEndSession: () => void;
   onViewStandings: () => void;
 }
 
-export function CourtsTab({
-  session,
-  selectedRoundIdx,
-  onSelectRoundIdx,
-  isHost,
-  isCompleted,
-  canEditScores,
-  canUndo,
-  onUndo,
-  activeSessionMeId,
-  playerLookup,
-  roundValidationError,
-  confirmIncompleteRound,
-  onSetConfirmIncompleteRound,
-  onUpdateScoring,
-  onScoreChange,
-  onRequestScoreOverride,
-  onClearScoreOverride,
-  onGenerateNextRound,
-  onRequestEndSession,
-  onViewStandings,
-}: CourtsTabProps) {
+export function CourtsTab({ onViewStandings }: CourtsTabProps) {
+  const {
+    session,
+    selectedRoundIdx,
+    setSelectedRoundIdx,
+    isHost,
+    isSessionCompleted: isCompleted,
+    canEditScores,
+    sessionHistory,
+    handleUndoSessionAction,
+    activeSessionMeId,
+    playerLookup,
+    roundValidationError,
+    confirmIncompleteRound,
+    setConfirmIncompleteRound,
+    handleUpdateSessionScoring,
+    handleScoreChange,
+    setPendingScoreOverride,
+    handleClearScoreOverride,
+    handleGenerateNextRound,
+    setShowEndSessionModal,
+  } = useTournamentSessionContext();
+
   const roundsScrollRef = useRef<HTMLDivElement | null>(null);
   const roundButtonRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
+  const roundsCount = session?.rounds.length ?? 0;
+
   useEffect(() => {
     const container = roundsScrollRef.current;
-    if (!container) return;
+    if (!container || roundsCount === 0) return;
 
     const frameId = requestAnimationFrame(() => {
-      if (
-        selectedRoundIdx === session.rounds.length - 1 &&
-        session.rounds.length > 1
-      ) {
+      if (selectedRoundIdx === roundsCount - 1 && roundsCount > 1) {
         container.scrollTo({
           left: container.scrollWidth,
           behavior: 'smooth',
@@ -95,11 +71,14 @@ export function CourtsTab({
     });
 
     return () => cancelAnimationFrame(frameId);
-  }, [selectedRoundIdx, session.rounds.length]);
+  }, [selectedRoundIdx, roundsCount]);
+
+  if (!session) return null;
 
   const currentRound = session.rounds[selectedRoundIdx];
   if (!currentRound) return null;
 
+  const canUndo = sessionHistory.length > 0;
   const isKotcSession = session.settings.mode === 'king_of_the_court';
   const isEndlessSession =
     session.settings.roundMode === 'endless' || isKotcSession;
@@ -133,7 +112,7 @@ export function CourtsTab({
                   roundButtonRefs.current[idx] = el;
                 }}
                 whileTap={{ scale: 0.95 }}
-                onClick={() => onSelectRoundIdx(idx)}
+                onClick={() => setSelectedRoundIdx(idx)}
                 className={`relative px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-lime-400 text-zinc-950 shadow-sm'
@@ -150,7 +129,7 @@ export function CourtsTab({
           <motion.button
             whileTap={{ scale: 0.94 }}
             type="button"
-            onClick={onUndo}
+            onClick={handleUndoSessionAction}
             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/15 transition cursor-pointer"
             title="Undo last score, round, or roster change"
           >
@@ -169,7 +148,9 @@ export function CourtsTab({
               <select
                 aria-label="Active scoring format"
                 value={session.settings.scoring}
-                onChange={(e) => onUpdateScoring(e.target.value as ScoringFormat)}
+                onChange={(e) =>
+                  handleUpdateSessionScoring(e.target.value as ScoringFormat)
+                }
                 className="appearance-none bg-transparent pr-5 font-semibold text-zinc-100 hover:text-lime-300 focus:outline-none cursor-pointer"
               >
                 <option value="11_win2" className="bg-zinc-900 text-white">
@@ -374,7 +355,12 @@ export function CourtsTab({
                     placeholder="–"
                     value={match.scoreA ?? ''}
                     onChange={(e) =>
-                      onScoreChange(selectedRoundIdx, match.id, 'A', e.target.value)
+                      handleScoreChange(
+                        selectedRoundIdx,
+                        match.id,
+                        'A',
+                        e.target.value
+                      )
                     }
                     className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
                       isMatchInvalid
@@ -434,7 +420,12 @@ export function CourtsTab({
                     placeholder="–"
                     value={match.scoreB ?? ''}
                     onChange={(e) =>
-                      onScoreChange(selectedRoundIdx, match.id, 'B', e.target.value)
+                      handleScoreChange(
+                        selectedRoundIdx,
+                        match.id,
+                        'B',
+                        e.target.value
+                      )
                     }
                     className={`w-14 h-12 text-center text-xl font-bold rounded-2xl border bg-zinc-900 text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:border-transparent disabled:opacity-75 transition ${
                       isMatchInvalid
@@ -460,7 +451,9 @@ export function CourtsTab({
                       {canEditScores && (
                         <button
                           type="button"
-                          onClick={() => onClearScoreOverride(selectedRoundIdx, match.id)}
+                          onClick={() =>
+                            handleClearScoreOverride(selectedRoundIdx, match.id)
+                          }
                           className="shrink-0 text-[11px] font-semibold text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
                         >
                           Clear
@@ -487,7 +480,7 @@ export function CourtsTab({
                             <button
                               type="button"
                               onClick={() =>
-                                onRequestScoreOverride({
+                                setPendingScoreOverride({
                                   roundIndex: selectedRoundIdx,
                                   matchId: match.id,
                                   courtDisplay: displayCourt,
@@ -524,7 +517,7 @@ export function CourtsTab({
                           <button
                             type="button"
                             onClick={() =>
-                              onRequestScoreOverride({
+                              setPendingScoreOverride({
                                 roundIndex: selectedRoundIdx,
                                 matchId: match.id,
                                 courtDisplay: displayCourt,
@@ -635,14 +628,14 @@ export function CourtsTab({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => onSetConfirmIncompleteRound(false)}
+                    onClick={() => setConfirmIncompleteRound(false)}
                     className="flex-1 py-2 px-3 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 transition cursor-pointer"
                   >
                     Keep Scoring
                   </button>
                   <button
                     type="button"
-                    onClick={() => onGenerateNextRound(true)}
+                    onClick={() => handleGenerateNextRound(true)}
                     className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-xs font-bold text-zinc-950 transition cursor-pointer"
                   >
                     Generate Anyway
@@ -655,7 +648,7 @@ export function CourtsTab({
           <motion.button
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
-            onClick={() => onGenerateNextRound(false)}
+            onClick={() => handleGenerateNextRound(false)}
             className="w-full py-3.5 px-6 bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center transition cursor-pointer"
           >
             Generate Round {session.rounds.length + 1}
@@ -665,7 +658,7 @@ export function CourtsTab({
             <motion.button
               whileTap={{ scale: 0.98 }}
               type="button"
-              onClick={onRequestEndSession}
+              onClick={() => setShowEndSessionModal(true)}
               className="w-full py-3 px-5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white font-semibold text-sm rounded-full border border-white/10 hover:border-white/20 flex items-center justify-center gap-2 transition cursor-pointer"
             >
               <Flag className="w-4 h-4 text-zinc-400" />

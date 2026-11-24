@@ -49,6 +49,8 @@ export interface SavedPair {
   id: string;
   p1Name: string;
   p2Name: string;
+  p1SavedId?: string;
+  p2SavedId?: string;
   dupr?: number;
   updatedAt: number;
 }
@@ -86,7 +88,7 @@ export interface Round {
 
 export interface TournamentSession {
   code: string;
-  hostToken: string;
+  hostUid: string;
   title: string;
   createdAt: number;
   endedAt?: number;

@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bookmark, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { Bookmark, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
 import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
 import { createFixedTeamId, createFixedTeamPlayers } from '../../utils/teams';
+import {
+  InlinePairEditForm,
+  InlinePlayerEditForm,
+} from '../shared/InlineRosterEditForms';
 
 interface DraftRosterEditorProps {
   isFixed: boolean;
@@ -67,9 +71,6 @@ export function DraftRosterEditor({
 }: DraftRosterEditorProps) {
   const [bulkText, setBulkText] = useState('');
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-  const [editDraftName, setEditDraftName] = useState('');
-  const [editDraftPartnerName, setEditDraftPartnerName] = useState('');
-  const [editDraftDupr, setEditDraftDupr] = useState('');
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const rosterListRef = useRef<HTMLDivElement | null>(null);
@@ -233,45 +234,6 @@ export function DraftRosterEditor({
     }
   };
 
-  const handleStartEditRotating = (p: Player) => {
-    setEditingDraftId(p.id);
-    setEditDraftName(p.name);
-    setEditDraftDupr(p.dupr !== undefined ? p.dupr.toString() : '');
-  };
-
-  const handleSaveEditRotating = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingDraftId) return;
-    const cleanName = editDraftName.trim();
-    if (!cleanName) return;
-    onUpdateRotatingPlayer(editingDraftId, cleanName, parseOptionalDupr(editDraftDupr));
-    setEditingDraftId(null);
-    nameInputRef.current?.focus();
-  };
-
-  const handleStartEditFixedTeam = (team: FixedTeam) => {
-    setEditingDraftId(team.teamId);
-    setEditDraftName(team.p1.name);
-    setEditDraftPartnerName(team.p2.name);
-    setEditDraftDupr(team.dupr !== undefined ? team.dupr.toString() : '');
-  };
-
-  const handleSaveEditFixedTeam = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingDraftId) return;
-    const cleanP1 = editDraftName.trim();
-    const cleanP2 = editDraftPartnerName.trim();
-    if (!cleanP1 || !cleanP2) return;
-    onUpdateFixedTeam(
-      editingDraftId,
-      cleanP1,
-      cleanP2,
-      parseOptionalDupr(editDraftDupr)
-    );
-    setEditingDraftId(null);
-    nameInputRef.current?.focus();
-  };
-
   const hasEntries = isFixed
     ? draftFixedTeams.length > 0
     : draftPlayers.length > 0;
@@ -427,54 +389,25 @@ export function DraftRosterEditor({
 
                   if (editingDraftId === team.teamId) {
                     return (
-                      <form
+                      <InlinePairEditForm
                         key={team.teamId}
-                        onSubmit={handleSaveEditFixedTeam}
+                        initialP1Name={team.p1.name}
+                        initialP2Name={team.p2.name}
+                        initialDupr={team.dupr}
                         className="p-3 bg-zinc-900 space-y-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={editDraftName}
-                            onChange={(e) => setEditDraftName(e.target.value)}
-                            placeholder="Player 1"
-                            className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                            autoFocus
-                          />
-                          <input
-                            type="text"
-                            value={editDraftPartnerName}
-                            onChange={(e) => setEditDraftPartnerName(e.target.value)}
-                            placeholder="Player 2"
-                            className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          />
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="2.0"
-                            max="8.0"
-                            value={editDraftDupr}
-                            onChange={(e) => setEditDraftDupr(e.target.value)}
-                            placeholder="Team DUPR (opt)"
-                            className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingDraftId(null)}
-                            className="px-2.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
+                        cancelVariant="text"
+                        onSave={(cleanP1, cleanP2, validDupr) => {
+                          onUpdateFixedTeam(
+                            team.teamId,
+                            cleanP1,
+                            cleanP2,
+                            validDupr
+                          );
+                          setEditingDraftId(null);
+                          nameInputRef.current?.focus();
+                        }}
+                        onCancel={() => setEditingDraftId(null)}
+                      />
                     );
                   }
 
@@ -538,7 +471,7 @@ export function DraftRosterEditor({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleStartEditFixedTeam(team)}
+                          onClick={() => setEditingDraftId(team.teamId)}
                           className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
                           title="Edit team"
                         >
@@ -547,7 +480,9 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => {
-                            if (editingDraftId === team.teamId) setEditingDraftId(null);
+                            if (editingDraftId === team.teamId) {
+                              setEditingDraftId(null);
+                            }
                             onRemoveFixedTeam(team.teamId);
                           }}
                           className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
@@ -564,48 +499,24 @@ export function DraftRosterEditor({
                   const isMe =
                     draftMePlayerId === p.id ||
                     Boolean(
-                      linkedSaved?.isMe && (!draftMePlayerId || draftMePlayerId === p.id)
+                      linkedSaved?.isMe &&
+                        (!draftMePlayerId || draftMePlayerId === p.id)
                     );
 
                   if (editingDraftId === p.id) {
                     return (
-                      <form
+                      <InlinePlayerEditForm
                         key={p.id}
-                        onSubmit={handleSaveEditRotating}
+                        initialName={p.name}
+                        initialDupr={p.dupr}
                         className="p-3 bg-zinc-900 flex items-center gap-2"
-                      >
-                        <input
-                          type="text"
-                          value={editDraftName}
-                          onChange={(e) => setEditDraftName(e.target.value)}
-                          placeholder="Player name"
-                          className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          autoFocus
-                        />
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="2.0"
-                          max="8.0"
-                          value={editDraftDupr}
-                          onChange={(e) => setEditDraftDupr(e.target.value)}
-                          placeholder="DUPR"
-                          className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        />
-                        <button
-                          type="submit"
-                          className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingDraftId(null)}
-                          className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </form>
+                        onSave={(cleanName, validDupr) => {
+                          onUpdateRotatingPlayer(p.id, cleanName, validDupr);
+                          setEditingDraftId(null);
+                          nameInputRef.current?.focus();
+                        }}
+                        onCancel={() => setEditingDraftId(null)}
+                      />
                     );
                   }
 
@@ -631,7 +542,9 @@ export function DraftRosterEditor({
                         <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
                           {idx + 1}.
                         </span>
-                        <span className="font-medium text-zinc-100 truncate">{p.name}</span>
+                        <span className="font-medium text-zinc-100 truncate">
+                          {p.name}
+                        </span>
                         {p.dupr && (
                           <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
                             {p.dupr.toFixed(2)}
@@ -677,7 +590,7 @@ export function DraftRosterEditor({
 
                         <button
                           type="button"
-                          onClick={() => handleStartEditRotating(p)}
+                          onClick={() => setEditingDraftId(p.id)}
                           className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
                           title="Edit player"
                         >
@@ -686,7 +599,9 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => {
-                            if (editingDraftId === p.id && !isMe) setEditingDraftId(null);
+                            if (editingDraftId === p.id && !isMe) {
+                              setEditingDraftId(null);
+                            }
                             onRemoveRotatingPlayer(p, linkedSaved?.id, isMe);
                           }}
                           className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"

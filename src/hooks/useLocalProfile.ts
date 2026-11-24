@@ -16,6 +16,7 @@ import {
   getSavedPlayers,
   isSamePairNames,
   MeProfile,
+  normalizeSavedRosterWithMe,
   persistHighlightedStats,
   persistMeProfile,
   persistSavedPairs,
@@ -28,13 +29,43 @@ import {
   SessionPersonalSummary,
   TandemBackupPayload,
 } from '../utils/storage';
-import { PendingMeRemovalAction } from '../components/modals/ConfirmationModals';
-import { LifetimeStats } from '../components/landing/LifetimeStatsCard';
+import type { PendingMeRemovalAction } from '../components/modals/ConfirmationModals';
+import type { LifetimeStats } from '../components/landing/LifetimeStatsCard';
 
-export function useLocalProfile() {
+function sortSavedRoster(list: SavedPlayer[]): SavedPlayer[] {
+  return [...list].sort((a, b) => {
+    if (a.isMe && !b.isMe) return -1;
+    if (!a.isMe && b.isMe) return 1;
+    return b.updatedAt - a.updatedAt;
+  });
+}
+
+export interface UseLocalProfileOptions {
+  draftPlayers: Player[];
+  setDraftPlayers: React.Dispatch<React.SetStateAction<Player[]>>;
+  draftMePlayerId: string | null;
+  setDraftMePlayerId: (id: string | null) => void;
+}
+
+export function useLocalProfile({
+  draftPlayers,
+  setDraftPlayers,
+  draftMePlayerId,
+  setDraftMePlayerId,
+}: UseLocalProfileOptions) {
   const [recentSessions, setRecentSessions] =
     useState<RecentSession[]>(getRecentSessions);
-  const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>(getSavedPlayers);
+  const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>(() => {
+    const normalized = normalizeSavedRosterWithMe(
+      getSavedPlayers(),
+      getSavedMeProfile()
+    );
+    if (normalized.changed) {
+      persistSavedPlayers(normalized.savedPlayers);
+      persistMeProfile(normalized.meProfile);
+    }
+    return normalized.savedPlayers;
+  });
   const [savedPairs, setSavedPairs] = useState<SavedPair[]>(getSavedPairs);
   const [mySummaries, setMySummaries] = useState<
     Record<string, SessionPersonalSummary>
@@ -45,47 +76,97 @@ export function useLocalProfile() {
   const [sessionMeOverride, setSessionMeOverride] = useState<
     Record<string, string>
   >({});
-  const [draftMePlayerId, setDraftMePlayerId] = useState<string | null>(null);
-  const [meProfile, setMeProfile] = useState<MeProfile | null>(() => {
-    const stored = getSavedMeProfile();
-    if (stored) return stored;
-    const savedMe = getSavedPlayers().find((sp) => sp.isMe);
-    return savedMe
-      ? { name: savedMe.name, dupr: savedMe.dupr, savedId: savedMe.id }
-      : null;
-  });
 
   const [pendingMeRemoval, setPendingMeRemoval] =
     useState<PendingMeRemovalAction | null>(null);
   const [showUnmarkMeModal, setShowUnmarkMeModal] = useState(false);
   const [pendingSwitchMe, setPendingSwitchMe] = useState<SavedPlayer | null>(null);
 
-  const mySavedProfile = useMemo(
-    () => savedPlayers.find((sp) => sp.isMe),
+  const canonicalMePlayer = useMemo(
+    () => savedPlayers.find((sp) => sp.isMe) ?? null,
     [savedPlayers]
   );
 
   const resolvedMeProfile = useMemo<MeProfile | null>(() => {
-    if (mySavedProfile) {
-      return {
-        name: mySavedProfile.name,
-        dupr: mySavedProfile.dupr,
-        savedId: mySavedProfile.id,
-      };
-    }
-    return meProfile;
-  }, [mySavedProfile, meProfile]);
+    if (!canonicalMePlayer) return null;
+    return {
+      name: canonicalMePlayer.name,
+      dupr: canonicalMePlayer.dupr,
+      savedId: canonicalMePlayer.id,
+    };
+  }, [canonicalMePlayer]);
+
+  const commitSavedPlayers = useCallback((nextRaw: SavedPlayer[]) => {
+    const sorted = sortSavedRoster(nextRaw);
+    const canonicalMe = sorted.find((sp) => sp.isMe) ?? null;
+    setSavedPlayers(sorted);
+    persistSavedPlayers(sorted);
+    persistMeProfile(
+      canonicalMe
+        ? {
+            name: canonicalMe.name,
+            dupr: canonicalMe.dupr,
+            savedId: canonicalMe.id,
+          }
+        : null
+    );
+  }, []);
 
   useEffect(() => {
-    if (!resolvedMeProfile) {
+    if (!canonicalMePlayer) {
       setShowUnmarkMeModal(false);
     }
-  }, [resolvedMeProfile]);
+  }, [canonicalMePlayer]);
 
-  const updateMeProfile = useCallback((next: MeProfile | null) => {
-    setMeProfile(next);
-    persistMeProfile(next);
-  }, []);
+  const updateMeProfile = useCallback(
+    (next: MeProfile | null) => {
+      if (!next) {
+        commitSavedPlayers(savedPlayers.map((sp) => ({ ...sp, isMe: false })));
+        return;
+      }
+
+      const cleanName = next.name.trim();
+      if (!cleanName) return;
+
+      const targetMatch = savedPlayers.find(
+        (sp) =>
+          sp.isMe ||
+          (next.savedId && sp.id === next.savedId) ||
+          sp.name.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+
+      if (targetMatch) {
+        commitSavedPlayers(
+          savedPlayers.map((sp) =>
+            sp.id === targetMatch.id
+              ? {
+                  ...sp,
+                  name: cleanName,
+                  dupr: next.dupr,
+                  isMe: true,
+                  updatedAt: Date.now(),
+                }
+              : { ...sp, isMe: false }
+          )
+        );
+      } else {
+        const created: SavedPlayer = {
+          id:
+            next.savedId ||
+            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: cleanName,
+          dupr: next.dupr,
+          isMe: true,
+          updatedAt: Date.now(),
+        };
+        commitSavedPlayers([
+          created,
+          ...savedPlayers.map((sp) => ({ ...sp, isMe: false })),
+        ]);
+      }
+    },
+    [savedPlayers, commitSavedPlayers]
+  );
 
   const updateHighlightedStats = useCallback((next: CareerStatKey[]) => {
     const sanitized = next.slice(0, 3);
@@ -139,7 +220,6 @@ export function useLocalProfile() {
         recentSessions,
       });
 
-      setMeProfile(nextState.meProfile);
       setSavedPlayers(nextState.savedPlayers);
       setSavedPairs(nextState.savedPairs);
       setMySummaries(nextState.mySummaries);
@@ -155,6 +235,7 @@ export function useLocalProfile() {
       mySummaries,
       highlightedStats,
       recentSessions,
+      setDraftMePlayerId,
     ]
   );
 
@@ -172,10 +253,18 @@ export function useLocalProfile() {
       if (existing) {
         next = savedPairs.filter((pair) => pair.id !== existing.id);
       } else {
+        const p1Saved = savedPlayers.find(
+          (sp) => sp.name.trim().toLowerCase() === cleanP1.toLowerCase()
+        );
+        const p2Saved = savedPlayers.find(
+          (sp) => sp.name.trim().toLowerCase() === cleanP2.toLowerCase()
+        );
         const created: SavedPair = {
           id: `pair_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           p1Name: cleanP1,
           p2Name: cleanP2,
+          p1SavedId: p1Saved?.id,
+          p2SavedId: p2Saved?.id,
           dupr,
           updatedAt: Date.now(),
         };
@@ -185,7 +274,7 @@ export function useLocalProfile() {
       setSavedPairs(next);
       persistSavedPairs(next);
     },
-    [savedPairs]
+    [savedPairs, savedPlayers]
   );
 
   const handleUpdateSavedPairRecord = useCallback(
@@ -196,12 +285,20 @@ export function useLocalProfile() {
       validDupr: number | undefined
     ) => {
       if (!cleanP1 || !cleanP2) return;
+      const p1Saved = savedPlayers.find(
+        (sp) => sp.name.trim().toLowerCase() === cleanP1.toLowerCase()
+      );
+      const p2Saved = savedPlayers.find(
+        (sp) => sp.name.trim().toLowerCase() === cleanP2.toLowerCase()
+      );
       const next = savedPairs.map((pair) =>
         pair.id === pairId
           ? {
               ...pair,
               p1Name: cleanP1,
               p2Name: cleanP2,
+              p1SavedId: p1Saved?.id,
+              p2SavedId: p2Saved?.id,
               dupr: validDupr,
               updatedAt: Date.now(),
             }
@@ -210,7 +307,7 @@ export function useLocalProfile() {
       setSavedPairs(next);
       persistSavedPairs(next);
     },
-    [savedPairs]
+    [savedPairs, savedPlayers]
   );
 
   const handleDeleteSavedPair = useCallback(
@@ -253,23 +350,22 @@ export function useLocalProfile() {
         );
         if (exists) return mySummaries[session.code].playerId;
       }
-      if (resolvedMeProfile) {
-        if (resolvedMeProfile.savedId) {
-          const bySavedId = session.players.find(
-            (p) => p.savedId === resolvedMeProfile.savedId
-          );
-          if (bySavedId) return bySavedId.id;
-        }
+      if (canonicalMePlayer) {
+        const bySavedId = session.players.find(
+          (p) => p.savedId === canonicalMePlayer.id
+        );
+        if (bySavedId) return bySavedId.id;
+
         const byName = session.players.find(
           (p) =>
             p.name.trim().toLowerCase() ===
-            resolvedMeProfile.name.trim().toLowerCase()
+            canonicalMePlayer.name.trim().toLowerCase()
         );
         if (byName) return byName.id;
       }
       return undefined;
     },
-    [sessionMeOverride, mySummaries, resolvedMeProfile]
+    [sessionMeOverride, mySummaries, canonicalMePlayer]
   );
 
   const syncSessionMeStats = useCallback(
@@ -383,7 +479,7 @@ export function useLocalProfile() {
   }, []);
 
   const lifetimeMeStats = useMemo<LifetimeStats | null>(() => {
-    if (!resolvedMeProfile) return null;
+    if (!canonicalMePlayer) return null;
     const list = Object.values(mySummaries).sort(
       (a, b) =>
         (a.sessionCreatedAt ?? a.updatedAt) -
@@ -454,317 +550,254 @@ export function useLocalProfile() {
       currentStreak,
       bestStreak,
     };
-  }, [mySummaries, resolvedMeProfile]);
+  }, [mySummaries, canonicalMePlayer]);
 
-  const handleUpdateMeProfile = (
-    cleanName: string,
-    validDupr: number | undefined,
-    onUpdateDraftPlayers: (updater: (prev: Player[]) => Player[]) => void
-  ) => {
-    if (!resolvedMeProfile) return;
-    const updatedProfile: MeProfile = {
-      ...resolvedMeProfile,
-      name: cleanName,
-      dupr: validDupr,
-    };
-    updateMeProfile(updatedProfile);
+  const handleUpdateMeProfile = useCallback(
+    (cleanName: string, validDupr?: number) => {
+      if (!canonicalMePlayer) return;
 
-    if (resolvedMeProfile.savedId || mySavedProfile) {
-      const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
       const nextSaved = savedPlayers.map((sp) =>
-        sp.id === targetSavedId
+        sp.id === canonicalMePlayer.id
           ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
           : sp
       );
-      setSavedPlayers(nextSaved);
-      persistSavedPlayers(nextSaved);
-    }
+      commitSavedPlayers(nextSaved);
 
-    onUpdateDraftPlayers((prev) =>
-      prev.map((dp) => {
-        const isMatchedDraft =
-          (draftMePlayerId && dp.id === draftMePlayerId) ||
-          (resolvedMeProfile.savedId &&
-            dp.savedId === resolvedMeProfile.savedId) ||
-          dp.name.trim().toLowerCase() ===
-            resolvedMeProfile.name.trim().toLowerCase();
-        return isMatchedDraft ? { ...dp, name: cleanName, dupr: validDupr } : dp;
-      })
-    );
-  };
+      setDraftPlayers((prev) =>
+        prev.map((dp) => {
+          const isMatchedDraft =
+            (draftMePlayerId && dp.id === draftMePlayerId) ||
+            dp.savedId === canonicalMePlayer.id ||
+            dp.name.trim().toLowerCase() ===
+              canonicalMePlayer.name.trim().toLowerCase();
+          return isMatchedDraft
+            ? {
+                ...dp,
+                name: cleanName,
+                dupr: validDupr,
+                savedId: canonicalMePlayer.id,
+              }
+            : dp;
+        })
+      );
+    },
+    [
+      canonicalMePlayer,
+      savedPlayers,
+      commitSavedPlayers,
+      setDraftPlayers,
+      draftMePlayerId,
+    ]
+  );
 
-  const handleUpdateSavedPlayerRecord = (
-    savedId: string,
-    cleanName: string,
-    validDupr: number | undefined,
-    onUpdateDraftPlayers: (updater: (prev: Player[]) => Player[]) => void
-  ) => {
-    const targetSp = savedPlayers.find((sp) => sp.id === savedId);
-    const next = savedPlayers.map((sp) =>
-      sp.id === savedId
-        ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
-        : sp
-    );
-    setSavedPlayers(next);
-    persistSavedPlayers(next);
-
-    if (targetSp?.isMe) {
-      updateMeProfile({
-        name: cleanName,
-        dupr: validDupr,
-        savedId: targetSp.id,
-      });
-    }
-
-    onUpdateDraftPlayers((prev) =>
-      prev.map((dp) =>
-        dp.savedId === savedId ? { ...dp, name: cleanName, dupr: validDupr } : dp
-      )
-    );
-  };
-
-  const handleUnmarkMeToRoster = () => {
-    if (!resolvedMeProfile) return;
-    const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
-    const lowerName = resolvedMeProfile.name.trim().toLowerCase();
-
-    const existingMatch = savedPlayers.find(
-      (sp) =>
-        (targetSavedId && sp.id === targetSavedId) ||
-        sp.name.trim().toLowerCase() === lowerName
-    );
-
-    let nextSaved: SavedPlayer[];
-    if (existingMatch) {
-      nextSaved = savedPlayers.map((sp) =>
-        sp.id === existingMatch.id
-          ? { ...sp, isMe: false, updatedAt: Date.now() }
+  const handleUpdateSavedPlayerRecord = useCallback(
+    (savedId: string, cleanName: string, validDupr?: number) => {
+      const next = savedPlayers.map((sp) =>
+        sp.id === savedId
+          ? { ...sp, name: cleanName, dupr: validDupr, updatedAt: Date.now() }
           : sp
       );
-    } else {
-      const newEntry: SavedPlayer = {
-        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: resolvedMeProfile.name.trim(),
-        dupr: resolvedMeProfile.dupr,
-        isMe: false,
-        updatedAt: Date.now(),
-      };
-      nextSaved = [...savedPlayers, newEntry];
-    }
+      commitSavedPlayers(next);
 
-    nextSaved.sort((a, b) => {
-      if (a.isMe && !b.isMe) return -1;
-      if (!a.isMe && b.isMe) return 1;
-      return b.updatedAt - a.updatedAt;
-    });
-
-    setSavedPlayers(nextSaved);
-    persistSavedPlayers(nextSaved);
-    setDraftMePlayerId(null);
-    updateMeProfile(null);
-    purgeCareerStats();
-    setShowUnmarkMeModal(false);
-  };
-
-  const handleRemoveMeCompletely = () => {
-    if (!resolvedMeProfile) return;
-    const targetSavedId = resolvedMeProfile.savedId || mySavedProfile?.id;
-    const lowerName = resolvedMeProfile.name.trim().toLowerCase();
-
-    const nextSaved = savedPlayers.filter(
-      (sp) =>
-        !(
-          (targetSavedId && sp.id === targetSavedId) ||
-          sp.name.trim().toLowerCase() === lowerName
+      setDraftPlayers((prev) =>
+        prev.map((dp) =>
+          dp.savedId === savedId ? { ...dp, name: cleanName, dupr: validDupr } : dp
         )
-    );
+      );
+    },
+    [savedPlayers, commitSavedPlayers, setDraftPlayers]
+  );
 
-    setSavedPlayers(nextSaved);
-    persistSavedPlayers(nextSaved);
+  const handleUnmarkMeToRoster = useCallback(() => {
+    if (!canonicalMePlayer) return;
+
+    commitSavedPlayers(
+      savedPlayers.map((sp) =>
+        sp.id === canonicalMePlayer.id
+          ? { ...sp, isMe: false, updatedAt: Date.now() }
+          : sp
+      )
+    );
     setDraftMePlayerId(null);
-    updateMeProfile(null);
     purgeCareerStats();
     setShowUnmarkMeModal(false);
-  };
+  }, [
+    canonicalMePlayer,
+    savedPlayers,
+    commitSavedPlayers,
+    setDraftMePlayerId,
+    purgeCareerStats,
+  ]);
 
-  const executeConfirmedMeRemoval = (
-    action: PendingMeRemovalAction,
-    draftPlayers: Player[],
-    onUpdateDraftPlayers: (updater: (prev: Player[]) => Player[]) => void
-  ) => {
-    if (action.kind === 'delete_saved') {
-      const next = savedPlayers.filter((sp) => sp.id !== action.savedId);
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
+  const handleRemoveMeCompletely = useCallback(() => {
+    if (!canonicalMePlayer) return;
 
-      if (draftMePlayerId) {
-        const matchedDraft = draftPlayers.find(
-          (dp) => dp.savedId === action.savedId
-        );
-        if (matchedDraft && draftMePlayerId === matchedDraft.id) {
-          setDraftMePlayerId(null);
+    commitSavedPlayers(
+      savedPlayers.filter((sp) => sp.id !== canonicalMePlayer.id)
+    );
+    setDraftMePlayerId(null);
+    purgeCareerStats();
+    setShowUnmarkMeModal(false);
+  }, [
+    canonicalMePlayer,
+    savedPlayers,
+    commitSavedPlayers,
+    setDraftMePlayerId,
+    purgeCareerStats,
+  ]);
+
+  const executeConfirmedMeRemoval = useCallback(
+    (action: PendingMeRemovalAction) => {
+      if (action.kind === 'delete_saved') {
+        commitSavedPlayers(savedPlayers.filter((sp) => sp.id !== action.savedId));
+
+        if (draftMePlayerId) {
+          const matchedDraft = draftPlayers.find(
+            (dp) => dp.savedId === action.savedId
+          );
+          if (matchedDraft && draftMePlayerId === matchedDraft.id) {
+            setDraftMePlayerId(null);
+          }
         }
-      }
-      updateMeProfile(null);
-      purgeCareerStats();
-    } else if (action.kind === 'clear_me_profile') {
-      updateMeProfile(null);
-      setDraftMePlayerId(null);
-      if (mySavedProfile) {
-        const next = savedPlayers.map((sp) => ({ ...sp, isMe: false }));
-        setSavedPlayers(next);
-        persistSavedPlayers(next);
-      }
-      purgeCareerStats();
-    } else if (action.kind === 'delete_draft_player') {
-      if (draftMePlayerId === action.player.id) setDraftMePlayerId(null);
-      onUpdateDraftPlayers((prev) =>
-        prev.filter((item) => item.id !== action.player.id)
-      );
-
-      if (action.linkedSavedId) {
-        const nextSaved = savedPlayers.map((sp) =>
-          sp.id === action.linkedSavedId ? { ...sp, isMe: false } : sp
+        purgeCareerStats();
+      } else if (action.kind === 'clear_me_profile') {
+        setDraftMePlayerId(null);
+        commitSavedPlayers(savedPlayers.map((sp) => ({ ...sp, isMe: false })));
+        purgeCareerStats();
+      } else if (action.kind === 'delete_draft_player') {
+        if (draftMePlayerId === action.player.id) setDraftMePlayerId(null);
+        setDraftPlayers((prev) =>
+          prev.filter((item) => item.id !== action.player.id)
         );
-        setSavedPlayers(nextSaved);
-        persistSavedPlayers(nextSaved);
+
+        commitSavedPlayers(
+          savedPlayers.map((sp) =>
+            sp.isMe || (action.linkedSavedId && sp.id === action.linkedSavedId)
+              ? { ...sp, isMe: false }
+              : sp
+          )
+        );
+        purgeCareerStats();
+      } else if (action.kind === 'unmark_saved_me') {
+        commitSavedPlayers(
+          savedPlayers.map((sp) =>
+            sp.id === action.savedId ? { ...sp, isMe: false } : sp
+          )
+        );
+        setDraftMePlayerId(null);
+        purgeCareerStats();
       }
-      updateMeProfile(null);
-      purgeCareerStats();
-    } else if (action.kind === 'unmark_saved_me') {
-      const next = savedPlayers.map((sp) =>
-        sp.id === action.savedId ? { ...sp, isMe: false } : sp
-      );
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
-      setDraftMePlayerId(null);
-      updateMeProfile(null);
-      purgeCareerStats();
-    }
 
-    setPendingMeRemoval(null);
-  };
+      setPendingMeRemoval(null);
+    },
+    [
+      savedPlayers,
+      commitSavedPlayers,
+      draftMePlayerId,
+      draftPlayers,
+      setDraftMePlayerId,
+      setDraftPlayers,
+      purgeCareerStats,
+    ]
+  );
 
-  const handleToggleManualSavePlayer = (
-    player: Player,
-    options?: { isDraft?: boolean; makeMe?: boolean },
-    onUpdateDraftPlayers?: (updater: (prev: Player[]) => Player[]) => void
-  ) => {
-    const existing = findSavedMatch(player);
+  const handleToggleManualSavePlayer = useCallback(
+    (player: Player, options?: { isDraft?: boolean; makeMe?: boolean }) => {
+      const existing = findSavedMatch(player);
 
-    if (existing && !options?.makeMe) {
-      if (existing.isMe) {
-        setPendingMeRemoval({
-          kind: 'delete_saved',
-          savedId: existing.id,
-          playerName: existing.name,
-        });
+      if (existing && !options?.makeMe) {
+        if (existing.isMe) {
+          setPendingMeRemoval({
+            kind: 'delete_saved',
+            savedId: existing.id,
+            playerName: existing.name,
+          });
+          return;
+        }
+
+        commitSavedPlayers(savedPlayers.filter((sp) => sp.id !== existing.id));
+
+        if (options?.isDraft) {
+          setDraftPlayers((prev) =>
+            prev.map((dp) =>
+              dp.id === player.id ? { ...dp, savedId: undefined } : dp
+            )
+          );
+        }
         return;
       }
 
-      const next = savedPlayers.filter((sp) => sp.id !== existing.id);
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
+      const isThisPlayerMe = Boolean(
+        options?.makeMe || draftMePlayerId === player.id
+      );
+      let next = isThisPlayerMe
+        ? savedPlayers.map((sp) => ({ ...sp, isMe: false }))
+        : [...savedPlayers];
 
-      if (options?.isDraft && onUpdateDraftPlayers) {
-        onUpdateDraftPlayers((prev) =>
+      let savedEntry: SavedPlayer;
+      if (existing) {
+        savedEntry = {
+          ...existing,
+          name: player.name.trim(),
+          dupr: player.dupr !== undefined ? player.dupr : existing.dupr,
+          isMe: isThisPlayerMe ? true : existing.isMe,
+          updatedAt: Date.now(),
+        };
+        next = next.map((sp) => (sp.id === existing.id ? savedEntry : sp));
+      } else {
+        savedEntry = {
+          id:
+            player.savedId ||
+            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: player.name.trim(),
+          dupr: player.dupr,
+          isMe: isThisPlayerMe,
+          updatedAt: Date.now(),
+        };
+        next.push(savedEntry);
+      }
+
+      if (isThisPlayerMe) {
+        setDraftMePlayerId(player.id);
+      }
+
+      commitSavedPlayers(next);
+
+      if (options?.isDraft) {
+        setDraftPlayers((prev) =>
           prev.map((dp) =>
-            dp.id === player.id ? { ...dp, savedId: undefined } : dp
+            dp.id === player.id ? { ...dp, savedId: savedEntry.id } : dp
           )
         );
       }
-      return;
-    }
-
-    const isThisPlayerMe = Boolean(
-      options?.makeMe || draftMePlayerId === player.id
-    );
-    let next = isThisPlayerMe
-      ? savedPlayers.map((sp) => ({ ...sp, isMe: false }))
-      : [...savedPlayers];
-
-    let savedEntry: SavedPlayer;
-    if (existing) {
-      savedEntry = {
-        ...existing,
-        name: player.name.trim(),
-        dupr: player.dupr !== undefined ? player.dupr : existing.dupr,
-        isMe: isThisPlayerMe ? true : existing.isMe,
-        updatedAt: Date.now(),
-      };
-      next = next.map((sp) => (sp.id === existing.id ? savedEntry : sp));
-    } else {
-      savedEntry = {
-        id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: player.name.trim(),
-        dupr: player.dupr,
-        isMe: isThisPlayerMe,
-        updatedAt: Date.now(),
-      };
-      next.push(savedEntry);
-    }
-
-    if (isThisPlayerMe) {
-      setDraftMePlayerId(player.id);
-      updateMeProfile({
-        name: savedEntry.name,
-        dupr: savedEntry.dupr,
-        savedId: savedEntry.id,
-      });
-    }
-
-    next.sort((a, b) => {
-      if (a.isMe && !b.isMe) return -1;
-      if (!a.isMe && b.isMe) return 1;
-      return b.updatedAt - a.updatedAt;
-    });
-
-    setSavedPlayers(next);
-    persistSavedPlayers(next);
-
-    if (options?.isDraft && onUpdateDraftPlayers) {
-      onUpdateDraftPlayers((prev) =>
-        prev.map((dp) =>
-          dp.id === player.id ? { ...dp, savedId: savedEntry.id } : dp
-        )
-      );
-    }
-  };
+    },
+    [
+      findSavedMatch,
+      savedPlayers,
+      commitSavedPlayers,
+      setDraftPlayers,
+      draftMePlayerId,
+      setDraftMePlayerId,
+    ]
+  );
 
   const promoteSavedPlayerToMe = useCallback(
-    (
-      target: SavedPlayer,
-      draftPlayers: Player[],
-      previousMeToRoster: boolean
-    ) => {
+    (target: SavedPlayer, previousMeToRoster: boolean) => {
       const lowerTargetName = target.name.trim().toLowerCase();
 
-      let nextSaved = savedPlayers
-        .filter(
-          (sp) =>
-            sp.id !== target.id &&
-            sp.name.trim().toLowerCase() !== lowerTargetName
-        )
-        .map((sp) => ({ ...sp, isMe: false }));
-
-      if (previousMeToRoster && resolvedMeProfile) {
-        const prevLower = resolvedMeProfile.name.trim().toLowerCase();
-        const alreadyInRoster = nextSaved.some(
-          (sp) => sp.name.trim().toLowerCase() === prevLower
+      const nextSaved = savedPlayers
+        .filter((sp) => {
+          if (sp.id === target.id) return true;
+          if (sp.isMe && !previousMeToRoster) return false;
+          return true;
+        })
+        .map((sp) =>
+          sp.id === target.id
+            ? { ...sp, isMe: true, updatedAt: Date.now() }
+            : { ...sp, isMe: false }
         );
-        if (!alreadyInRoster && prevLower !== lowerTargetName) {
-          nextSaved.unshift({
-            id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            name: resolvedMeProfile.name.trim(),
-            dupr: resolvedMeProfile.dupr,
-            isMe: false,
-            updatedAt: Date.now(),
-          });
-        }
-      }
 
-      setSavedPlayers(nextSaved);
-      persistSavedPlayers(nextSaved);
+      commitSavedPlayers(nextSaved);
 
       const matchingDraft = draftPlayers.find(
         (dp) =>
@@ -774,142 +807,209 @@ export function useLocalProfile() {
       setDraftMePlayerId(matchingDraft ? matchingDraft.id : null);
 
       purgeCareerStats();
-      updateMeProfile({
-        name: target.name.trim(),
-        dupr: target.dupr,
-      });
     },
-    [savedPlayers, resolvedMeProfile, purgeCareerStats, updateMeProfile]
+    [
+      savedPlayers,
+      commitSavedPlayers,
+      draftPlayers,
+      setDraftMePlayerId,
+      purgeCareerStats,
+    ]
   );
 
-  const handleToggleSavedPlayerIsMe = (
-    savedId: string,
-    draftPlayers: Player[]
-  ) => {
-    const target = savedPlayers.find((sp) => sp.id === savedId);
-    if (!target) return;
+  const handleToggleSavedPlayerIsMe = useCallback(
+    (savedId: string) => {
+      const target = savedPlayers.find((sp) => sp.id === savedId);
+      if (!target) return;
 
-    if (resolvedMeProfile) {
-      const isSamePerson =
-        resolvedMeProfile.name.trim().toLowerCase() ===
-        target.name.trim().toLowerCase();
-      if (isSamePerson) {
-        const cleaned = savedPlayers.filter((sp) => sp.id !== target.id);
-        setSavedPlayers(cleaned);
-        persistSavedPlayers(cleaned);
+      if (target.isMe) {
+        setPendingMeRemoval({
+          kind: 'unmark_saved_me',
+          savedId: target.id,
+          playerName: target.name,
+        });
         return;
       }
-      setPendingSwitchMe(target);
-      return;
-    }
 
-    promoteSavedPlayerToMe(target, draftPlayers, false);
-  };
+      if (canonicalMePlayer) {
+        setPendingSwitchMe(target);
+        return;
+      }
 
-  const handleConfirmSwitchMe = (
-    mode: 'swap' | 'replace_delete',
-    draftPlayers: Player[]
-  ) => {
-    if (!pendingSwitchMe) return;
-    const target = pendingSwitchMe;
-    setPendingSwitchMe(null);
-    promoteSavedPlayerToMe(target, draftPlayers, mode === 'swap');
-  };
+      promoteSavedPlayerToMe(target, false);
+    },
+    [savedPlayers, canonicalMePlayer, promoteSavedPlayerToMe]
+  );
 
-  const handleToggleDraftPlayerMe = (p: Player) => {
-    const linkedSaved = findSavedMatch(p);
-    const isCurrentlyThisPlayerMe =
-      draftMePlayerId === p.id ||
-      Boolean(linkedSaved?.isMe && (!draftMePlayerId || draftMePlayerId === p.id));
+  const handleConfirmSwitchMe = useCallback(
+    (mode: 'swap' | 'replace_delete') => {
+      if (!pendingSwitchMe) return;
+      const target = pendingSwitchMe;
+      setPendingSwitchMe(null);
+      promoteSavedPlayerToMe(target, mode === 'swap');
+    },
+    [pendingSwitchMe, promoteSavedPlayerToMe]
+  );
 
-    if (isCurrentlyThisPlayerMe) {
+  const handleToggleDraftPlayerMe = useCallback(
+    (p: Player) => {
+      const linkedSaved = findSavedMatch(p);
+      const isCurrentlyThisPlayerMe =
+        draftMePlayerId === p.id ||
+        Boolean(
+          linkedSaved?.isMe && (!draftMePlayerId || draftMePlayerId === p.id)
+        );
+
+      if (isCurrentlyThisPlayerMe) {
+        setPendingMeRemoval({
+          kind: 'clear_me_profile',
+          playerName: p.name,
+        });
+        return;
+      }
+
+      let canonicalId: string;
+      let nextSaved: SavedPlayer[];
+
+      if (linkedSaved) {
+        canonicalId = linkedSaved.id;
+        nextSaved = savedPlayers.map((sp) =>
+          sp.id === linkedSaved.id
+            ? {
+                ...sp,
+                name: p.name.trim(),
+                dupr: p.dupr !== undefined ? p.dupr : sp.dupr,
+                isMe: true,
+                updatedAt: Date.now(),
+              }
+            : { ...sp, isMe: false }
+        );
+      } else {
+        canonicalId =
+          p.savedId ||
+          `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const created: SavedPlayer = {
+          id: canonicalId,
+          name: p.name.trim(),
+          dupr: p.dupr,
+          isMe: true,
+          updatedAt: Date.now(),
+        };
+        nextSaved = [
+          created,
+          ...savedPlayers.map((sp) => ({ ...sp, isMe: false })),
+        ];
+      }
+
+      commitSavedPlayers(nextSaved);
+      setDraftMePlayerId(p.id);
+
+      setDraftPlayers((prev) =>
+        prev.map((dp) =>
+          dp.id === p.id ? { ...dp, savedId: canonicalId } : dp
+        )
+      );
+    },
+    [
+      findSavedMatch,
+      draftMePlayerId,
+      savedPlayers,
+      commitSavedPlayers,
+      setDraftMePlayerId,
+      setDraftPlayers,
+    ]
+  );
+
+  const handleDeleteSavedPlayer = useCallback(
+    (savedId: string) => {
+      const target = savedPlayers.find((sp) => sp.id === savedId);
+      if (!target) return;
+
+      if (target.isMe) {
+        setPendingMeRemoval({
+          kind: 'delete_saved',
+          savedId: target.id,
+          playerName: target.name,
+        });
+        return;
+      }
+
+      commitSavedPlayers(savedPlayers.filter((sp) => sp.id !== savedId));
+    },
+    [savedPlayers, commitSavedPlayers]
+  );
+
+  const handleClearMeProfile = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const labelName = canonicalMePlayer?.name || 'this player';
       setPendingMeRemoval({
         kind: 'clear_me_profile',
-        playerName: p.name,
+        playerName: labelName,
       });
-      return;
-    }
+    },
+    [canonicalMePlayer]
+  );
 
-    setDraftMePlayerId(p.id);
-    updateMeProfile({
-      name: p.name.trim(),
-      dupr: p.dupr,
-      savedId: linkedSaved?.id,
-    });
+  const handleClaimSessionPlayerAsMe = useCallback(
+    (
+      session: TournamentSession,
+      player: Player,
+      activeSessionMeId?: string
+    ) => {
+      const isCurrentlyMe = activeSessionMeId === player.id;
+      if (isCurrentlyMe) {
+        clearSessionMeTracking(session.code);
+        return;
+      }
 
-    if (savedPlayers.some((sp) => sp.isMe) || linkedSaved) {
-      const next = savedPlayers.map((sp) => ({
-        ...sp,
-        isMe: linkedSaved ? sp.id === linkedSaved.id : false,
-      }));
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
-    }
-  };
+      setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
+      const existingSaved = findSavedMatch(player);
 
-  const handleDeleteSavedPlayer = (savedId: string) => {
-    const target = savedPlayers.find((sp) => sp.id === savedId);
-    if (!target) return;
-
-    if (target.isMe) {
-      setPendingMeRemoval({
-        kind: 'delete_saved',
-        savedId: target.id,
-        playerName: target.name,
-      });
-      return;
-    }
-
-    const next = savedPlayers.filter((sp) => sp.id !== savedId);
-    setSavedPlayers(next);
-    persistSavedPlayers(next);
-  };
-
-  const handleClearMeProfile = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const labelName = resolvedMeProfile?.name || 'this player';
-    setPendingMeRemoval({
-      kind: 'clear_me_profile',
-      playerName: labelName,
-    });
-  };
-
-  const handleClaimSessionPlayerAsMe = (
-    session: TournamentSession,
-    player: Player,
-    activeSessionMeId?: string
-  ) => {
-    const isCurrentlyMe = activeSessionMeId === player.id;
-    if (isCurrentlyMe) {
-      clearSessionMeTracking(session.code);
-      return;
-    }
-
-    setSessionMeOverride((prev) => ({ ...prev, [session.code]: player.id }));
-    const existingSaved = findSavedMatch(player);
-    updateMeProfile({
-      name: player.name.trim(),
-      dupr: player.dupr,
-      savedId: existingSaved?.id,
-    });
-
-    if (existingSaved) {
-      const next = savedPlayers.map((sp) => ({
-        ...sp,
-        isMe: sp.id === existingSaved.id,
-      }));
-      setSavedPlayers(next);
-      persistSavedPlayers(next);
-    }
-  };
+      if (existingSaved) {
+        commitSavedPlayers(
+          savedPlayers.map((sp) =>
+            sp.id === existingSaved.id
+              ? {
+                  ...sp,
+                  name: player.name.trim(),
+                  dupr: player.dupr !== undefined ? player.dupr : sp.dupr,
+                  isMe: true,
+                  updatedAt: Date.now(),
+                }
+              : { ...sp, isMe: false }
+          )
+        );
+      } else {
+        const created: SavedPlayer = {
+          id:
+            player.savedId ||
+            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: player.name.trim(),
+          dupr: player.dupr,
+          isMe: true,
+          updatedAt: Date.now(),
+        };
+        commitSavedPlayers([
+          created,
+          ...savedPlayers.map((sp) => ({ ...sp, isMe: false })),
+        ]);
+      }
+    },
+    [
+      clearSessionMeTracking,
+      findSavedMatch,
+      savedPlayers,
+      commitSavedPlayers,
+    ]
+  );
 
   return {
     recentSessions,
     savedPlayers,
-    setSavedPlayers,
+    setSavedPlayers: commitSavedPlayers,
     savedPairs,
-    draftMePlayerId,
-    setDraftMePlayerId,
+    canonicalMePlayer,
     resolvedMeProfile,
     lifetimeMeStats,
     highlightedStats,
@@ -946,3 +1046,5 @@ export function useLocalProfile() {
     setPendingSwitchMe,
   };
 }
+
+export type LocalProfileState = ReturnType<typeof useLocalProfile>;

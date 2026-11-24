@@ -14,83 +14,46 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { SavedPair, SavedPlayer } from '../../types';
 import { easeApple, springSmooth } from '../../constants/ui';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
 import {
-  CareerStatKey,
   DraftSetupSnapshot,
-  MeProfile,
   RecentSession,
   TandemBackupPayload,
 } from '../../utils/storage';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { InstallPrompt } from '../InstallPrompt';
-import { LifetimeStats, LifetimeStatsCard } from './LifetimeStatsCard';
+import { LifetimeStatsCard } from './LifetimeStatsCard';
 import { SavedRosterDrawer } from './SavedRosterDrawer';
 import { BugReportButton } from '../BugReportButton';
 import { BackupRestoreModal } from '../modals/BackupRestoreModal';
 
 interface LandingViewProps {
   error: string;
-  meProfile: MeProfile | null;
-  lifetimeMeStats: LifetimeStats | null;
-  highlightedStats: CareerStatKey[];
   savedDraftSetup: DraftSetupSnapshot | null;
-  savedPlayers: SavedPlayer[];
-  savedPairs: SavedPair[];
-  recentSessions: RecentSession[];
   onResumeDraft: () => void;
   onDismissDraft: () => void;
   onStartFreshSetup: () => void;
   onJoinCode: (code: string) => void;
   onSelectSessionToClone: (session: RecentSession) => void;
-  onDeleteRecentSession: (code: string) => void;
-  onOpenUnmarkMeModal: () => void;
-  onUpdateMeProfile: (name: string, dupr?: number) => void;
-  onUpdateHighlightedStats: (next: CareerStatKey[]) => void;
-  onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
-  onToggleSavedPlayerIsMe: (savedId: string) => void;
-  onDeleteSavedPlayer: (savedId: string) => void;
-  onUpdateSavedPair: (
-    pairId: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => void;
-  onDeleteSavedPair: (pairId: string) => void;
-  onExportBackup: () => void;
-  onImportBackup: (
-    payload: TandemBackupPayload,
-    mode: 'replace' | 'merge'
-  ) => void;
 }
 
 export function LandingView({
   error,
-  meProfile,
-  lifetimeMeStats,
-  highlightedStats,
   savedDraftSetup,
-  savedPlayers,
-  savedPairs,
-  recentSessions,
   onResumeDraft,
   onDismissDraft,
   onStartFreshSetup,
   onJoinCode,
   onSelectSessionToClone,
-  onDeleteRecentSession,
-  onOpenUnmarkMeModal,
-  onUpdateMeProfile,
-  onUpdateHighlightedStats,
-  onUpdateSavedPlayer,
-  onToggleSavedPlayerIsMe,
-  onDeleteSavedPlayer,
-  onUpdateSavedPair,
-  onDeleteSavedPair,
-  onExportBackup,
-  onImportBackup,
 }: LandingViewProps) {
+  const {
+    recentSessions,
+    deleteRecentSession,
+    exportBackupJson,
+    importBackupPayload,
+  } = useLocalProfileContext();
+
   const [joinInput, setJoinInput] = useState('');
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
@@ -107,7 +70,7 @@ export function LandingView({
   };
 
   const handleExportClick = () => {
-    onExportBackup();
+    exportBackupJson();
     setBackupNotice('Backup downloaded');
   };
 
@@ -115,7 +78,7 @@ export function LandingView({
     payload: TandemBackupPayload,
     mode: 'replace' | 'merge'
   ) => {
-    onImportBackup(payload, mode);
+    importBackupPayload(payload, mode);
     setBackupNotice(mode === 'merge' ? 'Backup merged' : 'Backup restored');
   };
 
@@ -176,14 +139,7 @@ export function LandingView({
           </div>
 
           {/* Personal Lifetime Stats Card */}
-          <LifetimeStatsCard
-            meProfile={meProfile}
-            stats={lifetimeMeStats}
-            highlightedStats={highlightedStats}
-            onUpdateHighlightedStats={onUpdateHighlightedStats}
-            onOpenUnmarkModal={onOpenUnmarkMeModal}
-            onUpdateMeProfile={onUpdateMeProfile}
-          />
+          <LifetimeStatsCard />
 
           <AnimatePresence>
             {error && (
@@ -330,21 +286,7 @@ export function LandingView({
           </div>
 
           {/* Expandable/Collapsible Saved Roster Section */}
-          <SavedRosterDrawer
-            savedPlayers={savedPlayers.filter(
-              (sp) =>
-                !sp.isMe &&
-                (!meProfile ||
-                  sp.name.trim().toLowerCase() !==
-                    meProfile.name.trim().toLowerCase())
-            )}
-            savedPairs={savedPairs}
-            onUpdateSavedPlayer={onUpdateSavedPlayer}
-            onToggleSavedPlayerIsMe={onToggleSavedPlayerIsMe}
-            onDeleteSavedPlayer={onDeleteSavedPlayer}
-            onUpdateSavedPair={onUpdateSavedPair}
-            onDeleteSavedPair={onDeleteSavedPair}
-          />
+          <SavedRosterDrawer />
 
           {/* Recent Sessions Quick-Resume */}
           <AnimatePresence>
@@ -414,7 +356,7 @@ export function LandingView({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              onDeleteRecentSession(item.code);
+                              deleteRecentSession(item.code);
                             }}
                             className="p-1.5 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
                             title="Remove from recent sessions"

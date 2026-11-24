@@ -9,15 +9,14 @@ import {
   SessionSettings,
 } from '../../types';
 import { easeApple } from '../../constants/ui';
-import {
-  isSamePairNames,
-  MeProfile,
-  parseOptionalDupr,
-} from '../../utils/storage';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
 import {
   createFixedTeamPlayers,
+  findFixedTeamById,
   groupPlayersIntoFixedTeams,
   removeFixedTeamPlayers,
+  updateFixedTeamPlayers,
 } from '../../utils/teams';
 import { FormatAccordion } from './FormatAccordion';
 import { SavedPlayersPicker } from './SavedPlayersPicker';
@@ -28,9 +27,6 @@ interface SetupViewProps {
   courtNumbersInput: string;
   draftPlayers: Player[];
   settings: SessionSettings;
-  savedPlayers: SavedPlayer[];
-  savedPairs: SavedPair[];
-  meProfile: MeProfile | null;
   draftMePlayerId: string | null;
   loading: boolean;
   error: string;
@@ -42,32 +38,6 @@ interface SetupViewProps {
   onPartnerFormatChange: (format: PartnerFormat) => void;
   onExitSetup: () => void;
   onStartRoundRobin: () => void;
-  onClearMeProfile: (e: React.MouseEvent) => void;
-  onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
-  onToggleSavedPlayerIsMe: (savedId: string) => void;
-  onDeleteSavedPlayer: (savedId: string) => void;
-  onUpdateSavedPair: (
-    pairId: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => void;
-  onDeleteSavedPair: (pairId: string) => void;
-  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
-  onUpdateRotatingPlayer: (playerId: string, name: string, dupr?: number) => void;
-  onUpdateFixedTeam: (
-    teamId: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => void;
-  onRemoveRotatingPlayer: (
-    player: Player,
-    linkedSavedId?: string,
-    isMe?: boolean
-  ) => void;
-  onToggleManualSavePlayer: (player: Player) => void;
-  onToggleDraftPlayerMe: (player: Player) => void;
 }
 
 export function SetupView({
@@ -75,9 +45,6 @@ export function SetupView({
   courtNumbersInput,
   draftPlayers,
   settings,
-  savedPlayers,
-  savedPairs,
-  meProfile,
   draftMePlayerId,
   loading,
   error,
@@ -89,19 +56,19 @@ export function SetupView({
   onPartnerFormatChange,
   onExitSetup,
   onStartRoundRobin,
-  onClearMeProfile,
-  onUpdateSavedPlayer,
-  onToggleSavedPlayerIsMe,
-  onDeleteSavedPlayer,
-  onUpdateSavedPair,
-  onDeleteSavedPair,
-  onToggleSaveFixedPair,
-  onUpdateRotatingPlayer,
-  onUpdateFixedTeam,
-  onRemoveRotatingPlayer,
-  onToggleManualSavePlayer,
-  onToggleDraftPlayerMe,
 }: SetupViewProps) {
+  const {
+    savedPlayers,
+    savedPairs,
+    resolvedMeProfile: meProfile,
+    updateMeProfile,
+    handleUpdateSavedPlayerRecord,
+    handleToggleManualSavePlayer,
+    handleToggleSaveFixedPair,
+    handleToggleDraftPlayerMe,
+    setPendingMeRemoval,
+  } = useLocalProfileContext();
+
   const [newName, setNewName] = useState('');
   const [newPartnerName, setNewPartnerName] = useState('');
   const [newDupr, setNewDupr] = useState('');
@@ -124,12 +91,7 @@ export function SetupView({
   const handleQuickAddSavedPair = (pair: SavedPair) => {
     if (!isFixed) return;
     const alreadyAdded = draftFixedTeams.some((team) =>
-      isSamePairNames(
-        team.p1.name,
-        team.p2.name,
-        pair.p1Name,
-        pair.p2Name
-      )
+      isSamePairNames(team.p1.name, team.p2.name, pair.p1Name, pair.p2Name)
     );
     if (alreadyAdded) return;
 
@@ -223,7 +185,10 @@ export function SetupView({
         if (sp.dupr && !newDupr) setNewDupr(sp.dupr.toString());
         return;
       }
-      if (!newPartnerName.trim() && newName.trim().toLowerCase() !== sp.name.toLowerCase()) {
+      if (
+        !newPartnerName.trim() &&
+        newName.trim().toLowerCase() !== sp.name.toLowerCase()
+      ) {
         const firstSaved = savedPlayers.find(
           (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
         );
@@ -264,6 +229,93 @@ export function SetupView({
     if (sp.isMe && !draftMePlayerId) {
       onDraftMePlayerIdChange(newId);
     }
+  };
+
+  const handleUpdateRotatingPlayer = (
+    playerId: string,
+    cleanName: string,
+    validDupr?: number
+  ) => {
+    const target = draftPlayers.find((p) => p.id === playerId);
+    onDraftPlayersChange((prev) =>
+      prev.map((p) =>
+        p.id === playerId ? { ...p, name: cleanName, dupr: validDupr } : p
+      )
+    );
+    if (target && draftMePlayerId === target.id) {
+      updateMeProfile({
+        name: cleanName,
+        dupr: validDupr,
+        savedId: target.savedId,
+      });
+    }
+    if (target?.savedId) {
+      handleUpdateSavedPlayerRecord(target.savedId, cleanName, validDupr);
+    }
+  };
+
+  const handleUpdateFixedTeam = (
+    teamId: string,
+    cleanP1: string,
+    cleanP2: string,
+    validDupr?: number
+  ) => {
+    const targetTeam = findFixedTeamById(draftPlayers, teamId);
+    onDraftPlayersChange((prev) =>
+      updateFixedTeamPlayers(prev, teamId, {
+        p1Name: cleanP1,
+        p2Name: cleanP2,
+        dupr: validDupr,
+      })
+    );
+
+    if (targetTeam) {
+      if (draftMePlayerId === targetTeam.p1.id) {
+        updateMeProfile({
+          name: cleanP1,
+          dupr: validDupr,
+          savedId: targetTeam.p1.savedId,
+        });
+      } else if (draftMePlayerId === targetTeam.p2.id) {
+        updateMeProfile({
+          name: cleanP2,
+          dupr: validDupr,
+          savedId: targetTeam.p2.savedId,
+        });
+      }
+
+      if (targetTeam.p1.savedId) {
+        handleUpdateSavedPlayerRecord(
+          targetTeam.p1.savedId,
+          cleanP1,
+          validDupr
+        );
+      }
+      if (targetTeam.p2.savedId) {
+        handleUpdateSavedPlayerRecord(
+          targetTeam.p2.savedId,
+          cleanP2,
+          validDupr
+        );
+      }
+    }
+  };
+
+  const handleRemoveRotatingPlayer = (
+    player: Player,
+    linkedSavedId?: string,
+    isMe?: boolean
+  ) => {
+    if (isMe) {
+      setPendingMeRemoval({
+        kind: 'delete_draft_player',
+        player,
+        linkedSavedId,
+        playerName: player.name,
+      });
+      return;
+    }
+    onDraftPlayersChange((prev) => prev.filter((item) => item.id !== player.id));
   };
 
   return (
@@ -332,7 +384,10 @@ export function SetupView({
                   whileTap={{ scale: 0.9 }}
                   type="button"
                   onClick={() =>
-                    onSettingsChange((s) => ({ ...s, courts: Math.max(1, s.courts - 1) }))
+                    onSettingsChange((s) => ({
+                      ...s,
+                      courts: Math.max(1, s.courts - 1),
+                    }))
                   }
                   className="px-4 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer transition"
                 >
@@ -345,7 +400,10 @@ export function SetupView({
                   whileTap={{ scale: 0.9 }}
                   type="button"
                   onClick={() =>
-                    onSettingsChange((s) => ({ ...s, courts: Math.min(16, s.courts + 1) }))
+                    onSettingsChange((s) => ({
+                      ...s,
+                      courts: Math.min(16, s.courts + 1),
+                    }))
                   }
                   className="px-4 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer transition"
                 >
@@ -359,7 +417,8 @@ export function SetupView({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Court Numbers <span className="text-zinc-500 font-normal">(Optional)</span>
+                Court Numbers{' '}
+                <span className="text-zinc-500 font-normal">(Optional)</span>
               </label>
               {isKotc && (
                 <span className="text-[11px] text-amber-300 font-medium">
@@ -369,7 +428,10 @@ export function SetupView({
             </div>
             <input
               type="text"
-              placeholder={`e.g. ${Array.from({ length: settings.courts }, (_, i) => i + 4).join(', ')} (defaults to 1–${settings.courts})`}
+              placeholder={`e.g. ${Array.from(
+                { length: settings.courts },
+                (_, i) => i + 4
+              ).join(', ')} (defaults to 1–${settings.courts})`}
               value={courtNumbersInput}
               onChange={(e) => onCourtNumbersChange(e.target.value)}
               className="w-full px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-lime-400"
@@ -428,18 +490,9 @@ export function SetupView({
             <SavedPlayersPicker
               isFixed={isFixed}
               draftPlayers={draftPlayers}
-              savedPlayers={savedPlayers}
-              savedPairs={savedPairs}
-              meProfile={meProfile}
               onQuickAddMe={handleQuickAddMeProfile}
-              onClearMeProfile={onClearMeProfile}
               onQuickAddSavedPlayer={handleQuickAddSavedPlayer}
               onQuickAddSavedPair={handleQuickAddSavedPair}
-              onUpdateSavedPlayer={onUpdateSavedPlayer}
-              onToggleSavedPlayerIsMe={onToggleSavedPlayerIsMe}
-              onDeleteSavedPlayer={onDeleteSavedPlayer}
-              onUpdateSavedPair={onUpdateSavedPair}
-              onDeleteSavedPair={onDeleteSavedPair}
             />
           )}
 
@@ -467,15 +520,17 @@ export function SetupView({
               setNewPartnerName('');
               setNewDupr('');
             }}
-            onUpdateRotatingPlayer={onUpdateRotatingPlayer}
-            onUpdateFixedTeam={onUpdateFixedTeam}
+            onUpdateRotatingPlayer={handleUpdateRotatingPlayer}
+            onUpdateFixedTeam={handleUpdateFixedTeam}
             onRemoveFixedTeam={(teamId) =>
               onDraftPlayersChange((prev) => removeFixedTeamPlayers(prev, teamId))
             }
-            onRemoveRotatingPlayer={onRemoveRotatingPlayer}
-            onToggleManualSavePlayer={onToggleManualSavePlayer}
-            onToggleSaveFixedPair={onToggleSaveFixedPair}
-            onToggleDraftPlayerMe={onToggleDraftPlayerMe}
+            onRemoveRotatingPlayer={handleRemoveRotatingPlayer}
+            onToggleManualSavePlayer={(player) =>
+              handleToggleManualSavePlayer(player, { isDraft: true })
+            }
+            onToggleSaveFixedPair={handleToggleSaveFixedPair}
+            onToggleDraftPlayerMe={handleToggleDraftPlayerMe}
           />
 
           {/* Primary Pill CTA */}

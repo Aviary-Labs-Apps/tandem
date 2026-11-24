@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
@@ -6,48 +6,34 @@ import {
   Pencil,
   Trash2,
   Users,
-  X,
 } from 'lucide-react';
 import { SavedPair, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { parseOptionalDupr } from '../../utils/storage';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import {
+  InlinePairEditForm,
+  InlinePlayerEditForm,
+} from '../shared/InlineRosterEditForms';
 
-interface SavedRosterDrawerProps {
-  savedPlayers: SavedPlayer[];
-  savedPairs: SavedPair[];
-  onUpdateSavedPlayer: (savedId: string, name: string, dupr?: number) => void;
-  onToggleSavedPlayerIsMe: (savedId: string) => void;
-  onDeleteSavedPlayer: (savedId: string) => void;
-  onUpdateSavedPair: (
-    pairId: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => void;
-  onDeleteSavedPair: (pairId: string) => void;
-}
+export function SavedRosterDrawer() {
+  const {
+    savedPlayers: allSavedPlayers,
+    savedPairs,
+    handleUpdateSavedPlayerRecord,
+    handleToggleSavedPlayerIsMe,
+    handleDeleteSavedPlayer,
+    handleUpdateSavedPairRecord,
+    handleDeleteSavedPair,
+  } = useLocalProfileContext();
 
-export function SavedRosterDrawer({
-  savedPlayers,
-  savedPairs,
-  onUpdateSavedPlayer,
-  onToggleSavedPlayerIsMe,
-  onDeleteSavedPlayer,
-  onUpdateSavedPair,
-  onDeleteSavedPair,
-}: SavedRosterDrawerProps) {
+  const savedPlayers = useMemo(
+    () => allSavedPlayers.filter((sp) => !sp.isMe),
+    [allSavedPlayers]
+  );
+
   const [isOpen, setIsOpen] = useState(false);
-
-  // Individual player edit state
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editDupr, setEditDupr] = useState('');
-
-  // Fixed pair edit state
   const [editingPairId, setEditingPairId] = useState<string | null>(null);
-  const [editPairP1, setEditPairP1] = useState('');
-  const [editPairP2, setEditPairP2] = useState('');
-  const [editPairDupr, setEditPairDupr] = useState('');
 
   const totalCount = savedPlayers.length + savedPairs.length;
 
@@ -55,41 +41,12 @@ export function SavedRosterDrawer({
     e.stopPropagation();
     setEditingPairId(null);
     setEditingId(sp.id);
-    setEditName(sp.name);
-    setEditDupr(sp.dupr !== undefined ? sp.dupr.toString() : '');
-  };
-
-  const handleSaveEdit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingId) return;
-    const cleanName = editName.trim();
-    if (!cleanName) return;
-    onUpdateSavedPlayer(editingId, cleanName, parseOptionalDupr(editDupr));
-    setEditingId(null);
   };
 
   const handleStartEditPair = (e: React.MouseEvent, pair: SavedPair) => {
     e.stopPropagation();
     setEditingId(null);
     setEditingPairId(pair.id);
-    setEditPairP1(pair.p1Name);
-    setEditPairP2(pair.p2Name);
-    setEditPairDupr(pair.dupr !== undefined ? pair.dupr.toString() : '');
-  };
-
-  const handleSaveEditPair = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPairId) return;
-    const cleanP1 = editPairP1.trim();
-    const cleanP2 = editPairP2.trim();
-    if (!cleanP1 || !cleanP2) return;
-    onUpdateSavedPair(
-      editingPairId,
-      cleanP1,
-      cleanP2,
-      parseOptionalDupr(editPairDupr)
-    );
-    setEditingPairId(null);
   };
 
   return (
@@ -151,61 +108,22 @@ export function SavedRosterDrawer({
                         {savedPairs.map((pair) => {
                           if (editingPairId === pair.id) {
                             return (
-                              <form
+                              <InlinePairEditForm
                                 key={pair.id}
-                                onSubmit={handleSaveEditPair}
-                                className="p-2.5 bg-zinc-900 space-y-2"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="text"
-                                    value={editPairP1}
-                                    onChange={(e) =>
-                                      setEditPairP1(e.target.value)
-                                    }
-                                    placeholder="Player 1"
-                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                    autoFocus
-                                  />
-                                  <input
-                                    type="text"
-                                    value={editPairP2}
-                                    onChange={(e) =>
-                                      setEditPairP2(e.target.value)
-                                    }
-                                    placeholder="Player 2"
-                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                  />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    min="2.0"
-                                    max="8.0"
-                                    value={editPairDupr}
-                                    onChange={(e) =>
-                                      setEditPairDupr(e.target.value)
-                                    }
-                                    placeholder="Team DUPR (opt)"
-                                    className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                  />
-                                  <button
-                                    type="submit"
-                                    className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                                  >
-                                    Save
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingPairId(null)}
-                                    className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                                    title="Cancel edit"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </form>
+                                initialP1Name={pair.p1Name}
+                                initialP2Name={pair.p2Name}
+                                initialDupr={pair.dupr}
+                                onSave={(cleanP1, cleanP2, validDupr) => {
+                                  handleUpdateSavedPairRecord(
+                                    pair.id,
+                                    cleanP1,
+                                    cleanP2,
+                                    validDupr
+                                  );
+                                  setEditingPairId(null);
+                                }}
+                                onCancel={() => setEditingPairId(null)}
+                              />
                             );
                           }
 
@@ -241,7 +159,7 @@ export function SavedRosterDrawer({
                                     if (editingPairId === pair.id) {
                                       setEditingPairId(null);
                                     }
-                                    onDeleteSavedPair(pair.id);
+                                    handleDeleteSavedPair(pair.id);
                                   }}
                                   className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
                                   title={`Delete ${pair.p1Name} & ${pair.p2Name}`}
@@ -271,44 +189,20 @@ export function SavedRosterDrawer({
                         {savedPlayers.map((sp) => {
                           if (editingId === sp.id) {
                             return (
-                              <form
+                              <InlinePlayerEditForm
                                 key={sp.id}
-                                onSubmit={handleSaveEdit}
-                                className="p-2.5 bg-zinc-900 flex items-center gap-2"
-                              >
-                                <input
-                                  type="text"
-                                  value={editName}
-                                  onChange={(e) => setEditName(e.target.value)}
-                                  placeholder="Player name"
-                                  className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                  autoFocus
-                                />
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="2.0"
-                                  max="8.0"
-                                  value={editDupr}
-                                  onChange={(e) => setEditDupr(e.target.value)}
-                                  placeholder="DUPR"
-                                  className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                                />
-                                <button
-                                  type="submit"
-                                  className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                                >
-                                  Save
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingId(null)}
-                                  className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                                  title="Cancel edit"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </form>
+                                initialName={sp.name}
+                                initialDupr={sp.dupr}
+                                onSave={(cleanName, validDupr) => {
+                                  handleUpdateSavedPlayerRecord(
+                                    sp.id,
+                                    cleanName,
+                                    validDupr
+                                  );
+                                  setEditingId(null);
+                                }}
+                                onCancel={() => setEditingId(null)}
+                              />
                             );
                           }
 
@@ -331,7 +225,9 @@ export function SavedRosterDrawer({
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
-                                  onClick={() => onToggleSavedPlayerIsMe(sp.id)}
+                                  onClick={() =>
+                                    handleToggleSavedPlayerIsMe(sp.id)
+                                  }
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
                                     sp.isMe
                                       ? 'bg-lime-400 text-zinc-950 border-lime-400'
@@ -358,7 +254,7 @@ export function SavedRosterDrawer({
                                   type="button"
                                   onClick={() => {
                                     if (editingId === sp.id) setEditingId(null);
-                                    onDeleteSavedPlayer(sp.id);
+                                    handleDeleteSavedPlayer(sp.id);
                                   }}
                                   className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
                                   title={`Delete ${sp.name}`}

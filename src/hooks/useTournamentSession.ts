@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   Player,
   SavedPlayer,
@@ -6,8 +7,8 @@ import {
   TournamentSession,
 } from '../types';
 import {
-  getSavedHostToken,
-  saveHostToken,
+  auth,
+  ensureAuthUid,
   subscribeToSession,
   syncSession,
 } from '../firebase';
@@ -59,6 +60,9 @@ export function useTournamentSession({
   onSessionNotFound,
   onSessionLoaded,
 }: UseTournamentSessionOptions) {
+  const [authUid, setAuthUid] = useState<string | null>(
+    () => auth.currentUser?.uid ?? null
+  );
   const [activeCode, setActiveCode] = useState<string>(initialCode);
   const [session, setSession] = useState<TournamentSession | null>(null);
   const [loading, setLoading] = useState<boolean>(!!initialCode);
@@ -82,6 +86,18 @@ export function useTournamentSession({
   } | null>(null);
 
   useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthUid(user?.uid ?? null);
+    });
+    void ensureAuthUid()
+      .then((uid) => setAuthUid(uid))
+      .catch(() => {
+        // Auth errors surface on write if Anonymous Auth is disabled in Firebase Console
+      });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
   }, [selectedRoundIdx, session?.code]);
@@ -91,15 +107,9 @@ export function useTournamentSession({
   }, [session?.code]);
 
   const isHost = useMemo(() => {
-    if (!session) return false;
-    const saved = getSavedHostToken(session.code);
-    const urlHost = new URLSearchParams(window.location.search).get('host');
-    if (urlHost && urlHost === session.hostToken) {
-      saveHostToken(session.code, urlHost);
-      return true;
-    }
-    return saved === session.hostToken;
-  }, [session]);
+    if (!session || !authUid) return false;
+    return session.hostUid === authUid;
+  }, [session, authUid]);
 
   const isSessionCompleted = session?.status === 'completed';
 
@@ -131,7 +141,8 @@ export function useTournamentSession({
         }
         setSession(data);
         onSessionLoaded();
-        const hostMatch = getSavedHostToken(data.code) === data.hostToken;
+        const currentUid = auth.currentUser?.uid;
+        const hostMatch = Boolean(currentUid && data.hostUid === currentUid);
         recordRecentSession({
           code: data.code,
           title: data.title,
@@ -151,6 +162,16 @@ export function useTournamentSession({
 
     return () => unsub();
   }, [activeCode, recordRecentSession, onSessionNotFound, onSessionLoaded]);
+
+  useEffect(() => {
+    if (!session || !authUid) return;
+    recordRecentSession({
+      code: session.code,
+      title: session.title,
+      isHost: session.hostUid === authUid,
+      timestamp: Date.now(),
+    });
+  }, [session?.code, session?.title, session?.hostUid, authUid, recordRecentSession]);
 
   useEffect(() => {
     if (
@@ -308,7 +329,7 @@ export function useTournamentSession({
     setConfirmIncompleteRound(false);
     const nextSession = { ...session, rounds: updatedRounds };
     setSession(nextSession);
-    await syncSession(nextSession);
+    await syncSession(nextSession, { scoresOnly: !isHost });
   };
 
   const handleConfirmScoreOverride = async () => {
@@ -342,7 +363,7 @@ export function useTournamentSession({
     setConfirmIncompleteRound(false);
     const nextSession = { ...session, rounds: updatedRounds };
     setSession(nextSession);
-    await syncSession(nextSession);
+    await syncSession(nextSession, { scoresOnly: !isHost });
   };
 
   const handleClearScoreOverride = async (
@@ -379,7 +400,7 @@ export function useTournamentSession({
     setConfirmIncompleteRound(false);
     const nextSession = { ...session, rounds: updatedRounds };
     setSession(nextSession);
-    await syncSession(nextSession);
+    await syncSession(nextSession, { scoresOnly: !isHost });
   };
 
   const handleGenerateNextRound = async (forceIncomplete = false) => {

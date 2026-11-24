@@ -1,24 +1,22 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Info, Share2, Trophy } from 'lucide-react';
-import { LeaderboardRow } from '../../engine/matchmaker';
 import { easeApple, springSmooth } from '../../constants/ui';
+import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 
 interface StandingsTabProps {
-  leaderboard: LeaderboardRow[];
-  activeSessionMeId?: string;
   isFinished: boolean;
   hasCompletedGames: boolean;
   onOpenShareResults: () => void;
 }
 
 export function StandingsTab({
-  leaderboard,
-  activeSessionMeId,
   isFinished,
   hasCompletedGames,
   onOpenShareResults,
 }: StandingsTabProps) {
+  const { leaderboard, activeSessionMeId } = useTournamentSessionContext();
+
   return (
     <motion.div
       key="standings"

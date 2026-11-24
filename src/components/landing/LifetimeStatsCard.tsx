@@ -18,36 +18,25 @@ import {
   STAT_META_MAP,
 } from '../../constants/careerStats';
 import { easeApple } from '../../constants/ui';
-import {
-  CareerStatKey,
-  MeProfile,
-  parseOptionalDupr,
-} from '../../utils/storage';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { CareerStatKey } from '../../utils/storage';
 import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
+import { InlinePlayerEditForm } from '../shared/InlineRosterEditForms';
 
 export type { LifetimeStats };
 
-interface LifetimeStatsCardProps {
-  meProfile: MeProfile | null;
-  stats: LifetimeStats | null;
-  highlightedStats: CareerStatKey[];
-  onUpdateHighlightedStats: (next: CareerStatKey[]) => void;
-  onOpenUnmarkModal: () => void;
-  onUpdateMeProfile: (cleanName: string, validDupr?: number) => void;
-}
+export function LifetimeStatsCard() {
+  const {
+    resolvedMeProfile: meProfile,
+    lifetimeMeStats: stats,
+    highlightedStats,
+    updateHighlightedStats,
+    setShowUnmarkMeModal,
+    handleUpdateMeProfile,
+  } = useLocalProfileContext();
 
-export function LifetimeStatsCard({
-  meProfile,
-  stats,
-  highlightedStats,
-  onUpdateHighlightedStats,
-  onOpenUnmarkModal,
-  onUpdateMeProfile,
-}: LifetimeStatsCardProps) {
   const [showShareModal, setShowShareModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editDupr, setEditDupr] = useState('');
   const [pendingReplaceKey, setPendingReplaceKey] =
     useState<CareerStatKey | null>(null);
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
@@ -70,24 +59,12 @@ export function LifetimeStatsCard({
       setDragOverIdx(null);
       return;
     }
-    setEditName(meProfile.name);
-    setEditDupr(meProfile.dupr !== undefined ? meProfile.dupr.toString() : '');
     setPendingReplaceKey(null);
     setIsEditing(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!meProfile) return;
-    const cleanName = editName.trim();
-    if (!cleanName) return;
-    onUpdateMeProfile(cleanName, parseOptionalDupr(editDupr));
-    setPendingReplaceKey(null);
-    setIsEditing(false);
-  };
-
   const handleRemoveHighlighted = (keyToRemove: CareerStatKey) => {
-    onUpdateHighlightedStats(
+    updateHighlightedStats(
       highlightedStats.filter((key) => key !== keyToRemove)
     );
     if (pendingReplaceKey) {
@@ -101,7 +78,7 @@ export function LifetimeStatsCard({
     const next = [...highlightedStats];
     const [moved] = next.splice(index, 1);
     next.splice(targetIndex, 0, moved);
-    onUpdateHighlightedStats(next);
+    updateHighlightedStats(next);
   };
 
   const handleDropReorder = (fromIndex: number, toIndex: number) => {
@@ -117,13 +94,13 @@ export function LifetimeStatsCard({
     const next = [...highlightedStats];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
-    onUpdateHighlightedStats(next);
+    updateHighlightedStats(next);
   };
 
   const handleSelectUnusedStat = (key: CareerStatKey) => {
     if (highlightedStats.includes(key)) return;
     if (highlightedStats.length < 3) {
-      onUpdateHighlightedStats([...highlightedStats, key]);
+      updateHighlightedStats([...highlightedStats, key]);
       setPendingReplaceKey(null);
       return;
     }
@@ -134,7 +111,7 @@ export function LifetimeStatsCard({
     if (!pendingReplaceKey) return;
     const next = [...highlightedStats];
     next[slotIndex] = pendingReplaceKey;
-    onUpdateHighlightedStats(next);
+    updateHighlightedStats(next);
     setPendingReplaceKey(null);
   };
 
@@ -193,7 +170,7 @@ export function LifetimeStatsCard({
                 </button>
                 <button
                   type="button"
-                  onClick={onOpenUnmarkModal}
+                  onClick={() => setShowUnmarkMeModal(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
                   title="Unmark Me or remove player"
                 >
@@ -284,11 +261,14 @@ export function LifetimeStatsCard({
                             : isDragged
                             ? 'opacity-50 border-white/20'
                             : 'border-white/5'
-                        } ${isEditing && !isAwaitingSlotPick ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                        } ${
+                          isEditing && !isAwaitingSlotPick
+                            ? 'cursor-grab active:cursor-grabbing'
+                            : ''
+                        }`}
                       >
                         {isEditing && (
                           <>
-                            {/* Reorder Arrows (top-left) */}
                             {highlightedStats.length > 1 && (
                               <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5">
                                 <button
@@ -320,7 +300,6 @@ export function LifetimeStatsCard({
                               </div>
                             )}
 
-                            {/* Remove Highlight Button (top-right) */}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -376,46 +355,22 @@ export function LifetimeStatsCard({
                   className="overflow-hidden"
                 >
                   <div className="pt-3 mt-1 border-t border-white/10 space-y-3.5">
-                    {/* Name & DUPR Form */}
-                    <form onSubmit={handleSubmit} className="p-0.5 flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        placeholder="Your name"
-                        className="min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        autoFocus
-                      />
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="2.0"
-                        max="8.0"
-                        value={editDupr}
-                        onChange={(e) => setEditDupr(e.target.value)}
-                        placeholder="DUPR"
-                        className="w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 bg-zinc-950 text-xs text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                      />
-                      <button
-                        type="submit"
-                        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer transition"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingReplaceKey(null);
-                          setIsEditing(false);
-                        }}
-                        className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-                        title="Close editor"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </form>
+                    <InlinePlayerEditForm
+                      initialName={meProfile.name}
+                      initialDupr={meProfile.dupr}
+                      namePlaceholder="Your name"
+                      className="p-0.5 flex items-center gap-2"
+                      onSave={(cleanName, validDupr) => {
+                        handleUpdateMeProfile(cleanName, validDupr);
+                        setPendingReplaceKey(null);
+                        setIsEditing(false);
+                      }}
+                      onCancel={() => {
+                        setPendingReplaceKey(null);
+                        setIsEditing(false);
+                      }}
+                    />
 
-                    {/* Replacement Prompt when 3 stats are already highlighted */}
                     <AnimatePresence>
                       {pendingReplaceKey && STAT_META_MAP[pendingReplaceKey] && (
                         <motion.div
@@ -448,7 +403,9 @@ export function LifetimeStatsCard({
                                 <button
                                   key={activeKey}
                                   type="button"
-                                  onClick={() => handleConfirmReplaceSlot(slotIdx)}
+                                  onClick={() =>
+                                    handleConfirmReplaceSlot(slotIdx)
+                                  }
                                   className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-950 hover:bg-lime-400 text-zinc-200 hover:text-zinc-950 border border-white/15 hover:border-lime-400 transition cursor-pointer"
                                 >
                                   {activeMeta.label}
@@ -460,7 +417,6 @@ export function LifetimeStatsCard({
                       )}
                     </AnimatePresence>
 
-                    {/* Unused Stats Tray */}
                     <div className="space-y-2 pt-1 border-t border-white/5">
                       <p className="text-[11px] text-zinc-400">
                         {highlightedStats.length < 3

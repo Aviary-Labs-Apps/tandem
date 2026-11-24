@@ -7,79 +7,56 @@ import {
   User,
   UserCheck,
   UserX,
-  X,
 } from 'lucide-react';
-import {
-  FixedTeam,
-  Player,
-  SavedPair,
-  SavedPlayer,
-  TournamentSession,
-} from '../../types';
+import { Player, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
+import {
+  InlinePairEditForm,
+  InlinePlayerEditForm,
+} from '../shared/InlineRosterEditForms';
 
-interface SessionPlayersTabProps {
-  session: TournamentSession;
-  isHost: boolean;
-  activeSessionMeId?: string;
-  savedPlayers: SavedPlayer[];
-  savedPairs: SavedPair[];
-  onAddLatePlayer: (
-    name: string,
-    partnerName: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onUpdateActiveRotating: (
-    playerId: string,
-    name: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onUpdateActiveFixedTeam: (
-    p1Id: string,
-    p2Id: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onToggleManualSavePlayer: (player: Player) => void;
-  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
-  onClaimSessionPlayerAsMe: (player: Player) => void;
-  onRequestRemoveSessionEntry: (player: Player) => void;
-  onTogglePlayerActive: (player: Player) => void;
-}
+export function SessionPlayersTab() {
+  const {
+    session,
+    isHost,
+    isSessionCompleted,
+    activeSessionMeId,
+    handleAddLatePlayer,
+    handleUpdateActiveRotating,
+    handleUpdateActiveFixedTeam,
+    handleRequestRemoveSessionEntry,
+    handleTogglePlayerActive,
+  } = useTournamentSessionContext();
 
-export function SessionPlayersTab({
-  session,
-  isHost,
-  activeSessionMeId,
-  savedPlayers,
-  savedPairs,
-  onAddLatePlayer,
-  onUpdateActiveRotating,
-  onUpdateActiveFixedTeam,
-  onToggleManualSavePlayer,
-  onToggleSaveFixedPair,
-  onClaimSessionPlayerAsMe,
-  onRequestRemoveSessionEntry,
-  onTogglePlayerActive,
-}: SessionPlayersTabProps) {
+  const {
+    savedPlayers,
+    savedPairs,
+    handleToggleManualSavePlayer,
+    handleToggleSaveFixedPair,
+    handleClaimSessionPlayerAsMe,
+  } = useLocalProfileContext();
+
   const [newName, setNewName] = useState('');
   const [newPartnerName, setNewPartnerName] = useState('');
   const [newDupr, setNewDupr] = useState('');
-
   const [editingActiveId, setEditingActiveId] = useState<string | null>(null);
-  const [editActiveName, setEditActiveName] = useState('');
-  const [editActivePartnerName, setEditActivePartnerName] = useState('');
-  const [editActiveDupr, setEditActiveDupr] = useState('');
 
-  const isFixedSession = session.settings.partnerFormat === 'fixed';
+  const canEditRoster = isHost && !isSessionCompleted;
+  const isFixedSession = session?.settings.partnerFormat === 'fixed';
 
   const fixedTeams = useMemo(
-    () => (isFixedSession ? groupPlayersIntoFixedTeams(session.players) : []),
-    [isFixedSession, session.players]
+    () =>
+      isFixedSession && session
+        ? groupPlayersIntoFixedTeams(session.players)
+        : [],
+    [isFixedSession, session]
   );
+
+  if (!session) return null;
 
   const findSavedMatch = (player: Player): SavedPlayer | undefined => {
     return savedPlayers.find(
@@ -91,62 +68,14 @@ export function SessionPlayersTab({
 
   const handleLateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isHost || !newName.trim()) return;
+    if (!canEditRoster || !newName.trim()) return;
     if (isFixedSession && !newPartnerName.trim()) return;
 
     const validDupr = parseOptionalDupr(newDupr);
-    await onAddLatePlayer(newName.trim(), newPartnerName.trim(), validDupr);
+    await handleAddLatePlayer(newName.trim(), newPartnerName.trim(), validDupr);
     setNewName('');
     setNewPartnerName('');
     setNewDupr('');
-  };
-
-  const handleStartEditRotating = (p: Player) => {
-    setEditingActiveId(p.id);
-    setEditActiveName(p.name);
-    setEditActiveDupr(p.dupr !== undefined ? p.dupr.toString() : '');
-  };
-
-  const handleSaveEditRotating = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isHost || !editingActiveId) return;
-    const cleanName = editActiveName.trim();
-    if (!cleanName) return;
-
-    await onUpdateActiveRotating(
-      editingActiveId,
-      cleanName,
-      parseOptionalDupr(editActiveDupr)
-    );
-    setEditingActiveId(null);
-  };
-
-  const handleStartEditFixedTeam = (team: FixedTeam) => {
-    setEditingActiveId(team.teamId);
-    setEditActiveName(team.p1.name);
-    setEditActivePartnerName(team.p2.name);
-    setEditActiveDupr(team.dupr !== undefined ? team.dupr.toString() : '');
-  };
-
-  const handleSaveEditFixedTeam = async (
-    e: React.FormEvent,
-    p1Id: string,
-    p2Id: string
-  ) => {
-    e.preventDefault();
-    if (!isHost || !editingActiveId) return;
-    const cleanP1 = editActiveName.trim();
-    const cleanP2 = editActivePartnerName.trim();
-    if (!cleanP1 || !cleanP2) return;
-
-    await onUpdateActiveFixedTeam(
-      p1Id,
-      p2Id,
-      cleanP1,
-      cleanP2,
-      parseOptionalDupr(editActiveDupr)
-    );
-    setEditingActiveId(null);
   };
 
   return (
@@ -158,7 +87,7 @@ export function SessionPlayersTab({
       transition={{ duration: 0.24, ease: easeApple }}
       className="space-y-4"
     >
-      {isHost && (
+      {canEditRoster && (
         <form
           onSubmit={handleLateSubmit}
           className="bg-zinc-900/90 p-3.5 rounded-3xl border border-white/10 flex flex-wrap sm:flex-nowrap gap-2"
@@ -209,56 +138,29 @@ export function SessionPlayersTab({
                   isSamePairNames(pair.p1Name, pair.p2Name, p1.name, p2.name)
                 );
 
-                if (isEditingThisTeam && isHost) {
+                if (isEditingThisTeam && canEditRoster) {
                   return (
-                    <form
+                    <InlinePairEditForm
                       key={teamId}
-                      onSubmit={(e) => handleSaveEditFixedTeam(e, p1.id, p2.id)}
+                      initialP1Name={p1.name}
+                      initialP2Name={p2.name}
+                      initialDupr={team.dupr}
                       className="p-3.5 bg-zinc-950/80 space-y-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editActiveName}
-                          onChange={(e) => setEditActiveName(e.target.value)}
-                          placeholder="Player 1"
-                          className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                          autoFocus
-                        />
-                        <input
-                          type="text"
-                          value={editActivePartnerName}
-                          onChange={(e) => setEditActivePartnerName(e.target.value)}
-                          placeholder="Player 2"
-                          className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="2"
-                          max="8"
-                          value={editActiveDupr}
-                          onChange={(e) => setEditActiveDupr(e.target.value)}
-                          placeholder="Team DUPR (opt)"
-                          className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingActiveId(null)}
-                          className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
+                      inputBgClassName="bg-zinc-900"
+                      inputTextSizeClassName="text-sm"
+                      cancelVariant="text"
+                      onSave={async (cleanP1, cleanP2, validDupr) => {
+                        await handleUpdateActiveFixedTeam(
+                          p1.id,
+                          p2.id,
+                          cleanP1,
+                          cleanP2,
+                          validDupr
+                        );
+                        setEditingActiveId(null);
+                      }}
+                      onCancel={() => setEditingActiveId(null)}
+                    />
                   );
                 }
 
@@ -290,7 +192,7 @@ export function SessionPlayersTab({
                       <button
                         type="button"
                         onClick={() =>
-                          onToggleSaveFixedPair(p1.name, p2.name, team.dupr)
+                          handleToggleSaveFixedPair(p1.name, p2.name, team.dupr)
                         }
                         className={`p-1.5 rounded-full transition cursor-pointer ${
                           isSavedPair
@@ -316,7 +218,13 @@ export function SessionPlayersTab({
                           <button
                             key={member.id}
                             type="button"
-                            onClick={() => onClaimSessionPlayerAsMe(member)}
+                            onClick={() =>
+                              handleClaimSessionPlayerAsMe(
+                                session,
+                                member,
+                                activeSessionMeId
+                              )
+                            }
                             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                               isMemberMe
                                 ? 'bg-lime-400 text-zinc-950 border-lime-400'
@@ -329,11 +237,11 @@ export function SessionPlayersTab({
                         );
                       })}
 
-                      {isHost && (
+                      {canEditRoster && (
                         <>
                           <button
                             type="button"
-                            onClick={() => handleStartEditFixedTeam(team)}
+                            onClick={() => setEditingActiveId(teamId)}
                             className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
                             title="Edit team names or DUPR"
                           >
@@ -343,7 +251,7 @@ export function SessionPlayersTab({
                             type="button"
                             onClick={() => {
                               if (editingActiveId === teamId) setEditingActiveId(null);
-                              onRequestRemoveSessionEntry(p1);
+                              handleRequestRemoveSessionEntry(p1);
                             }}
                             className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
                             title="Remove team from session"
@@ -353,10 +261,10 @@ export function SessionPlayersTab({
                         </>
                       )}
 
-                      {isHost ? (
+                      {canEditRoster ? (
                         <motion.button
                           whileTap={{ scale: 0.93 }}
-                          onClick={() => onTogglePlayerActive(p1)}
+                          onClick={() => handleTogglePlayerActive(p1)}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
                             team.active
                               ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
@@ -387,46 +295,25 @@ export function SessionPlayersTab({
                 const isEditingThisPlayer = editingActiveId === p.id;
                 const isSavedRegular = Boolean(findSavedMatch(p));
 
-                if (isEditingThisPlayer && isHost) {
+                if (isEditingThisPlayer && canEditRoster) {
                   return (
-                    <form
+                    <InlinePlayerEditForm
                       key={p.id}
-                      onSubmit={handleSaveEditRotating}
+                      initialName={p.name}
+                      initialDupr={p.dupr}
                       className="p-3.5 bg-zinc-950/80 flex items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={editActiveName}
-                        onChange={(e) => setEditActiveName(e.target.value)}
-                        placeholder="Player name"
-                        className="min-w-0 flex-1 px-3 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                        autoFocus
-                      />
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="2"
-                        max="8"
-                        value={editActiveDupr}
-                        onChange={(e) => setEditActiveDupr(e.target.value)}
-                        placeholder="DUPR"
-                        className="w-20 shrink-0 px-2.5 py-2 rounded-xl border border-white/15 bg-zinc-900 text-sm text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
-                      />
-                      <button
-                        type="submit"
-                        className="shrink-0 px-3.5 py-2 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingActiveId(null)}
-                        className="shrink-0 p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl cursor-pointer"
-                        title="Cancel"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </form>
+                      inputBgClassName="bg-zinc-900"
+                      inputTextSizeClassName="text-sm"
+                      onSave={async (cleanName, validDupr) => {
+                        await handleUpdateActiveRotating(
+                          p.id,
+                          cleanName,
+                          validDupr
+                        );
+                        setEditingActiveId(null);
+                      }}
+                      onCancel={() => setEditingActiveId(null)}
+                    />
                   );
                 }
 
@@ -457,7 +344,7 @@ export function SessionPlayersTab({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onToggleManualSavePlayer(p)}
+                        onClick={() => handleToggleManualSavePlayer(p)}
                         className={`p-1.5 rounded-full transition cursor-pointer ${
                           isSavedRegular
                             ? 'text-lime-400 bg-lime-400/15'
@@ -478,7 +365,13 @@ export function SessionPlayersTab({
 
                       <button
                         type="button"
-                        onClick={() => onClaimSessionPlayerAsMe(p)}
+                        onClick={() =>
+                          handleClaimSessionPlayerAsMe(
+                            session,
+                            p,
+                            activeSessionMeId
+                          )
+                        }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
                           isPlayerMe
                             ? 'bg-lime-400 text-zinc-950 border-lime-400'
@@ -490,11 +383,11 @@ export function SessionPlayersTab({
                         <span>{isPlayerMe ? 'Me' : 'Mark Me'}</span>
                       </button>
 
-                      {isHost && (
+                      {canEditRoster && (
                         <>
                           <button
                             type="button"
-                            onClick={() => handleStartEditRotating(p)}
+                            onClick={() => setEditingActiveId(p.id)}
                             className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
                             title="Edit player name or DUPR"
                           >
@@ -504,7 +397,7 @@ export function SessionPlayersTab({
                             type="button"
                             onClick={() => {
                               if (editingActiveId === p.id) setEditingActiveId(null);
-                              onRequestRemoveSessionEntry(p);
+                              handleRequestRemoveSessionEntry(p);
                             }}
                             className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
                             title="Remove player from session"
@@ -514,10 +407,10 @@ export function SessionPlayersTab({
                         </>
                       )}
 
-                      {isHost ? (
+                      {canEditRoster ? (
                         <motion.button
                           whileTap={{ scale: 0.93 }}
-                          onClick={() => onTogglePlayerActive(p)}
+                          onClick={() => handleTogglePlayerActive(p)}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
                             p.active
                               ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'

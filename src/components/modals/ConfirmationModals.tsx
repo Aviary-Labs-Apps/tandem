@@ -2,13 +2,18 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { AlertTriangle, Trash2, Users, X } from 'lucide-react';
 import { Player } from '../../types';
-import { MeProfile } from '../../utils/storage';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
 import { ModalShell } from './ModalShell';
 
 export type PendingMeRemovalAction =
   | { kind: 'delete_saved'; savedId: string; playerName: string }
   | { kind: 'clear_me_profile'; playerName: string }
-  | { kind: 'delete_draft_player'; player: Player; linkedSavedId?: string; playerName: string }
+  | {
+      kind: 'delete_draft_player';
+      player: Player;
+      linkedSavedId?: string;
+      playerName: string;
+    }
   | { kind: 'unmark_saved_me'; savedId: string; playerName: string };
 
 export interface PendingSessionRemoval {
@@ -18,20 +23,19 @@ export interface PendingSessionRemoval {
   isFixedTeam: boolean;
 }
 
-interface MeRemovalModalProps {
-  pendingRemoval: PendingMeRemovalAction | null;
-  onClose: () => void;
-  onConfirm: (action: PendingMeRemovalAction) => void;
-}
+export function MeRemovalModal() {
+  const {
+    pendingMeRemoval,
+    setPendingMeRemoval,
+    executeConfirmedMeRemoval,
+  } = useLocalProfileContext();
 
-export function MeRemovalModal({
-  pendingRemoval,
-  onClose,
-  onConfirm,
-}: MeRemovalModalProps) {
   return (
-    <ModalShell isOpen={Boolean(pendingRemoval)} onClose={onClose}>
-      {pendingRemoval && (
+    <ModalShell
+      isOpen={Boolean(pendingMeRemoval)}
+      onClose={() => setPendingMeRemoval(null)}
+    >
+      {pendingMeRemoval && (
         <>
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
@@ -39,7 +43,7 @@ export function MeRemovalModal({
             </div>
             <div className="space-y-1">
               <h2 className="text-base font-bold text-white tracking-tight">
-                Remove &quot;{pendingRemoval.playerName}&quot; as Me?
+                Remove &quot;{pendingMeRemoval.playerName}&quot; as Me?
               </h2>
               <p className="text-xs text-zinc-300 leading-relaxed">
                 This player is currently marked as{' '}
@@ -54,7 +58,7 @@ export function MeRemovalModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => setPendingMeRemoval(null)}
               className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
             >
               Keep Player
@@ -62,7 +66,7 @@ export function MeRemovalModal({
             <motion.button
               whileTap={{ scale: 0.96 }}
               type="button"
-              onClick={() => onConfirm(pendingRemoval)}
+              onClick={() => executeConfirmedMeRemoval(pendingMeRemoval)}
               className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
             >
               Confirm &amp; Remove
@@ -74,32 +78,26 @@ export function MeRemovalModal({
   );
 }
 
-interface UnmarkMeModalProps {
-  isOpen: boolean;
-  meProfile: MeProfile | null;
-  onClose: () => void;
-  onUnmarkToRoster: () => void;
-  onRemoveCompletely: () => void;
-}
+export function UnmarkMeModal() {
+  const {
+    showUnmarkMeModal,
+    setShowUnmarkMeModal,
+    resolvedMeProfile,
+    handleUnmarkMeToRoster,
+    handleRemoveMeCompletely,
+  } = useLocalProfileContext();
 
-export function UnmarkMeModal({
-  isOpen,
-  meProfile,
-  onClose,
-  onUnmarkToRoster,
-  onRemoveCompletely,
-}: UnmarkMeModalProps) {
   return (
     <ModalShell
-      isOpen={Boolean(isOpen && meProfile)}
-      onClose={onClose}
+      isOpen={Boolean(showUnmarkMeModal && resolvedMeProfile)}
+      onClose={() => setShowUnmarkMeModal(false)}
       className="relative bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
     >
-      {meProfile && (
+      {resolvedMeProfile && (
         <>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => setShowUnmarkMeModal(false)}
             aria-label="Close modal"
             className="absolute right-4 top-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
@@ -108,12 +106,14 @@ export function UnmarkMeModal({
 
           <div className="space-y-1 pr-6">
             <h2 className="text-base font-bold text-white tracking-tight">
-              Unmark &ldquo;{meProfile.name}&rdquo; as Me?
+              Unmark &ldquo;{resolvedMeProfile.name}&rdquo; as Me?
             </h2>
             <p className="text-xs text-zinc-400 leading-relaxed">
               This will clear the career stats card on your home screen. Choose whether to keep{' '}
-              <span className="font-semibold text-zinc-200">{meProfile.name}</span> on your
-              saved roster or delete them completely.
+              <span className="font-semibold text-zinc-200">
+                {resolvedMeProfile.name}
+              </span>{' '}
+              on your saved roster or delete them completely.
             </p>
           </div>
 
@@ -121,7 +121,7 @@ export function UnmarkMeModal({
             <motion.button
               whileTap={{ scale: 0.98 }}
               type="button"
-              onClick={onUnmarkToRoster}
+              onClick={handleUnmarkMeToRoster}
               className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-white/10 bg-zinc-950/70 hover:border-lime-400/45 hover:bg-zinc-800/80 text-left transition cursor-pointer"
             >
               <div className="mt-0.5 p-2 rounded-xl bg-lime-400/15 border border-lime-400/25 text-lime-400 shrink-0">
@@ -132,8 +132,8 @@ export function UnmarkMeModal({
                   Unmark &amp; Move to Roster
                 </div>
                 <div className="mt-0.5 text-xs text-zinc-400 leading-relaxed">
-                  Removes &ldquo;Me&rdquo; tracking and keeps {meProfile.name} in your saved
-                  roster.
+                  Removes &ldquo;Me&rdquo; tracking and keeps{' '}
+                  {resolvedMeProfile.name} in your saved roster.
                 </div>
               </div>
             </motion.button>
@@ -141,7 +141,7 @@ export function UnmarkMeModal({
             <motion.button
               whileTap={{ scale: 0.98 }}
               type="button"
-              onClick={onRemoveCompletely}
+              onClick={handleRemoveMeCompletely}
               className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] hover:border-rose-500/50 hover:bg-rose-500/[0.14] text-left transition cursor-pointer"
             >
               <div className="mt-0.5 p-2 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 shrink-0">
@@ -152,8 +152,8 @@ export function UnmarkMeModal({
                   Remove Player Entirely
                 </div>
                 <div className="mt-0.5 text-xs text-rose-300/75 leading-relaxed">
-                  Unmarks &ldquo;Me&rdquo; and permanently removes {meProfile.name} from your
-                  saved roster.
+                  Unmarks &ldquo;Me&rdquo; and permanently removes{' '}
+                  {resolvedMeProfile.name} from your saved roster.
                 </div>
               </div>
             </motion.button>
@@ -161,7 +161,7 @@ export function UnmarkMeModal({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => setShowUnmarkMeModal(false)}
             className="w-full py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
           >
             Cancel

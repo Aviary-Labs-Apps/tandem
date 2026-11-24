@@ -1,18 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, CheckCircle2, Eye, Share2, ShieldCheck } from 'lucide-react';
-import {
-  Player,
-  SavedPair,
-  SavedPlayer,
-  ScoringFormat,
-  TournamentSession,
-} from '../../types';
-import { LeaderboardRow } from '../../engine/matchmaker';
 import { springSmooth } from '../../constants/ui';
-import { getEffectiveMatchStatus } from '../../utils/scoring';
+import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
+import {
+  getEffectiveMatchStatus,
+  getScoringRuleSpec,
+} from '../../utils/scoring';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
-import { PendingScoreOverride } from '../modals/ScoreOverrideModal';
+import { ScoreOverrideModal } from '../modals/ScoreOverrideModal';
+import { SessionRemovalModal } from '../modals/ConfirmationModals';
+import { EndSessionModal } from '../modals/EndSessionModal';
+import { ShareSessionModal } from '../modals/ShareSessionModal';
 import { ShareResultsModal } from '../modals/ShareResultsModal';
 import { BugReportButton } from '../BugReportButton';
 import { CourtsTab } from './CourtsTab';
@@ -20,115 +19,59 @@ import { StandingsTab } from './StandingsTab';
 import { SessionPlayersTab } from './SessionPlayersTab';
 
 interface SessionViewProps {
-  session: TournamentSession;
-  isHost: boolean;
-  isCompleted: boolean;
-  canEditScores: boolean;
-  activeSessionMeId?: string;
-  savedPlayers: SavedPlayer[];
-  savedPairs: SavedPair[];
-  leaderboard: LeaderboardRow[];
-  playerLookup: Record<string, Player>;
-  selectedRoundIdx: number;
-  onSelectRoundIdx: (idx: number) => void;
-  canUndo: boolean;
-  onUndo: () => void;
-  roundValidationError: string | null;
-  confirmIncompleteRound: boolean;
-  onSetConfirmIncompleteRound: (val: boolean) => void;
   onReturnHome: () => void;
-  onOpenShareModal: () => void;
-  onRequestEndSession: () => void;
-  onUpdateScoring: (scoring: ScoringFormat) => void;
-  onScoreChange: (
-    roundIndex: number,
-    matchId: string,
-    team: 'A' | 'B',
-    value: string
-  ) => void;
-  onRequestScoreOverride: (override: PendingScoreOverride) => void;
-  onClearScoreOverride: (roundIndex: number, matchId: string) => void;
-  onGenerateNextRound: (forceIncomplete: boolean) => void;
-  onAddLatePlayer: (
-    name: string,
-    partnerName: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onUpdateActiveRotating: (
-    playerId: string,
-    name: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onUpdateActiveFixedTeam: (
-    p1Id: string,
-    p2Id: string,
-    p1Name: string,
-    p2Name: string,
-    dupr?: number
-  ) => Promise<void> | void;
-  onToggleManualSavePlayer: (player: Player) => void;
-  onToggleSaveFixedPair: (p1Name: string, p2Name: string, dupr?: number) => void;
-  onClaimSessionPlayerAsMe: (player: Player) => void;
-  onRequestRemoveSessionEntry: (player: Player) => void;
-  onTogglePlayerActive: (player: Player) => void;
 }
 
-export function SessionView({
-  session,
-  isHost,
-  isCompleted,
-  canEditScores,
-  activeSessionMeId,
-  savedPlayers,
-  savedPairs,
-  leaderboard,
-  playerLookup,
-  selectedRoundIdx,
-  onSelectRoundIdx,
-  canUndo,
-  onUndo,
-  roundValidationError,
-  confirmIncompleteRound,
-  onSetConfirmIncompleteRound,
-  onReturnHome,
-  onOpenShareModal,
-  onRequestEndSession,
-  onUpdateScoring,
-  onScoreChange,
-  onRequestScoreOverride,
-  onClearScoreOverride,
-  onGenerateNextRound,
-  onAddLatePlayer,
-  onUpdateActiveRotating,
-  onUpdateActiveFixedTeam,
-  onToggleManualSavePlayer,
-  onToggleSaveFixedPair,
-  onClaimSessionPlayerAsMe,
-  onRequestRemoveSessionEntry,
-  onTogglePlayerActive,
-}: SessionViewProps) {
+export function SessionView({ onReturnHome }: SessionViewProps) {
+  const {
+    session,
+    isHost,
+    isSessionCompleted: isCompleted,
+    activeSessionMeId,
+    leaderboard,
+    playerLookup,
+    showEndSessionModal,
+    setShowEndSessionModal,
+    pendingScoreOverride,
+    setPendingScoreOverride,
+    pendingSessionRemoval,
+    setPendingSessionRemoval,
+    handleConfirmScoreOverride,
+    handleEndSession,
+    handleTogglePlayerActive,
+    handleConfirmRemoveSessionEntry,
+  } = useTournamentSessionContext();
+
   const [activeTab, setActiveTab] = useState<'courts' | 'standings' | 'players'>(
-    session.status === 'completed' ? 'standings' : 'courts'
+    session?.status === 'completed' ? 'standings' : 'courts'
   );
+  const [showShareModal, setShowShareModal] = useState(false);
   const [showShareResultsModal, setShowShareResultsModal] = useState(false);
-  const prevStatusRef = useRef(session.status);
+  const prevStatusRef = useRef(session?.status);
 
   useEffect(() => {
+    if (!session) return;
     if (prevStatusRef.current !== 'completed' && session.status === 'completed') {
       setActiveTab('standings');
     }
     prevStatusRef.current = session.status;
-  }, [session.status]);
+  }, [session]);
 
-  const isFixedSession = session.settings.partnerFormat === 'fixed';
+  const isFixedSession = session?.settings.partnerFormat === 'fixed';
+
+  const fixedTeams = useMemo(
+    () =>
+      isFixedSession && session
+        ? groupPlayersIntoFixedTeams(session.players)
+        : [],
+    [isFixedSession, session]
+  );
+
+  if (!session) return null;
+
   const isKotcSession = session.settings.mode === 'king_of_the_court';
   const isEndlessSession =
     session.settings.roundMode === 'endless' || isKotcSession;
-
-  const fixedTeams = useMemo(
-    () => (isFixedSession ? groupPlayersIntoFixedTeams(session.players) : []),
-    [isFixedSession, session.players]
-  );
 
   const hasCompletedGames = leaderboard.some((row) => row.gamesPlayed > 0);
   const allScheduledMatchesFinal =
@@ -146,6 +89,7 @@ export function SessionView({
 
   const activeTeamsCount = fixedTeams.filter((t) => t.active).length;
   const activePlayersCount = session.players.filter((p) => p.active).length;
+  const shareUrl = `${window.location.origin}${window.location.pathname}?code=${session.code}`;
 
   const tabs = [
     { id: 'courts' as const, label: `Courts (${session.rounds.length})` },
@@ -160,6 +104,43 @@ export function SessionView({
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
+      <ScoreOverrideModal
+        pendingOverride={pendingScoreOverride}
+        ruleShortLabel={getScoringRuleSpec(session.settings.scoring).shortLabel}
+        onClose={() => setPendingScoreOverride(null)}
+        onConfirm={handleConfirmScoreOverride}
+      />
+
+      <SessionRemovalModal
+        pendingRemoval={pendingSessionRemoval}
+        onClose={() => setPendingSessionRemoval(null)}
+        onMarkResting={() => {
+          if (!pendingSessionRemoval) return;
+          const target = session.players.find((p) =>
+            pendingSessionRemoval.playerIds.includes(p.id)
+          );
+          setPendingSessionRemoval(null);
+          if (target && target.active) {
+            handleTogglePlayerActive(target);
+          }
+        }}
+        onConfirmRemove={handleConfirmRemoveSessionEntry}
+      />
+
+      <EndSessionModal
+        isOpen={showEndSessionModal}
+        session={session}
+        onClose={() => setShowEndSessionModal(false)}
+        onConfirm={handleEndSession}
+      />
+
+      <ShareSessionModal
+        isOpen={showShareModal}
+        sessionCode={session.code}
+        shareUrl={shareUrl}
+        onClose={() => setShowShareModal(false)}
+      />
+
       <ShareResultsModal
         isOpen={showShareResultsModal}
         session={session}
@@ -232,7 +213,7 @@ export function SessionView({
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.96 }}
-              onClick={onOpenShareModal}
+              onClick={() => setShowShareModal(true)}
               className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
             >
               <Share2 className="w-4 h-4 text-lime-400" />
@@ -270,57 +251,18 @@ export function SessionView({
       <main className="max-w-3xl mx-auto px-4 pt-5">
         <AnimatePresence mode="wait">
           {activeTab === 'courts' && (
-            <CourtsTab
-              session={session}
-              selectedRoundIdx={selectedRoundIdx}
-              onSelectRoundIdx={onSelectRoundIdx}
-              isHost={isHost}
-              isCompleted={isCompleted}
-              canEditScores={canEditScores}
-              canUndo={canUndo}
-              onUndo={onUndo}
-              activeSessionMeId={activeSessionMeId}
-              playerLookup={playerLookup}
-              roundValidationError={roundValidationError}
-              confirmIncompleteRound={confirmIncompleteRound}
-              onSetConfirmIncompleteRound={onSetConfirmIncompleteRound}
-              onUpdateScoring={onUpdateScoring}
-              onScoreChange={onScoreChange}
-              onRequestScoreOverride={onRequestScoreOverride}
-              onClearScoreOverride={onClearScoreOverride}
-              onGenerateNextRound={onGenerateNextRound}
-              onRequestEndSession={onRequestEndSession}
-              onViewStandings={() => setActiveTab('standings')}
-            />
+            <CourtsTab onViewStandings={() => setActiveTab('standings')} />
           )}
 
           {activeTab === 'standings' && (
             <StandingsTab
-              leaderboard={leaderboard}
-              activeSessionMeId={activeSessionMeId}
               isFinished={isSessionFinished}
               hasCompletedGames={hasCompletedGames}
               onOpenShareResults={() => setShowShareResultsModal(true)}
             />
           )}
 
-          {activeTab === 'players' && (
-            <SessionPlayersTab
-              session={session}
-              isHost={isHost && !isCompleted}
-              activeSessionMeId={activeSessionMeId}
-              savedPlayers={savedPlayers}
-              savedPairs={savedPairs}
-              onAddLatePlayer={onAddLatePlayer}
-              onUpdateActiveRotating={onUpdateActiveRotating}
-              onUpdateActiveFixedTeam={onUpdateActiveFixedTeam}
-              onToggleManualSavePlayer={onToggleManualSavePlayer}
-              onToggleSaveFixedPair={onToggleSaveFixedPair}
-              onClaimSessionPlayerAsMe={onClaimSessionPlayerAsMe}
-              onRequestRemoveSessionEntry={onRequestRemoveSessionEntry}
-              onTogglePlayerActive={onTogglePlayerActive}
-            />
-          )}
+          {activeTab === 'players' && <SessionPlayersTab />}
         </AnimatePresence>
       </main>
     </div>

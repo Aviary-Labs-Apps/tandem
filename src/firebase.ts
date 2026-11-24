@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
+  getAuth,
+  onAuthStateChanged,
+  signInAnonymously,
+} from 'firebase/auth';
+import {
   getFirestore,
   doc,
   getDoc,
@@ -21,6 +26,50 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+let pendingAuthPromise: Promise<string> | null = null;
+
+/**
+ * Restores any persisted Firebase Anonymous Auth session first so hosts keep
+ * their exact UID across reloads, signing in anonymously only if none exists.
+ */
+export function ensureAuthUid(): Promise<string> {
+  if (auth.currentUser) {
+    return Promise.resolve(auth.currentUser.uid);
+  }
+  if (pendingAuthPromise) {
+    return pendingAuthPromise;
+  }
+
+  pendingAuthPromise = new Promise<string>((resolve, reject) => {
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (user) => {
+        unsubscribe();
+        try {
+          if (user) {
+            resolve(user.uid);
+            return;
+          }
+          const credential = await signInAnonymously(auth);
+          resolve(credential.user.uid);
+        } catch (err) {
+          reject(err);
+        } finally {
+          pendingAuthPromise = null;
+        }
+      },
+      (err) => {
+        unsubscribe();
+        pendingAuthPromise = null;
+        reject(err);
+      }
+    );
+  });
+
+  return pendingAuthPromise;
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -52,37 +101,25 @@ export function generateRoomCode(length = 6): string {
   return result;
 }
 
-export function generateHostToken(): string {
-  return crypto.randomUUID().replace(/-/g, '');
-}
-
-export function getSavedHostToken(code: string): string | null {
-  return localStorage.getItem(`rr_host_${code.toUpperCase()}`);
-}
-
-export function saveHostToken(code: string, token: string): void {
-  localStorage.setItem(`rr_host_${code.toUpperCase()}`, token);
-}
-
 export async function createSession(
-  session: Omit<TournamentSession, 'code' | 'hostToken' | 'createdAt' | 'expiresAt'>
+  session: Omit<TournamentSession, 'code' | 'hostUid' | 'createdAt' | 'expiresAt'>
 ): Promise<TournamentSession> {
+  const hostUid = await ensureAuthUid();
+
   let code = generateRoomCode();
-  // Ensure uniqueness
   let exists = await getDoc(doc(db, 'sessions', code));
   while (exists.exists()) {
     code = generateRoomCode();
     exists = await getDoc(doc(db, 'sessions', code));
   }
 
-  const hostToken = generateHostToken();
   const now = Date.now();
   const sevenDaysFromNow = new Date(now + 7 * 24 * 60 * 60 * 1000);
 
   const fullSession: TournamentSession = {
     ...session,
     code,
-    hostToken,
+    hostUid,
     createdAt: now,
     expiresAt: sevenDaysFromNow,
   };
@@ -95,16 +132,32 @@ export async function createSession(
     })
   );
 
-  saveHostToken(code, hostToken);
   return fullSession;
 }
 
-export async function syncSession(session: TournamentSession): Promise<void> {
+export async function syncSession(
+  session: TournamentSession,
+  options?: { scoresOnly?: boolean }
+): Promise<void> {
+  await ensureAuthUid();
   const ref = doc(db, 'sessions', session.code);
+
+  if (options?.scoresOnly) {
+    await updateDoc(
+      ref,
+      stripUndefined({
+        rounds: session.rounds,
+      })
+    );
+    return;
+  }
+
   await updateDoc(
     ref,
     stripUndefined({
       title: session.title,
+      status: session.status,
+      endedAt: session.endedAt,
       settings: session.settings,
       players: session.players,
       rounds: session.rounds,
@@ -117,6 +170,7 @@ export function subscribeToSession(
   onData: (session: TournamentSession | null) => void,
   onError: (err: Error) => void
 ) {
+  void ensureAuthUid();
   const ref = doc(db, 'sessions', code.toUpperCase());
   return onSnapshot(
     ref,
