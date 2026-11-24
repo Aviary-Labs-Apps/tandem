@@ -1,4 +1,14 @@
-import { Player, SavedPair, SavedPlayer, SessionSettings } from '../types';
+import {
+  Player,
+  SavedMatchTemplate,
+  SavedPair,
+  SavedPlayer,
+  SessionSettings,
+} from '../types';
+import {
+  cloneSettingsForTemplate,
+  sanitizePlayersForTemplate,
+} from './templates';
 
 export type CareerStatKey =
   | 'record'
@@ -77,6 +87,7 @@ export interface TandemStoreData {
   meProfile: MeProfile | null;
   savedPlayers: SavedPlayer[];
   savedPairs: SavedPair[];
+  savedTemplates: SavedMatchTemplate[];
   mySummaries: Record<string, SessionPersonalSummary>;
   highlightedStats: CareerStatKey[];
   recentSessions: RecentSession[];
@@ -97,6 +108,7 @@ export interface TandemBackupPayload {
     meProfile: MeProfile | null;
     savedPlayers: SavedPlayer[];
     savedPairs?: SavedPair[];
+    savedTemplates?: SavedMatchTemplate[];
     mySummaries: Record<string, SessionPersonalSummary>;
     highlightedStats: CareerStatKey[];
     recentSessions: RecentSession[];
@@ -108,6 +120,7 @@ export interface BackupPreviewSummary {
   meName: string | null;
   savedPlayersCount: number;
   savedPairsCount: number;
+  savedTemplatesCount: number;
   trackedSessionsCount: number;
   recentSessionsCount: number;
 }
@@ -124,7 +137,7 @@ export type ParsedBackupResult =
     };
 
 export const TANDEM_STORE_KEY = 'tandem_store';
-export const TANDEM_STORE_VERSION = 1;
+export const TANDEM_STORE_VERSION = 2;
 
 const LEGACY_STORAGE_KEYS = {
   savedPlayers: 'tandem_saved_players',
@@ -151,6 +164,7 @@ function createDefaultStoreData(): TandemStoreData {
     meProfile: null,
     savedPlayers: [],
     savedPairs: [],
+    savedTemplates: [],
     mySummaries: {},
     highlightedStats: [...DEFAULT_HIGHLIGHTED_STATS],
     recentSessions: [],
@@ -252,6 +266,7 @@ function migrateLegacyKeys(): TandemLocalStore | null {
       meProfile: normalized.meProfile,
       savedPlayers: normalized.savedPlayers,
       savedPairs: Array.isArray(savedPairsRes.value) ? savedPairsRes.value : [],
+      savedTemplates: [],
       mySummaries:
         myStatsRes.value && typeof myStatsRes.value === 'object'
           ? myStatsRes.value
@@ -287,7 +302,6 @@ function migrateVersionedStore(raw: unknown): TandemLocalStore {
       ? (record.data as Record<string, unknown>)
       : {};
 
-  // Future schema migrations (e.g., version 1 -> 2) can transform `rawData` here
   const defaults = createDefaultStoreData();
 
   const data: TandemStoreData = {
@@ -301,6 +315,9 @@ function migrateVersionedStore(raw: unknown): TandemLocalStore {
     savedPairs: Array.isArray(rawData.savedPairs)
       ? (rawData.savedPairs as SavedPair[])
       : defaults.savedPairs,
+    savedTemplates: Array.isArray(rawData.savedTemplates)
+      ? (rawData.savedTemplates as SavedMatchTemplate[])
+      : defaults.savedTemplates,
     mySummaries:
       rawData.mySummaries && typeof rawData.mySummaries === 'object'
         ? (rawData.mySummaries as Record<string, SessionPersonalSummary>)
@@ -395,10 +412,6 @@ export function isSamePairNames(
   return (x1 === y1 && x2 === y2) || (x1 === y2 && x2 === y1);
 }
 
-/**
- * Ensures at most one canonical SavedPlayer carries `isMe: true` with a stable ID,
- * migrating any legacy standalone `meProfile` into `savedPlayers`.
- */
 export function normalizeSavedRosterWithMe(
   rawSavedPlayers: SavedPlayer[],
   legacyMeProfile: MeProfile | null
@@ -410,7 +423,6 @@ export function normalizeSavedRosterWithMe(
   let changed = false;
   const list = rawSavedPlayers.map((sp) => ({ ...sp }));
 
-  // Find existing canonical `isMe` record (preferring most recently updated if duplicates exist)
   const meCandidates = list
     .filter((sp) => sp.isMe)
     .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -421,7 +433,6 @@ export function normalizeSavedRosterWithMe(
     changed = true;
   }
 
-  // Migrate legacy standalone `meProfile` into `savedPlayers` if no `isMe` record exists yet
   if (!canonicalMe && legacyMeProfile && legacyMeProfile.name.trim()) {
     const cleanName = legacyMeProfile.name.trim();
     const lowerName = cleanName.toLowerCase();
@@ -451,7 +462,6 @@ export function normalizeSavedRosterWithMe(
     changed = true;
   }
 
-  // Enforce single `isMe: true` flag and deduplicate any same-name copy of canonicalMe
   const canonicalId = canonicalMe?.id ?? null;
   const canonicalLower = canonicalMe?.name.trim().toLowerCase() ?? null;
   const deduped: SavedPlayer[] = [];
@@ -596,6 +606,14 @@ export function persistSavedPairs(list: SavedPair[]) {
   updateTandemStore({ savedPairs: list });
 }
 
+export function getSavedTemplates(): SavedMatchTemplate[] {
+  return getTandemStore().data.savedTemplates;
+}
+
+export function persistSavedTemplates(list: SavedMatchTemplate[]) {
+  updateTandemStore({ savedTemplates: list });
+}
+
 export function getMySessionSummaries(): Record<string, SessionPersonalSummary> {
   return getTandemStore().data.mySummaries;
 }
@@ -652,6 +670,65 @@ function sanitizeOptionalDuprNumber(raw: unknown): number | undefined {
     return Number(raw.toFixed(2));
   }
   return undefined;
+}
+
+function sanitizeSessionSettingsRecord(raw: unknown): SessionSettings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  const courts =
+    typeof s.courts === 'number' && s.courts >= 1 && s.courts <= 16
+      ? Math.round(s.courts)
+      : 2;
+  const partnerFormat = s.partnerFormat === 'fixed' ? 'fixed' : 'rotating';
+  const validModes = new Set([
+    'balanced_dupr',
+    'tiered_dupr',
+    'social_mix',
+    'king_of_the_court',
+  ]);
+  const mode =
+    typeof s.mode === 'string' && validModes.has(s.mode)
+      ? (s.mode as SessionSettings['mode'])
+      : 'social_mix';
+  const validScoring = new Set([
+    '11_win2',
+    '11_cap',
+    '15_win2',
+    '15_cap',
+    '21_win2',
+  ]);
+  const scoring =
+    typeof s.scoring === 'string' && validScoring.has(s.scoring)
+      ? (s.scoring as SessionSettings['scoring'])
+      : '11_win2';
+  const validRoundModes = new Set([
+    'endless',
+    'fixed_count',
+    'all_combinations',
+  ]);
+  const roundMode =
+    typeof s.roundMode === 'string' && validRoundModes.has(s.roundMode)
+      ? (s.roundMode as SessionSettings['roundMode'])
+      : 'endless';
+  const targetRounds =
+    typeof s.targetRounds === 'number' &&
+    s.targetRounds >= 1 &&
+    s.targetRounds <= 50
+      ? Math.round(s.targetRounds)
+      : 6;
+
+  return {
+    courts,
+    courtLabels: Array.isArray(s.courtLabels)
+      ? s.courtLabels.filter((lbl): lbl is string => typeof lbl === 'string')
+      : undefined,
+    partnerFormat,
+    mode,
+    scoring,
+    roundMode,
+    targetRounds,
+    crowdScoring: Boolean(s.crowdScoring),
+  };
 }
 
 export function buildBackupPayload(
@@ -765,6 +842,74 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
         dupr: sanitizeOptionalDuprNumber(pair.dupr),
         updatedAt:
           typeof pair.updatedAt === 'number' ? pair.updatedAt : Date.now(),
+      });
+    });
+  }
+
+  // Sanitize savedTemplates
+  const savedTemplates: SavedMatchTemplate[] = [];
+  if (Array.isArray(rawData.savedTemplates)) {
+    rawData.savedTemplates.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const tpl = item as Record<string, unknown>;
+      const cleanName = typeof tpl.name === 'string' ? tpl.name.trim() : '';
+      const parsedSettings = sanitizeSessionSettingsRecord(tpl.settings);
+      if (!cleanName || !parsedSettings) return;
+
+      const rawTplPlayers: Player[] = [];
+      if (Array.isArray(tpl.players)) {
+        tpl.players.forEach((pItem, pIdx) => {
+          if (!pItem || typeof pItem !== 'object') return;
+          const p = pItem as Record<string, unknown>;
+          const pName = typeof p.name === 'string' ? p.name.trim() : '';
+          if (!pName) return;
+          rawTplPlayers.push({
+            id:
+              typeof p.id === 'string' && p.id.trim()
+                ? p.id.trim()
+                : `tpl_p_${idx}_${pIdx}`,
+            name: pName,
+            dupr: sanitizeOptionalDuprNumber(p.dupr),
+            active: true,
+            teamId:
+              typeof p.teamId === 'string' && p.teamId.trim()
+                ? p.teamId.trim()
+                : undefined,
+            savedId:
+              typeof p.savedId === 'string' && p.savedId.trim()
+                ? p.savedId.trim()
+                : undefined,
+          });
+        });
+      }
+
+      const sanitizedPlayers =
+        rawTplPlayers.length > 0
+          ? sanitizePlayersForTemplate(
+              rawTplPlayers,
+              parsedSettings.partnerFormat
+            )
+          : undefined;
+
+      savedTemplates.push({
+        id:
+          typeof tpl.id === 'string' && tpl.id.trim()
+            ? tpl.id.trim()
+            : `tpl_imp_${Date.now()}_${idx}`,
+        name: cleanName,
+        title:
+          typeof tpl.title === 'string' && tpl.title.trim()
+            ? tpl.title.trim()
+            : cleanName,
+        settings: cloneSettingsForTemplate(parsedSettings),
+        players:
+          sanitizedPlayers && sanitizedPlayers.length > 0
+            ? sanitizedPlayers
+            : undefined,
+        createdAt:
+          typeof tpl.createdAt === 'number' ? tpl.createdAt : Date.now(),
+        updatedAt:
+          typeof tpl.updatedAt === 'number' ? tpl.updatedAt : Date.now(),
       });
     });
   }
@@ -886,6 +1031,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
       meProfile: normalized.meProfile,
       savedPlayers: normalized.savedPlayers,
       savedPairs,
+      savedTemplates,
       mySummaries,
       highlightedStats,
       recentSessions,
@@ -904,6 +1050,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
       meName: canonicalMe?.name ?? null,
       savedPlayersCount: regularsCount,
       savedPairsCount: savedPairs.length,
+      savedTemplatesCount: savedTemplates.length,
       trackedSessionsCount: Object.keys(mySummaries).length,
       recentSessionsCount: recentSessions.length,
     },
@@ -917,12 +1064,14 @@ export function applyBackupImport(
     meProfile: MeProfile | null;
     savedPlayers: SavedPlayer[];
     savedPairs: SavedPair[];
+    savedTemplates: SavedMatchTemplate[];
     mySummaries: Record<string, SessionPersonalSummary>;
     highlightedStats: CareerStatKey[];
     recentSessions: RecentSession[];
   }
 ): Required<TandemBackupPayload['data']> {
   const incomingPairs = payload.data.savedPairs ?? [];
+  const incomingTemplates = payload.data.savedTemplates ?? [];
 
   if (mode === 'replace') {
     const normalized = normalizeSavedRosterWithMe(
@@ -930,6 +1079,7 @@ export function applyBackupImport(
       payload.data.meProfile
     );
     const nextPairs = incomingPairs;
+    const nextTemplates = incomingTemplates;
     const nextSummaries = payload.data.mySummaries;
     const nextHighlights = payload.data.highlightedStats;
     const nextRecent = payload.data.recentSessions.slice(0, 4);
@@ -938,6 +1088,7 @@ export function applyBackupImport(
       meProfile: normalized.meProfile,
       savedPlayers: normalized.savedPlayers,
       savedPairs: nextPairs,
+      savedTemplates: nextTemplates,
       mySummaries: nextSummaries,
       highlightedStats: nextHighlights,
       recentSessions: nextRecent,
@@ -947,13 +1098,14 @@ export function applyBackupImport(
       meProfile: normalized.meProfile,
       savedPlayers: normalized.savedPlayers,
       savedPairs: nextPairs,
+      savedTemplates: nextTemplates,
       mySummaries: nextSummaries,
       highlightedStats: nextHighlights,
       recentSessions: nextRecent,
     };
   }
 
-  // Merge mode: preserve existing canonical "Me" if present, otherwise adopt incoming canonical "Me"
+  // Merge mode
   const currentNormalized = normalizeSavedRosterWithMe(
     current.savedPlayers,
     current.meProfile
@@ -1034,6 +1186,21 @@ export function applyBackupImport(
   }
   const nextPairs = mergedPairs.sort((a, b) => b.updatedAt - a.updatedAt);
 
+  const mergedTemplatesMap = new Map<string, SavedMatchTemplate>();
+  for (const existingTpl of current.savedTemplates) {
+    mergedTemplatesMap.set(existingTpl.name.trim().toLowerCase(), existingTpl);
+  }
+  for (const incomingTpl of incomingTemplates) {
+    const key = incomingTpl.name.trim().toLowerCase();
+    const prev = mergedTemplatesMap.get(key);
+    if (!prev || incomingTpl.updatedAt > prev.updatedAt) {
+      mergedTemplatesMap.set(key, incomingTpl);
+    }
+  }
+  const nextTemplates = Array.from(mergedTemplatesMap.values()).sort(
+    (a, b) => b.updatedAt - a.updatedAt
+  );
+
   const nextSummaries: Record<string, SessionPersonalSummary> = {
     ...current.mySummaries,
   };
@@ -1071,6 +1238,7 @@ export function applyBackupImport(
     meProfile: finalNormalized.meProfile,
     savedPlayers: finalNormalized.savedPlayers,
     savedPairs: nextPairs,
+    savedTemplates: nextTemplates,
     mySummaries: nextSummaries,
     highlightedStats: nextHighlights,
     recentSessions: nextRecent,
@@ -1080,6 +1248,7 @@ export function applyBackupImport(
     meProfile: finalNormalized.meProfile,
     savedPlayers: finalNormalized.savedPlayers,
     savedPairs: nextPairs,
+    savedTemplates: nextTemplates,
     mySummaries: nextSummaries,
     highlightedStats: nextHighlights,
     recentSessions: nextRecent,

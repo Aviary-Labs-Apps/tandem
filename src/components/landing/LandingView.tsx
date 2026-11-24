@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  BookmarkPlus,
   Check,
   Clock,
   Copy,
@@ -27,6 +28,7 @@ import { LifetimeStatsCard } from './LifetimeStatsCard';
 import { SavedRosterDrawer } from './SavedRosterDrawer';
 import { BugReportButton } from '../BugReportButton';
 import { BackupRestoreModal } from '../modals/BackupRestoreModal';
+import { SaveTemplateModal } from '../modals/SaveTemplateModal';
 
 interface LandingViewProps {
   error: string;
@@ -50,6 +52,7 @@ export function LandingView({
   const {
     recentSessions,
     deleteRecentSession,
+    handleSaveMatchTemplate,
     exportBackupJson,
     importBackupPayload,
   } = useLocalProfileContext();
@@ -57,12 +60,21 @@ export function LandingView({
   const [joinInput, setJoinInput] = useState('');
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [templateSourceSession, setTemplateSourceSession] =
+    useState<RecentSession | null>(null);
+  const [templateSavedNotice, setTemplateSavedNotice] = useState(false);
 
   useEffect(() => {
     if (!backupNotice) return;
     const timer = window.setTimeout(() => setBackupNotice(null), 2600);
     return () => window.clearTimeout(timer);
   }, [backupNotice]);
+
+  useEffect(() => {
+    if (!templateSavedNotice) return;
+    const timer = window.setTimeout(() => setTemplateSavedNotice(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [templateSavedNotice]);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +104,18 @@ export function LandingView({
         isOpen={showRestoreModal}
         onClose={() => setShowRestoreModal(false)}
         onConfirmRestore={handleConfirmRestore}
+      />
+
+      <SaveTemplateModal
+        isOpen={Boolean(templateSourceSession)}
+        defaultName={templateSourceSession?.title ?? ''}
+        settings={templateSourceSession?.settings ?? null}
+        players={templateSourceSession?.players}
+        onClose={() => setTemplateSourceSession(null)}
+        onConfirmSave={(params) => {
+          handleSaveMatchTemplate(params);
+          setTemplateSavedNotice(true);
+        }}
       />
 
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-center px-4 py-12 relative overflow-hidden">
@@ -298,10 +322,26 @@ export function LandingView({
                 transition={{ duration: 0.28, ease: easeApple }}
                 className="space-y-2.5 pt-2 overflow-hidden"
               >
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 px-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Recent Sessions</span>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Recent Sessions</span>
+                  </div>
+                  <AnimatePresence>
+                    {templateSavedNotice && (
+                      <motion.span
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-lime-300 bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 rounded-full"
+                      >
+                        <Check className="w-2.5 h-2.5" />
+                        <span>Template saved</span>
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
+
                 <div className="grid gap-2">
                   <AnimatePresence initial={false}>
                     {recentSessions.map((item) => (
@@ -332,24 +372,39 @@ export function LandingView({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-white/5 text-lime-300 border border-white/10">
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-white/5 text-lime-300 border border-white/10 mr-0.5">
                             {item.code}
                           </span>
                           {item.settings && (
-                            <motion.button
-                              whileTap={{ scale: 0.88 }}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectSessionToClone(item);
-                              }}
-                              className="p-1.5 rounded-full text-zinc-400 hover:text-lime-300 hover:bg-white/10 transition-colors cursor-pointer"
-                              title="Copy session settings or roster"
-                              aria-label={`Copy setup from ${item.title}`}
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </motion.button>
+                            <>
+                              <motion.button
+                                whileTap={{ scale: 0.88 }}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setTemplateSourceSession(item);
+                                }}
+                                className="p-1.5 rounded-full text-zinc-400 hover:text-lime-300 hover:bg-white/10 transition-colors cursor-pointer"
+                                title="Save session as match template"
+                                aria-label={`Save ${item.title} as template`}
+                              >
+                                <BookmarkPlus className="w-3.5 h-3.5" />
+                              </motion.button>
+                              <motion.button
+                                whileTap={{ scale: 0.88 }}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectSessionToClone(item);
+                                }}
+                                className="p-1.5 rounded-full text-zinc-400 hover:text-lime-300 hover:bg-white/10 transition-colors cursor-pointer"
+                                title="Copy session settings or roster"
+                                aria-label={`Copy setup from ${item.title}`}
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </motion.button>
+                            </>
                           )}
                           <motion.button
                             whileTap={{ scale: 0.88 }}

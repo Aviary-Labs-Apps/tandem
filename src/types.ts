@@ -66,6 +66,16 @@ export interface SessionSettings {
   crowdScoring: boolean;
 }
 
+export interface SavedMatchTemplate {
+  id: string;
+  name: string;
+  title: string;
+  settings: SessionSettings;
+  players?: Player[]; // Present when saved with roster; omitted when saved without roster
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Match {
   id: string;
   court: number;

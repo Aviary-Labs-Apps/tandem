@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Player, SavedPair, SavedPlayer, TournamentSession } from '../types';
+import {
+  Player,
+  SavedMatchTemplate,
+  SavedPair,
+  SavedPlayer,
+  SessionSettings,
+  TournamentSession,
+} from '../types';
 import { calculateLeaderboard } from '../engine/matchmaker';
 import { buildPodiumSummary } from '../utils/resultsCardCanvas';
 import { getEffectiveMatchStatus } from '../utils/scoring';
@@ -14,6 +21,7 @@ import {
   getSavedMeProfile,
   getSavedPairs,
   getSavedPlayers,
+  getSavedTemplates,
   isSamePairNames,
   MeProfile,
   normalizeSavedRosterWithMe,
@@ -21,6 +29,7 @@ import {
   persistMeProfile,
   persistSavedPairs,
   persistSavedPlayers,
+  persistSavedTemplates,
   RecentSession,
   removeMySessionSummary,
   removeRecentSessionFromStorage,
@@ -29,6 +38,10 @@ import {
   SessionPersonalSummary,
   TandemBackupPayload,
 } from '../utils/storage';
+import {
+  cloneSettingsForTemplate,
+  sanitizePlayersForTemplate,
+} from '../utils/templates';
 import type { PendingMeRemovalAction } from '../components/modals/ConfirmationModals';
 import type { LifetimeStats } from '../components/landing/LifetimeStatsCard';
 
@@ -67,6 +80,8 @@ export function useLocalProfile({
     return normalized.savedPlayers;
   });
   const [savedPairs, setSavedPairs] = useState<SavedPair[]>(getSavedPairs);
+  const [savedTemplates, setSavedTemplates] =
+    useState<SavedMatchTemplate[]>(getSavedTemplates);
   const [mySummaries, setMySummaries] = useState<
     Record<string, SessionPersonalSummary>
   >(getMySessionSummaries);
@@ -180,11 +195,87 @@ export function useLocalProfile({
     setSessionMeOverride({});
   }, []);
 
+  const handleSaveMatchTemplate = useCallback(
+    (params: {
+      name: string;
+      settings: SessionSettings;
+      players?: Player[];
+    }): SavedMatchTemplate | null => {
+      const cleanName = params.name.trim();
+      if (!cleanName) return null;
+
+      const now = Date.now();
+      const clonedSettings = cloneSettingsForTemplate(params.settings);
+      const sanitizedPlayers =
+        params.players && params.players.length > 0
+          ? sanitizePlayersForTemplate(
+              params.players,
+              clonedSettings.partnerFormat
+            )
+          : undefined;
+
+      const existingIdx = savedTemplates.findIndex(
+        (tpl) => tpl.name.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+
+      let savedEntry: SavedMatchTemplate;
+      let nextTemplates: SavedMatchTemplate[];
+
+      if (existingIdx !== -1) {
+        const prev = savedTemplates[existingIdx];
+        savedEntry = {
+          ...prev,
+          name: cleanName,
+          title: cleanName,
+          settings: clonedSettings,
+          players:
+            sanitizedPlayers && sanitizedPlayers.length > 0
+              ? sanitizedPlayers
+              : undefined,
+          updatedAt: now,
+        };
+        nextTemplates = [
+          savedEntry,
+          ...savedTemplates.filter((_, idx) => idx !== existingIdx),
+        ];
+      } else {
+        savedEntry = {
+          id: `tpl_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          name: cleanName,
+          title: cleanName,
+          settings: clonedSettings,
+          players:
+            sanitizedPlayers && sanitizedPlayers.length > 0
+              ? sanitizedPlayers
+              : undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextTemplates = [savedEntry, ...savedTemplates];
+      }
+
+      setSavedTemplates(nextTemplates);
+      persistSavedTemplates(nextTemplates);
+      return savedEntry;
+    },
+    [savedTemplates]
+  );
+
+  const handleDeleteMatchTemplate = useCallback(
+    (templateId: string) => {
+      const next = savedTemplates.filter((tpl) => tpl.id !== templateId);
+      setSavedTemplates(next);
+      persistSavedTemplates(next);
+    },
+    [savedTemplates]
+  );
+
   const exportBackupJson = useCallback(() => {
     const payload = buildBackupPayload({
       meProfile: resolvedMeProfile,
       savedPlayers,
       savedPairs,
+      savedTemplates,
       mySummaries,
       highlightedStats,
       recentSessions,
@@ -204,6 +295,7 @@ export function useLocalProfile({
     resolvedMeProfile,
     savedPlayers,
     savedPairs,
+    savedTemplates,
     mySummaries,
     highlightedStats,
     recentSessions,
@@ -215,6 +307,7 @@ export function useLocalProfile({
         meProfile: resolvedMeProfile,
         savedPlayers,
         savedPairs,
+        savedTemplates,
         mySummaries,
         highlightedStats,
         recentSessions,
@@ -222,6 +315,7 @@ export function useLocalProfile({
 
       setSavedPlayers(nextState.savedPlayers);
       setSavedPairs(nextState.savedPairs);
+      setSavedTemplates(nextState.savedTemplates);
       setMySummaries(nextState.mySummaries);
       setHighlightedStats(nextState.highlightedStats);
       setRecentSessions(nextState.recentSessions);
@@ -232,6 +326,7 @@ export function useLocalProfile({
       resolvedMeProfile,
       savedPlayers,
       savedPairs,
+      savedTemplates,
       mySummaries,
       highlightedStats,
       recentSessions,
@@ -1009,6 +1104,9 @@ export function useLocalProfile({
     savedPlayers,
     setSavedPlayers: commitSavedPlayers,
     savedPairs,
+    savedTemplates,
+    handleSaveMatchTemplate,
+    handleDeleteMatchTemplate,
     canonicalMePlayer,
     resolvedMeProfile,
     lifetimeMeStats,

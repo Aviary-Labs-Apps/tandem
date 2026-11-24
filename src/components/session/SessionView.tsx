@@ -1,7 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, CheckCircle2, Eye, Share2, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  CheckCircle2,
+  Eye,
+  Share2,
+  ShieldCheck,
+} from 'lucide-react';
 import { springSmooth } from '../../constants/ui';
+import { useLocalProfileContext } from '../../context/LocalProfileContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
   getEffectiveMatchStatus,
@@ -11,6 +20,7 @@ import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { ScoreOverrideModal } from '../modals/ScoreOverrideModal';
 import { SessionRemovalModal } from '../modals/ConfirmationModals';
 import { EndSessionModal } from '../modals/EndSessionModal';
+import { SaveTemplateModal } from '../modals/SaveTemplateModal';
 import { ShareSessionModal } from '../modals/ShareSessionModal';
 import { ShareResultsModal } from '../modals/ShareResultsModal';
 import { BugReportButton } from '../BugReportButton';
@@ -23,6 +33,7 @@ interface SessionViewProps {
 }
 
 export function SessionView({ onReturnHome }: SessionViewProps) {
+  const { handleSaveMatchTemplate } = useLocalProfileContext();
   const {
     session,
     isHost,
@@ -47,6 +58,8 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   );
   const [showShareModal, setShowShareModal] = useState(false);
   const [showShareResultsModal, setShowShareResultsModal] = useState(false);
+  const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
+  const [templateSavedNotice, setTemplateSavedNotice] = useState(false);
   const prevStatusRef = useRef(session?.status);
 
   useEffect(() => {
@@ -56,6 +69,12 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
     }
     prevStatusRef.current = session.status;
   }, [session]);
+
+  useEffect(() => {
+    if (!templateSavedNotice) return;
+    const timer = window.setTimeout(() => setTemplateSavedNotice(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [templateSavedNotice]);
 
   const isFixedSession = session?.settings.partnerFormat === 'fixed';
 
@@ -134,6 +153,18 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
         onConfirm={handleEndSession}
       />
 
+      <SaveTemplateModal
+        isOpen={showSaveTemplateModal}
+        defaultName={session.title}
+        settings={session.settings}
+        players={session.players}
+        onClose={() => setShowSaveTemplateModal(false)}
+        onConfirmSave={(params) => {
+          handleSaveMatchTemplate(params);
+          setTemplateSavedNotice(true);
+        }}
+      />
+
       <ShareSessionModal
         isOpen={showShareModal}
         sessionCode={session.code}
@@ -210,6 +241,30 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
 
           <div className="flex items-center gap-2 shrink-0">
             <BugReportButton variant="header" />
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              type="button"
+              onClick={() => setShowSaveTemplateModal(true)}
+              className={`inline-flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-full border transition cursor-pointer shrink-0 ${
+                templateSavedNotice
+                  ? 'bg-lime-400/15 text-lime-300 border-lime-400/35'
+                  : 'bg-white/5 hover:bg-white/10 text-zinc-200 border-white/10 hover:border-lime-400/40'
+              }`}
+              title="Save this session as a reusable match template"
+              aria-label="Save as template"
+            >
+              {templateSavedNotice ? (
+                <>
+                  <Check className="w-4 h-4 text-lime-400" />
+                  <span className="hidden sm:inline">Saved</span>
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="w-4 h-4 text-lime-400" />
+                  <span className="hidden sm:inline">Template</span>
+                </>
+              )}
+            </motion.button>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.96 }}

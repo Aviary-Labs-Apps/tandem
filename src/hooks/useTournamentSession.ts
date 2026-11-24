@@ -148,6 +148,8 @@ export function useTournamentSession({
           title: data.title,
           isHost: hostMatch,
           timestamp: Date.now(),
+          settings: data.settings,
+          players: data.players,
         });
         setSelectedRoundIdx((prev) =>
           data.rounds.length > 0 ? Math.min(prev, data.rounds.length - 1) : 0
@@ -170,6 +172,8 @@ export function useTournamentSession({
       title: session.title,
       isHost: session.hostUid === authUid,
       timestamp: Date.now(),
+      settings: session.settings,
+      players: session.players,
     });
   }, [session?.code, session?.title, session?.hostUid, authUid, recordRecentSession]);
 

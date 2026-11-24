@@ -1,60 +1,17 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Copy, SlidersHorizontal, Users, X } from 'lucide-react';
-import {
-  MatchmakingMode,
-  RoundGenerationMode,
-  ScoringFormat,
-} from '../../types';
 import { RecentSession } from '../../utils/storage';
+import {
+  formatMatchmakingShortLabel,
+  formatRoundModeShortLabel,
+  formatScoringShortLabel,
+  getTemplateRosterSummary,
+} from '../../utils/templates';
 
 interface CloneSessionModalProps {
   sourceSession: RecentSession | null;
   onClose: () => void;
   onConfirmClone: (source: RecentSession, includeRoster: boolean) => void;
-}
-
-function formatModeLabel(mode: MatchmakingMode, isFixed: boolean): string {
-  switch (mode) {
-    case 'balanced_dupr':
-      return 'DUPR Balanced';
-    case 'tiered_dupr':
-      return 'DUPR Grouped';
-    case 'king_of_the_court':
-      return 'King of the Court';
-    case 'social_mix':
-    default:
-      return isFixed ? 'Standard Round Robin' : 'Social Mix';
-  }
-}
-
-function formatScoringLabel(scoring: ScoringFormat): string {
-  switch (scoring) {
-    case '11_win2':
-      return 'To 11 (Win by 2)';
-    case '11_cap':
-      return 'To 11 (Hard Cap)';
-    case '15_win2':
-      return 'To 15 (Win by 2)';
-    case '15_cap':
-      return 'To 15 (Hard Cap)';
-    case '21_win2':
-      return 'To 21 (Win by 2)';
-  }
-}
-
-function formatRoundModeLabel(
-  roundMode: RoundGenerationMode,
-  targetRounds: number
-): string {
-  switch (roundMode) {
-    case 'fixed_count':
-      return `${targetRounds} ${targetRounds === 1 ? 'Round' : 'Rounds'}`;
-    case 'all_combinations':
-      return 'Full Round Robin';
-    case 'endless':
-    default:
-      return 'Endless Rounds';
-  }
 }
 
 export function CloneSessionModal({
@@ -65,30 +22,7 @@ export function CloneSessionModal({
   const settings = sourceSession?.settings;
   const players = sourceSession?.players ?? [];
   const isFixed = settings?.partnerFormat === 'fixed';
-  const hasRoster = players.length > 0;
-
-  const rosterCountLabel = isFixed
-    ? `${Math.floor(players.length / 2)} ${
-        Math.floor(players.length / 2) === 1 ? 'team' : 'teams'
-      }`
-    : `${players.length} ${players.length === 1 ? 'player' : 'players'}`;
-
-  const previewNames = (() => {
-    if (!hasRoster) return '';
-    if (isFixed) {
-      const pairs: string[] = [];
-      for (let i = 0; i + 1 < players.length; i += 2) {
-        pairs.push(`${players[i].name} & ${players[i + 1].name}`);
-      }
-      const shown = pairs.slice(0, 3).join(', ');
-      return pairs.length > 3 ? `${shown} +${pairs.length - 3} more` : shown;
-    }
-    const shown = players
-      .slice(0, 5)
-      .map((p) => p.name)
-      .join(', ');
-    return players.length > 5 ? `${shown} +${players.length - 5} more` : shown;
-  })();
+  const rosterSummary = getTemplateRosterSummary(players, isFixed);
 
   return (
     <AnimatePresence>
@@ -143,14 +77,14 @@ export function CloneSessionModal({
                 {settings.courts} {settings.courts === 1 ? 'Court' : 'Courts'}
               </span>
               <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 text-zinc-200 border border-white/10">
-                {formatModeLabel(settings.mode, isFixed)}
+                {formatMatchmakingShortLabel(settings.mode, isFixed)}
               </span>
               <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 text-zinc-200 border border-white/10">
-                {formatScoringLabel(settings.scoring)}
+                {formatScoringShortLabel(settings.scoring)}
               </span>
               {settings.mode !== 'king_of_the_court' && (
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/5 text-zinc-200 border border-white/10">
-                  {formatRoundModeLabel(
+                  {formatRoundModeShortLabel(
                     settings.roundMode,
                     settings.targetRounds
                   )}
@@ -180,7 +114,7 @@ export function CloneSessionModal({
                 </div>
               </motion.button>
 
-              {hasRoster && (
+              {rosterSummary.hasRoster && (
                 <motion.button
                   whileTap={{ scale: 0.985 }}
                   type="button"
@@ -196,16 +130,16 @@ export function CloneSessionModal({
                         Customization + Roster
                       </span>
                       <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-lime-400/20 text-lime-300 shrink-0">
-                        {rosterCountLabel}
+                        {rosterSummary.countLabel}
                       </span>
                     </div>
                     <p className="text-xs text-zinc-400 leading-relaxed">
                       Copy all match settings plus your players, DUPRs, and
                       partner pairings.
                     </p>
-                    {previewNames && (
+                    {rosterSummary.previewNames && (
                       <p className="text-[11px] text-zinc-500 truncate pt-0.5">
-                        {previewNames}
+                        {rosterSummary.previewNames}
                       </p>
                     )}
                   </div>

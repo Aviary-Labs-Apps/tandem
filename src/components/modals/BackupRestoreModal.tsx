@@ -121,7 +121,7 @@ export function BackupRestoreModal({
                     Restore Local Backup
                   </h2>
                   <p className="text-xs text-zinc-400">
-                    Import saved players, pairs, career stats, and recent rooms.
+                    Import saved players, templates, career stats, and recent rooms.
                   </p>
                 </div>
               </div>
@@ -238,10 +238,17 @@ export function BackupRestoreModal({
                     </div>
                     <div className="px-2.5 py-2 rounded-xl bg-white/[0.03] border border-white/5">
                       <div className="text-[10px] uppercase tracking-wider text-zinc-500">
-                        Recent Rooms
+                        Templates &amp; Rooms
                       </div>
                       <div className="font-semibold text-zinc-100">
-                        {parseResult.summary.recentSessionsCount}
+                        {parseResult.summary.savedTemplatesCount} template
+                        {parseResult.summary.savedTemplatesCount === 1
+                          ? ''
+                          : 's'}{' '}
+                        • {parseResult.summary.recentSessionsCount} room
+                        {parseResult.summary.recentSessionsCount === 1
+                          ? ''
+                          : 's'}
                       </div>
                     </div>
                   </div>
@@ -265,8 +272,8 @@ export function BackupRestoreModal({
                         Merge with Current Data
                       </div>
                       <div className="text-[11px] text-zinc-900/80">
-                        Combine backup roster &amp; stats without losing current
-                        entries.
+                        Combine backup roster, templates &amp; stats without losing
+                        current entries.
                       </div>
                     </div>
                   </motion.button>
@@ -288,8 +295,8 @@ export function BackupRestoreModal({
                         Replace All Local Data
                       </div>
                       <div className="text-[11px] text-zinc-400">
-                        Overwrite this browser&apos;s roster &amp; stats with the
-                        backup file.
+                        Overwrite this browser&apos;s roster, templates &amp; stats
+                        with the backup file.
                       </div>
                     </div>
                   </motion.button>
