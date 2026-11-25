@@ -6,6 +6,11 @@ import {
   Round,
   RoundGenerationMode,
 } from '../types';
+import {
+  BASELINE_DUPR,
+  buildEffectiveDuprMap,
+  resolveEffectiveMatchmakingMode,
+} from '../utils/duprFallback';
 import { groupPlayersIntoFixedTeams } from '../utils/teams';
 
 export interface LeaderboardRow {
@@ -27,8 +32,6 @@ interface TeamUnit {
   playerIds: [string, string];
   avgDupr: number;
 }
-
-const DEFAULT_DUPR = 3.5;
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -79,7 +82,10 @@ function buildHistoryMaps(previousRounds: Round[]) {
   return { gamesPlayed, byeCount, partnerCounts, opponentCounts };
 }
 
-function buildFixedTeams(activePlayers: Player[]): {
+function buildFixedTeams(
+  activePlayers: Player[],
+  effectiveDuprMap: Map<string, number>
+): {
   teams: TeamUnit[];
   unpairedPlayerIds: string[];
 } {
@@ -89,8 +95,8 @@ function buildFixedTeams(activePlayers: Player[]): {
   const teams: TeamUnit[] = groupedTeams.map((team) => {
     pairedIds.add(team.p1.id);
     pairedIds.add(team.p2.id);
-    const d1 = team.p1.dupr ?? DEFAULT_DUPR;
-    const d2 = team.p2.dupr ?? DEFAULT_DUPR;
+    const d1 = effectiveDuprMap.get(team.p1.id) ?? BASELINE_DUPR;
+    const d2 = effectiveDuprMap.get(team.p2.id) ?? BASELINE_DUPR;
     return {
       id: team.teamId,
       playerIds: [team.p1.id, team.p2.id],
@@ -109,7 +115,8 @@ function splitFourIntoBestTeams(
   four: Player[],
   mode: MatchmakingMode,
   partnerCounts: Record<string, number>,
-  opponentCounts: Record<string, number>
+  opponentCounts: Record<string, number>,
+  effectiveDuprMap: Map<string, number>
 ): { teamA: [string, string]; teamB: [string, string] } {
   const splits: Array<[[Player, Player], [Player, Player]]> = [
     [
@@ -140,8 +147,12 @@ function splitFourIntoBestTeams(
       (opponentCounts[pairKey(tA[1].id, tB[0].id)] || 0) +
       (opponentCounts[pairKey(tA[1].id, tB[1].id)] || 0);
 
-    const duprA = (tA[0].dupr ?? DEFAULT_DUPR) + (tA[1].dupr ?? DEFAULT_DUPR);
-    const duprB = (tB[0].dupr ?? DEFAULT_DUPR) + (tB[1].dupr ?? DEFAULT_DUPR);
+    const duprA =
+      (effectiveDuprMap.get(tA[0].id) ?? BASELINE_DUPR) +
+      (effectiveDuprMap.get(tA[1].id) ?? BASELINE_DUPR);
+    const duprB =
+      (effectiveDuprMap.get(tB[0].id) ?? BASELINE_DUPR) +
+      (effectiveDuprMap.get(tB[1].id) ?? BASELINE_DUPR);
     const skillGap = Math.abs(duprA - duprB);
 
     let penalty = repeatPartners * 100 + repeatOpponents * 18;
@@ -168,6 +179,7 @@ function generateKingOfTheCourtRound(
   previousRounds: Round[],
   courts: number,
   partnerFormat: PartnerFormat,
+  effectiveDuprMap: Map<string, number>,
   courtLabels?: string[]
 ): Round {
   const roundNumber = previousRounds.length + 1;
@@ -176,7 +188,10 @@ function generateKingOfTheCourtRound(
   const activeMap = new Map(activePlayers.map((p) => [p.id, p]));
 
   if (partnerFormat === 'fixed') {
-    const { teams, unpairedPlayerIds } = buildFixedTeams(activePlayers);
+    const { teams, unpairedPlayerIds } = buildFixedTeams(
+      activePlayers,
+      effectiveDuprMap
+    );
     const usableCourts = Math.min(courts, Math.floor(teams.length / 2));
 
     if (usableCourts === 0) {
@@ -315,7 +330,9 @@ function generateKingOfTheCourtRound(
 
   if (previousRounds.length === 0) {
     const seeded = [...activePlayers].sort(
-      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+      (a, b) =>
+        (effectiveDuprMap.get(b.id) ?? BASELINE_DUPR) -
+        (effectiveDuprMap.get(a.id) ?? BASELINE_DUPR)
     );
     const playing = seeded.slice(0, usableCourts * 4);
     const byes = seeded.slice(usableCourts * 4).map((p) => p.id);
@@ -327,7 +344,8 @@ function generateKingOfTheCourtRound(
         quartet,
         'balanced_dupr',
         partnerCounts,
-        opponentCounts
+        opponentCounts,
+        effectiveDuprMap
       );
       matches.push({
         id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
@@ -426,7 +444,8 @@ function generateKingOfTheCourtRound(
       quartet,
       'social_mix',
       partnerCounts,
-      opponentCounts
+      opponentCounts,
+      effectiveDuprMap
     );
     matches.push({
       id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
@@ -451,17 +470,29 @@ export function generateNextRound(
   courts: number,
   mode: MatchmakingMode,
   partnerFormat: PartnerFormat = 'rotating',
-  courtLabels?: string[]
+  courtLabels?: string[],
+  unratedFallbackDupr?: number
 ): Round {
   const activePlayers = players.filter((p) => p.active);
   const roundNumber = previousRounds.length + 1;
+  const effectiveMode = resolveEffectiveMatchmakingMode(
+    mode,
+    activePlayers,
+    partnerFormat
+  );
+  const effectiveDuprMap = buildEffectiveDuprMap(
+    activePlayers,
+    partnerFormat,
+    unratedFallbackDupr
+  );
 
-  if (mode === 'king_of_the_court') {
+  if (effectiveMode === 'king_of_the_court') {
     return generateKingOfTheCourtRound(
       activePlayers,
       previousRounds,
       courts,
       partnerFormat,
+      effectiveDuprMap,
       courtLabels
     );
   }
@@ -471,7 +502,10 @@ export function generateNextRound(
 
   // FIXED PARTNERS ROUND GENERATION
   if (partnerFormat === 'fixed') {
-    const { teams, unpairedPlayerIds } = buildFixedTeams(activePlayers);
+    const { teams, unpairedPlayerIds } = buildFixedTeams(
+      activePlayers,
+      effectiveDuprMap
+    );
     const usableCourts = Math.min(courts, Math.floor(teams.length / 2));
 
     if (usableCourts === 0) {
@@ -564,13 +598,17 @@ export function generateNextRound(
 
   let orderedForCourts: Player[] = [];
 
-  if (mode === 'tiered_dupr') {
+  if (effectiveMode === 'tiered_dupr') {
     orderedForCourts = [...playing].sort(
-      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+      (a, b) =>
+        (effectiveDuprMap.get(b.id) ?? BASELINE_DUPR) -
+        (effectiveDuprMap.get(a.id) ?? BASELINE_DUPR)
     );
-  } else if (mode === 'balanced_dupr') {
+  } else if (effectiveMode === 'balanced_dupr') {
     const bySkill = [...playing].sort(
-      (a, b) => (b.dupr ?? DEFAULT_DUPR) - (a.dupr ?? DEFAULT_DUPR)
+      (a, b) =>
+        (effectiveDuprMap.get(b.id) ?? BASELINE_DUPR) -
+        (effectiveDuprMap.get(a.id) ?? BASELINE_DUPR)
     );
     const buckets: Player[][] = Array.from({ length: usableCourts }, () => []);
     bySkill.forEach((player, idx) => {
@@ -613,9 +651,10 @@ export function generateNextRound(
     if (quartet.length < 4) continue;
     const { teamA, teamB } = splitFourIntoBestTeams(
       quartet,
-      mode,
+      effectiveMode,
       partnerCounts,
-      opponentCounts
+      opponentCounts,
+      effectiveDuprMap
     );
     matches.push({
       id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
@@ -640,12 +679,19 @@ export function generateInitialRounds(
   roundMode: RoundGenerationMode,
   targetRounds: number,
   partnerFormat: PartnerFormat = 'rotating',
-  courtLabels?: string[]
+  courtLabels?: string[],
+  unratedFallbackDupr?: number
 ): Round[] {
-  const activeCount = players.filter((p) => p.active).length;
+  const activePlayers = players.filter((p) => p.active);
+  const activeCount = activePlayers.length;
+  const effectiveMode = resolveEffectiveMatchmakingMode(
+    mode,
+    activePlayers,
+    partnerFormat
+  );
 
   let count = 1;
-  if (mode === 'king_of_the_court' || roundMode === 'endless') {
+  if (effectiveMode === 'king_of_the_court' || roundMode === 'endless') {
     count = 1;
   } else if (roundMode === 'fixed_count') {
     count = Math.max(1, Math.min(25, targetRounds));
@@ -657,7 +703,15 @@ export function generateInitialRounds(
   const rounds: Round[] = [];
   for (let i = 0; i < count; i++) {
     rounds.push(
-      generateNextRound(players, rounds, courts, mode, partnerFormat, courtLabels)
+      generateNextRound(
+        players,
+        rounds,
+        courts,
+        effectiveMode,
+        partnerFormat,
+        courtLabels,
+        unratedFallbackDupr
+      )
     );
   }
   return rounds;
@@ -665,12 +719,15 @@ export function generateInitialRounds(
 
 export function calculateLeaderboard(
   players: Player[],
-  rounds: Round[]
+  rounds: Round[],
+  partnerFormat: PartnerFormat = 'rotating',
+  unratedFallbackDupr?: number
 ): LeaderboardRow[] {
-  const playerMap = new Map<string, Player>();
-  for (const p of players) {
-    playerMap.set(p.id, p);
-  }
+  const effectiveDuprMap = buildEffectiveDuprMap(
+    players,
+    partnerFormat,
+    unratedFallbackDupr
+  );
 
   const statsMap = new Map<string, LeaderboardRow>();
   for (const p of players) {
@@ -697,12 +754,12 @@ export function calculateLeaderboard(
 
       const aWon = match.scoreA > match.scoreB;
       const teamADupr =
-        ((playerMap.get(match.teamA[0])?.dupr ?? DEFAULT_DUPR) +
-          (playerMap.get(match.teamA[1])?.dupr ?? DEFAULT_DUPR)) /
+        ((effectiveDuprMap.get(match.teamA[0]) ?? BASELINE_DUPR) +
+          (effectiveDuprMap.get(match.teamA[1]) ?? BASELINE_DUPR)) /
         2;
       const teamBDupr =
-        ((playerMap.get(match.teamB[0])?.dupr ?? DEFAULT_DUPR) +
-          (playerMap.get(match.teamB[1])?.dupr ?? DEFAULT_DUPR)) /
+        ((effectiveDuprMap.get(match.teamB[0]) ?? BASELINE_DUPR) +
+          (effectiveDuprMap.get(match.teamB[1]) ?? BASELINE_DUPR)) /
         2;
 
       const expectedA = 1 / (1 + Math.pow(10, (teamBDupr - teamADupr) * 1.25));

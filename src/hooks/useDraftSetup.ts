@@ -9,6 +9,10 @@ import { createSession } from '../firebase';
 import { generateInitialRounds } from '../engine/matchmaker';
 import { DEFAULT_SETTINGS, DEFAULT_TITLE } from '../constants/ui';
 import {
+  isDuprMatchmakingMode,
+  resolveEffectiveMatchmakingMode,
+} from '../utils/duprFallback';
+import {
   DraftSetupSnapshot,
   getSavedDraftSetup,
   MeProfile,
@@ -167,7 +171,8 @@ export function useDraftSetup({
       settings.scoring !== DEFAULT_SETTINGS.scoring ||
       settings.roundMode !== DEFAULT_SETTINGS.roundMode ||
       settings.targetRounds !== DEFAULT_SETTINGS.targetRounds ||
-      settings.crowdScoring !== DEFAULT_SETTINGS.crowdScoring;
+      settings.crowdScoring !== DEFAULT_SETTINGS.crowdScoring ||
+      settings.unratedFallbackDupr !== DEFAULT_SETTINGS.unratedFallbackDupr;
 
     if (hasCustomizations) {
       const snapshot: DraftSetupSnapshot = {
@@ -199,15 +204,21 @@ export function useDraftSetup({
   const handlePartnerFormatChange = useCallback((nextFormat: PartnerFormat) => {
     setDraftPlayers([]);
     setDraftMePlayerId(null);
-    setSettings((s) => ({
-      ...s,
-      partnerFormat: nextFormat,
-      mode:
+    setSettings((s) => {
+      const nextMode =
         nextFormat === 'fixed' &&
         (s.mode === 'balanced_dupr' || s.mode === 'tiered_dupr')
           ? 'social_mix'
-          : s.mode,
-    }));
+          : s.mode;
+      return {
+        ...s,
+        partnerFormat: nextFormat,
+        mode: nextMode,
+        unratedFallbackDupr: isDuprMatchmakingMode(nextMode)
+          ? s.unratedFallbackDupr
+          : undefined,
+      };
+    });
   }, []);
 
   const handleStartRoundRobin = useCallback(
@@ -244,9 +255,18 @@ export function useDraftSetup({
       onError('');
       try {
         const labels = parseCourtLabels(courtNumbersInput, settings.courts);
+        const effectiveMode = resolveEffectiveMatchmakingMode(
+          settings.mode,
+          draftPlayers,
+          settings.partnerFormat
+        );
         const finalSettings: SessionSettings = {
           ...settings,
+          mode: effectiveMode,
           courtLabels: labels,
+          unratedFallbackDupr: isDuprMatchmakingMode(effectiveMode)
+            ? settings.unratedFallbackDupr
+            : undefined,
         };
 
         const initialRounds = generateInitialRounds(
@@ -256,7 +276,8 @@ export function useDraftSetup({
           finalSettings.roundMode,
           finalSettings.targetRounds,
           finalSettings.partnerFormat,
-          labels
+          labels,
+          finalSettings.unratedFallbackDupr
         );
 
         const created = await createSession({

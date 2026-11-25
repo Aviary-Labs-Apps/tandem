@@ -64,6 +64,7 @@ export interface SessionSettings {
   roundMode: RoundGenerationMode;
   targetRounds: number;
   crowdScoring: boolean;
+  unratedFallbackDupr?: number; // Optional host override for unrated players in DUPR modes
 }
 
 export interface SavedMatchTemplate {

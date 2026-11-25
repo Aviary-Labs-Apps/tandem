@@ -527,7 +527,9 @@ export function useLocalProfile({
         if (isSessionFinished) {
           const leaderboard = calculateLeaderboard(
             session.players,
-            session.rounds
+            session.rounds,
+            session.settings.partnerFormat,
+            session.settings.unratedFallbackDupr
           );
           const lookup: Record<string, Player> = {};
           session.players.forEach((p) => {

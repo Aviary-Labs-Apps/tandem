@@ -190,7 +190,12 @@ export function useTournamentSession({
 
   const leaderboard = useMemo(() => {
     if (!session) return [];
-    return calculateLeaderboard(session.players, session.rounds);
+    return calculateLeaderboard(
+      session.players,
+      session.rounds,
+      session.settings.partnerFormat,
+      session.settings.unratedFallbackDupr
+    );
   }, [session]);
 
   const playerLookup = useMemo(() => {
@@ -456,7 +461,8 @@ export function useTournamentSession({
       session.settings.courts,
       session.settings.mode,
       session.settings.partnerFormat || 'rotating',
-      session.settings.courtLabels
+      session.settings.courtLabels,
+      session.settings.unratedFallbackDupr
     );
     const nextSession = {
       ...session,
@@ -570,7 +576,8 @@ export function useTournamentSession({
           session.settings.courts,
           session.settings.mode,
           session.settings.partnerFormat || 'rotating',
-          session.settings.courtLabels
+          session.settings.courtLabels,
+          session.settings.unratedFallbackDupr
         );
         updatedRounds[i] = { ...regenerated, roundNumber: round.roundNumber };
       } else {

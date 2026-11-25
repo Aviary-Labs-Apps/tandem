@@ -11,6 +11,7 @@ import {
 } from '../../types';
 import { DEFAULT_TITLE, easeApple } from '../../constants/ui';
 import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { isDuprMatchmakingMode } from '../../utils/duprFallback';
 import {
   isSamePairNames,
   parseCourtLabels,
@@ -28,6 +29,7 @@ import {
   instantiateTemplatePlayers,
 } from '../../utils/templates';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
+import { DuprFallbackNotice } from './DuprFallbackNotice';
 import { FormatAccordion } from './FormatAccordion';
 import { SavedPlayersPicker } from './SavedPlayersPicker';
 import { SavedTemplatesBar } from './SavedTemplatesBar';
@@ -115,6 +117,9 @@ export function SetupView({
       ...settings,
       courtLabels: trimmedCourts
         ? parseCourtLabels(trimmedCourts, settings.courts)
+        : undefined,
+      unratedFallbackDupr: isDuprMatchmakingMode(settings.mode)
+        ? settings.unratedFallbackDupr
         : undefined,
     };
   }, [courtNumbersInput, settings]);
@@ -648,26 +653,34 @@ export function SetupView({
               onToggleDraftPlayerMe={handleToggleDraftPlayerMe}
             />
 
-            {/* Primary Pill CTA */}
-            <motion.button
-              whileHover={{ scale: canStart ? 1.01 : 1 }}
-              whileTap={{ scale: canStart ? 0.98 : 1 }}
-              type="button"
-              disabled={loading || !canStart}
-              onClick={onStartRoundRobin}
-              className="w-full py-4 px-6 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:hover:bg-lime-400 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>
-                {loading
-                  ? 'Creating Courts...'
-                  : isFixed && neededTeams > 0
-                  ? `Add ${neededTeams} More Team${neededTeams === 1 ? '' : 's'}`
-                  : !isFixed && neededPlayers > 0
-                  ? `Add ${neededPlayers} More Player${neededPlayers === 1 ? '' : 's'}`
-                  : 'Start Round Robin'}
-              </span>
-            </motion.button>
+            {/* DUPR Fallback Notice & Primary Pill CTA */}
+            <div className="space-y-2.5">
+              <DuprFallbackNotice
+                settings={settings}
+                draftPlayers={draftPlayers}
+                onChangeSettings={onSettingsChange}
+              />
+
+              <motion.button
+                whileHover={{ scale: canStart ? 1.01 : 1 }}
+                whileTap={{ scale: canStart ? 0.98 : 1 }}
+                type="button"
+                disabled={loading || !canStart}
+                onClick={onStartRoundRobin}
+                className="w-full py-4 px-6 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:hover:bg-lime-400 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>
+                  {loading
+                    ? 'Creating Courts...'
+                    : isFixed && neededTeams > 0
+                    ? `Add ${neededTeams} More Team${neededTeams === 1 ? '' : 's'}`
+                    : !isFixed && neededPlayers > 0
+                    ? `Add ${neededPlayers} More Player${neededPlayers === 1 ? '' : 's'}`
+                    : 'Start Round Robin'}
+                </span>
+              </motion.button>
+            </div>
           </div>
         </div>
       </motion.div>

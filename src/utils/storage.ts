@@ -728,6 +728,7 @@ function sanitizeSessionSettingsRecord(raw: unknown): SessionSettings | null {
     roundMode,
     targetRounds,
     crowdScoring: Boolean(s.crowdScoring),
+    unratedFallbackDupr: sanitizeOptionalDuprNumber(s.unratedFallbackDupr),
   };
 }
 
