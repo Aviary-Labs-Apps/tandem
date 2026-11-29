@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
-import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
+import { parseOptionalDupr } from '../../utils/parsers';
+import { isSamePairNames } from '../../utils/players';
 import { createFixedTeamId, createFixedTeamPlayers } from '../../utils/teams';
 import {
   InlinePairEditForm,

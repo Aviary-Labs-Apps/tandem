@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
+  MeProfile,
   Player,
   SavedPlayer,
   ScoringFormat,
@@ -21,7 +22,7 @@ import {
   getScoringRuleSpec,
   validateMatchScore,
 } from '../utils/scoring';
-import { MeProfile, persistSavedPlayers, RecentSession } from '../utils/storage';
+import { persistSavedPlayers, RecentSession } from '../utils/storage';
 import {
   createFixedTeamPlayers,
   findFixedTeamByPlayerId,

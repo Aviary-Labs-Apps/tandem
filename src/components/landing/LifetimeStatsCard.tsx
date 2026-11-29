@@ -12,10 +12,13 @@ import {
   UserMinus,
   X,
 } from 'lucide-react';
+import { CareerStatKey } from '../../types';
 import { LifetimeStats } from '../../constants/careerStats';
 import { easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
-import { CareerStatKey, DEFAULT_HIGHLIGHTED_STATS } from '../../utils/storage';
+import { useCareerStatsContext } from '../../context/CareerStatsContext';
+import { useMeIdentityContext } from '../../context/MeIdentityContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
+import { DEFAULT_HIGHLIGHTED_STATS } from '../../utils/parsers';
 import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
 
 export type { LifetimeStats };
@@ -57,15 +60,11 @@ const CAREER_STAT_OPTIONS: {
 ];
 
 export function LifetimeStatsCard() {
-  const {
-    canonicalMePlayer,
-    resolvedMeProfile,
-    lifetimeMeStats,
-    highlightedStats,
-    updateHighlightedStats,
-    handleUpdateMeProfile,
-    setShowUnmarkMeModal,
-  } = useLocalProfileContext();
+  const { canonicalMePlayer, resolvedMeProfile } = useSavedRosterContext();
+  const { lifetimeMeStats, highlightedStats, updateHighlightedStats } =
+    useCareerStatsContext();
+  const { handleUpdateMeProfile, setShowUnmarkMeModal } =
+    useMeIdentityContext();
 
   const [isEditing, setIsEditing] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);

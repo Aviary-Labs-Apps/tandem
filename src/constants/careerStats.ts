@@ -1,4 +1,4 @@
-import { CareerStatKey } from '../utils/storage';
+import { CareerStatKey } from '../types';
 
 export interface LifetimeStats {
   wins: number;

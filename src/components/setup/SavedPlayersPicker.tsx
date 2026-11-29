@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { Player, SavedPair, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
-import { isSamePairNames } from '../../utils/storage';
+import { useMeIdentityContext } from '../../context/MeIdentityContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
+import { isSamePairNames } from '../../utils/players';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import {
   InlinePairEditForm,
@@ -38,13 +39,15 @@ export function SavedPlayersPicker({
     savedPlayers,
     savedPairs,
     canonicalMePlayer,
-    handleClearMeProfile,
     handleUpdateSavedPlayerRecord,
-    handleToggleSavedPlayerIsMe,
-    handleDeleteSavedPlayer,
     handleUpdateSavedPairRecord,
     handleDeleteSavedPair,
-  } = useLocalProfileContext();
+  } = useSavedRosterContext();
+  const {
+    handleClearMeProfile,
+    handleToggleSavedPlayerIsMe,
+    handleDeleteSavedPlayer,
+  } = useMeIdentityContext();
 
   const [isOpen, setIsOpen] = useState(false);
   const [editingSavedId, setEditingSavedId] = useState<string | null>(null);

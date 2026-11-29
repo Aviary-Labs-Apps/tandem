@@ -1,14 +1,11 @@
+import { CareerStatKey, MeProfile } from '../types';
 import {
   ALL_CAREER_STATS,
   LifetimeStats,
   STAT_META_MAP,
   StatDisplayMeta,
 } from '../constants/careerStats';
-import {
-  CareerStatKey,
-  DEFAULT_HIGHLIGHTED_STATS,
-  MeProfile,
-} from './storage';
+import { DEFAULT_HIGHLIGHTED_STATS } from './parsers';
 
 export type CareerShareMode = 'highlighted' | 'all';
 

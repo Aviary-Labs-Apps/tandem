@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import { Player, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useMeIdentityContext } from '../../context/MeIdentityContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
-import { isSamePairNames, parseOptionalDupr } from '../../utils/storage';
+import { parseOptionalDupr } from '../../utils/parsers';
+import { isSamePairNames } from '../../utils/players';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import {
   InlinePairEditForm,
@@ -32,13 +34,10 @@ export function SessionPlayersTab() {
     handleTogglePlayerActive,
   } = useTournamentSessionContext();
 
-  const {
-    savedPlayers,
-    savedPairs,
-    handleToggleManualSavePlayer,
-    handleToggleSaveFixedPair,
-    handleClaimSessionPlayerAsMe,
-  } = useLocalProfileContext();
+  const { savedPlayers, savedPairs, handleToggleSaveFixedPair } =
+    useSavedRosterContext();
+  const { handleToggleManualSavePlayer, handleClaimSessionPlayerAsMe } =
+    useMeIdentityContext();
 
   const [newName, setNewName] = useState('');
   const [newPartnerName, setNewPartnerName] = useState('');

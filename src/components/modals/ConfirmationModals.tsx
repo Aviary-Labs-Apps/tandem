@@ -2,7 +2,8 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { AlertTriangle, Trash2, Users, X } from 'lucide-react';
 import { Player } from '../../types';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
+import { useMeModalsContext } from '../../context/MeIdentityContext';
 import { ModalShell } from './ModalShell';
 
 export type PendingMeRemovalAction =
@@ -13,6 +14,7 @@ export type PendingMeRemovalAction =
       player: Player;
       linkedSavedId?: string;
       playerName: string;
+      onConfirmRemoveFromDraft?: () => void;
     }
   | { kind: 'unmark_saved_me'; savedId: string; playerName: string };
 
@@ -28,7 +30,7 @@ export function MeRemovalModal() {
     pendingMeRemoval,
     setPendingMeRemoval,
     executeConfirmedMeRemoval,
-  } = useLocalProfileContext();
+  } = useMeModalsContext();
 
   return (
     <ModalShell
@@ -79,13 +81,13 @@ export function MeRemovalModal() {
 }
 
 export function UnmarkMeModal() {
+  const { resolvedMeProfile } = useSavedRosterContext();
   const {
     showUnmarkMeModal,
     setShowUnmarkMeModal,
-    resolvedMeProfile,
     handleUnmarkMeToRoster,
     handleRemoveMeCompletely,
-  } = useLocalProfileContext();
+  } = useMeModalsContext();
 
   return (
     <ModalShell

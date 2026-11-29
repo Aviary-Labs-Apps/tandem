@@ -7,7 +7,7 @@ import {
   CareerShareMode,
   renderCareerStatsCardBlob,
 } from '../../utils/careerStatsCardCanvas';
-import { CareerStatKey, MeProfile } from '../../utils/storage';
+import { CareerStatKey, MeProfile } from '../../types';
 
 interface ShareCareerStatsModalProps {
   isOpen: boolean;

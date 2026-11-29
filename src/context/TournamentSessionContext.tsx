@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useEffect } from 'react';
 import { useTournamentSession } from '../hooks/useTournamentSession';
-import { useLocalProfileContext } from './LocalProfileContext';
+import { useCareerStatsContext } from './CareerStatsContext';
+import { useMeIdentityContext } from './MeIdentityContext';
+import { useRecentSessionsActions } from './RecentSessionsContext';
+import { useSavedRosterContext } from './SavedRosterContext';
 
 export type TournamentSessionState = ReturnType<typeof useTournamentSession>;
 
@@ -21,15 +24,11 @@ export function TournamentSessionProvider({
   onSessionLoaded,
   children,
 }: TournamentSessionProviderProps) {
-  const {
-    savedPlayers,
-    setSavedPlayers,
-    updateMeProfile,
-    recordRecentSession,
-    resolveSessionMeId,
-    syncSessionMeStats,
-    clearSessionMeTracking,
-  } = useLocalProfileContext();
+  const { savedPlayers, setSavedPlayers } = useSavedRosterContext();
+  const { updateMeProfile } = useMeIdentityContext();
+  const { recordRecentSession } = useRecentSessionsActions();
+  const { resolveSessionMeId, syncSessionMeStats, clearSessionMeTracking } =
+    useCareerStatsContext();
 
   const tournament = useTournamentSession({
     initialCode,

@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { springSmooth } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
   getEffectiveMatchStatus,
@@ -33,7 +33,7 @@ interface SessionViewProps {
 }
 
 export function SessionView({ onReturnHome }: SessionViewProps) {
-  const { handleSaveMatchTemplate } = useLocalProfileContext();
+  const { handleSaveMatchTemplate } = useMatchTemplatesActions();
   const {
     session,
     isHost,

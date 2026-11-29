@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Check, ChevronDown, Users, X } from 'lucide-react';
 import { SavedMatchTemplate } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useMatchTemplatesContext } from '../../context/MatchTemplatesContext';
 import {
   getTemplateBadgeSummary,
   getTemplateRosterSummary,
@@ -15,7 +15,7 @@ interface SavedTemplatesBarProps {
 
 export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
   const { savedTemplates, handleDeleteMatchTemplate } =
-    useLocalProfileContext();
+    useMatchTemplatesContext();
   const [isExpanded, setIsExpanded] = useState(false);
   const [appliedTemplate, setAppliedTemplate] = useState<{
     id: string;

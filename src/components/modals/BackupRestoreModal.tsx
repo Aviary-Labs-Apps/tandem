@@ -13,7 +13,7 @@ import {
   ParsedBackupResult,
   parseAndValidateBackupJson,
   TandemBackupPayload,
-} from '../../utils/storage';
+} from '../../utils/backup';
 
 interface BackupRestoreModalProps {
   isOpen: boolean;

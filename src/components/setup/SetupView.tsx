@@ -2,21 +2,25 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, BookmarkPlus, Check, Play } from 'lucide-react';
 import {
-  PartnerFormat,
   Player,
   SavedMatchTemplate,
   SavedPair,
   SavedPlayer,
   SessionSettings,
+  TournamentSession,
 } from '../../types';
 import { DEFAULT_TITLE, easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useDraftSetupContext } from '../../context/DraftSetupContext';
+import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
+import { useMeIdentityContext } from '../../context/MeIdentityContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { isDuprMatchmakingMode } from '../../utils/duprFallback';
+import { parseCourtLabels, parseOptionalDupr } from '../../utils/parsers';
 import {
+  findSavedPlayerByName,
+  findSavedPlayerMatch,
   isSamePairNames,
-  parseCourtLabels,
-  parseOptionalDupr,
-} from '../../utils/storage';
+} from '../../utils/players';
 import {
   createFixedTeamPlayers,
   findFixedTeamById,
@@ -36,53 +40,42 @@ import { SavedTemplatesBar } from './SavedTemplatesBar';
 import { DraftRosterEditor } from './DraftRosterEditor';
 
 interface SetupViewProps {
-  title: string;
-  courtNumbersInput: string;
-  draftPlayers: Player[];
-  settings: SessionSettings;
-  draftMePlayerId: string | null;
-  loading: boolean;
   error: string;
-  onTitleChange: (val: string) => void;
-  onCourtNumbersChange: (val: string) => void;
-  onSettingsChange: React.Dispatch<React.SetStateAction<SessionSettings>>;
-  onDraftPlayersChange: React.Dispatch<React.SetStateAction<Player[]>>;
-  onDraftMePlayerIdChange: (id: string | null) => void;
-  onPartnerFormatChange: (format: PartnerFormat) => void;
-  onExitSetup: () => void;
-  onStartRoundRobin: () => void;
+  onSessionCreated: (created: TournamentSession) => void;
 }
 
-export function SetupView({
-  title,
-  courtNumbersInput,
-  draftPlayers,
-  settings,
-  draftMePlayerId,
-  loading,
-  error,
-  onTitleChange,
-  onCourtNumbersChange,
-  onSettingsChange,
-  onDraftPlayersChange,
-  onDraftMePlayerIdChange,
-  onPartnerFormatChange,
-  onExitSetup,
-  onStartRoundRobin,
-}: SetupViewProps) {
+export function SetupView({ error, onSessionCreated }: SetupViewProps) {
+  const {
+    title,
+    setTitle: onTitleChange,
+    courtNumbersInput,
+    setCourtNumbersInput: onCourtNumbersChange,
+    draftPlayers,
+    setDraftPlayers: onDraftPlayersChange,
+    settings,
+    setSettings: onSettingsChange,
+    draftMePlayerId,
+    creating: loading,
+    handlePartnerFormatChange: onPartnerFormatChange,
+    exitSetupToLanding: onExitSetup,
+    handleStartRoundRobin,
+  } = useDraftSetupContext();
+
   const {
     savedPlayers,
     savedPairs,
     canonicalMePlayer,
     resolvedMeProfile: meProfile,
-    handleSaveMatchTemplate,
-    updateMeProfile,
     handleUpdateSavedPlayerRecord,
-    handleToggleManualSavePlayer,
     handleToggleSaveFixedPair,
+  } = useSavedRosterContext();
+  const { handleSaveMatchTemplate } = useMatchTemplatesActions();
+  const {
+    updateMeProfile,
+    handleToggleManualSavePlayer,
     handleToggleDraftPlayerMe,
     setPendingMeRemoval,
-  } = useLocalProfileContext();
+  } = useMeIdentityContext();
 
   const [newName, setNewName] = useState('');
   const [newPartnerName, setNewPartnerName] = useState('');
@@ -158,7 +151,6 @@ export function SetupView({
         canonicalMePlayer
       );
       onDraftPlayersChange(instantiated.players);
-      onDraftMePlayerIdChange(instantiated.mePlayerId);
     }
   };
 
@@ -169,12 +161,8 @@ export function SetupView({
     );
     if (alreadyAdded) return;
 
-    const sp1 = savedPlayers.find(
-      (item) => item.name.trim().toLowerCase() === pair.p1Name.trim().toLowerCase()
-    );
-    const sp2 = savedPlayers.find(
-      (item) => item.name.trim().toLowerCase() === pair.p2Name.trim().toLowerCase()
-    );
+    const sp1 = findSavedPlayerByName(savedPlayers, pair.p1Name);
+    const sp2 = findSavedPlayerByName(savedPlayers, pair.p2Name);
 
     const [p1, p2] = createFixedTeamPlayers({
       p1Name: pair.p1Name,
@@ -185,15 +173,6 @@ export function SetupView({
     });
 
     onDraftPlayersChange((prev) => [...prev, p1, p2]);
-
-    if (!draftMePlayerId && meProfile) {
-      const meLower = meProfile.name.trim().toLowerCase();
-      if (pair.p1Name.trim().toLowerCase() === meLower) {
-        onDraftMePlayerIdChange(p1.id);
-      } else if (pair.p2Name.trim().toLowerCase() === meLower) {
-        onDraftMePlayerIdChange(p2.id);
-      }
-    }
   };
 
   const handleQuickAddMeProfile = () => {
@@ -210,9 +189,7 @@ export function SetupView({
         !newPartnerName.trim() &&
         newName.trim().toLowerCase() !== meProfile.name.trim().toLowerCase()
       ) {
-        const firstSaved = savedPlayers.find(
-          (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
-        );
+        const firstSaved = findSavedPlayerByName(savedPlayers, newName);
         const teamDupr = parseOptionalDupr(newDupr) ?? meProfile.dupr;
         const [p1, p2] = createFixedTeamPlayers({
           p1Name: newName.trim(),
@@ -223,7 +200,6 @@ export function SetupView({
         });
 
         onDraftPlayersChange((prev) => [...prev, p1, p2]);
-        onDraftMePlayerIdChange(p2.id);
         setNewName('');
         setNewPartnerName('');
         setNewDupr('');
@@ -249,7 +225,6 @@ export function SetupView({
         savedId: meProfile.savedId,
       },
     ]);
-    onDraftMePlayerIdChange(newId);
   };
 
   const handleQuickAddSavedPlayer = (sp: SavedPlayer) => {
@@ -263,9 +238,7 @@ export function SetupView({
         !newPartnerName.trim() &&
         newName.trim().toLowerCase() !== sp.name.toLowerCase()
       ) {
-        const firstSaved = savedPlayers.find(
-          (item) => item.name.toLowerCase() === newName.trim().toLowerCase()
-        );
+        const firstSaved = findSavedPlayerByName(savedPlayers, newName);
         const teamDupr = parseOptionalDupr(newDupr) ?? sp.dupr;
         const [p1, p2] = createFixedTeamPlayers({
           p1Name: newName.trim(),
@@ -300,9 +273,6 @@ export function SetupView({
         savedId: sp.id,
       },
     ]);
-    if (sp.isMe && !draftMePlayerId) {
-      onDraftMePlayerIdChange(newId);
-    }
   };
 
   const handleUpdateRotatingPlayer = (
@@ -322,8 +292,7 @@ export function SetupView({
         dupr: validDupr,
         savedId: target.savedId,
       });
-    }
-    if (target?.savedId) {
+    } else if (target?.savedId) {
       handleUpdateSavedPlayerRecord(target.savedId, cleanName, validDupr);
     }
   };
@@ -350,22 +319,21 @@ export function SetupView({
           dupr: validDupr,
           savedId: targetTeam.p1.savedId,
         });
-      } else if (draftMePlayerId === targetTeam.p2.id) {
-        updateMeProfile({
-          name: cleanP2,
-          dupr: validDupr,
-          savedId: targetTeam.p2.savedId,
-        });
-      }
-
-      if (targetTeam.p1.savedId) {
+      } else if (targetTeam.p1.savedId) {
         handleUpdateSavedPlayerRecord(
           targetTeam.p1.savedId,
           cleanP1,
           validDupr
         );
       }
-      if (targetTeam.p2.savedId) {
+
+      if (draftMePlayerId === targetTeam.p2.id) {
+        updateMeProfile({
+          name: cleanP2,
+          dupr: validDupr,
+          savedId: targetTeam.p2.savedId,
+        });
+      } else if (targetTeam.p2.savedId) {
         handleUpdateSavedPlayerRecord(
           targetTeam.p2.savedId,
           cleanP2,
@@ -386,6 +354,10 @@ export function SetupView({
         player,
         linkedSavedId,
         playerName: player.name,
+        onConfirmRemoveFromDraft: () =>
+          onDraftPlayersChange((prev) =>
+            prev.filter((item) => item.id !== player.id)
+          ),
       });
       return;
     }
@@ -646,11 +618,37 @@ export function SetupView({
                 onDraftPlayersChange((prev) => removeFixedTeamPlayers(prev, teamId))
               }
               onRemoveRotatingPlayer={handleRemoveRotatingPlayer}
-              onToggleManualSavePlayer={(player) =>
-                handleToggleManualSavePlayer(player, { isDraft: true })
-              }
+              onToggleManualSavePlayer={(player) => {
+                const result = handleToggleManualSavePlayer(player);
+                if (result.pendingRemoval) return;
+                onDraftPlayersChange((prev) =>
+                  prev.map((dp) =>
+                    dp.id === player.id
+                      ? { ...dp, savedId: result.savedId }
+                      : dp
+                  )
+                );
+              }}
               onToggleSaveFixedPair={handleToggleSaveFixedPair}
-              onToggleDraftPlayerMe={handleToggleDraftPlayerMe}
+              onToggleDraftPlayerMe={(player) => {
+                const linkedSaved = findSavedPlayerMatch(savedPlayers, player);
+                const isMe =
+                  draftMePlayerId === player.id ||
+                  Boolean(
+                    linkedSaved?.isMe &&
+                      (!draftMePlayerId || draftMePlayerId === player.id)
+                  );
+                const canonicalId = handleToggleDraftPlayerMe(player, isMe);
+                if (canonicalId) {
+                  onDraftPlayersChange((prev) =>
+                    prev.map((dp) =>
+                      dp.id === player.id
+                        ? { ...dp, savedId: canonicalId }
+                        : dp
+                    )
+                  );
+                }
+              }}
             />
 
             {/* DUPR Fallback Notice & Primary Pill CTA */}
@@ -666,7 +664,7 @@ export function SetupView({
                 whileTap={{ scale: canStart ? 0.98 : 1 }}
                 type="button"
                 disabled={loading || !canStart}
-                onClick={onStartRoundRobin}
+                onClick={() => handleStartRoundRobin(onSessionCreated)}
                 className="w-full py-4 px-6 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:hover:bg-lime-400 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" />

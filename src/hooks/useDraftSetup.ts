@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   PartnerFormat,
   Player,
@@ -12,11 +12,14 @@ import {
   isDuprMatchmakingMode,
   resolveEffectiveMatchmakingMode,
 } from '../utils/duprFallback';
+import { parseCourtLabels } from '../utils/parsers';
+import {
+  findSavedPlayerMatch,
+  isPlayerMatchingMe,
+} from '../utils/players';
 import {
   DraftSetupSnapshot,
   getSavedDraftSetup,
-  MeProfile,
-  parseCourtLabels,
   persistDraftSetup,
   RecentSession,
 } from '../utils/storage';
@@ -24,18 +27,34 @@ import {
   createFixedTeamId,
   groupPlayersIntoFixedTeams,
 } from '../utils/teams';
+import { useCareerStatsActions } from '../context/CareerStatsContext';
+import { useRecentSessionsActions } from '../context/RecentSessionsContext';
+import { useSavedRosterContext } from '../context/SavedRosterContext';
 
-interface UseDraftSetupOptions {
+export interface UseDraftSetupOptions {
   onError: (msg: string) => void;
   onEnterSetup: () => void;
   onExitToLanding: () => void;
 }
 
+/**
+ * Manages round-robin draft configuration, persisted draft recovery, session cloning, and launch.
+ */
 export function useDraftSetup({
   onError,
   onEnterSetup,
   onExitToLanding,
 }: UseDraftSetupOptions) {
+  const { savedPlayers, resolvedMeProfile } = useSavedRosterContext();
+  const { setSessionMeOverride } = useCareerStatsActions();
+  const { recordRecentSession } = useRecentSessionsActions();
+
+  const savedPlayersRef = useRef(savedPlayers);
+  savedPlayersRef.current = savedPlayers;
+
+  const resolvedMeProfileRef = useRef(resolvedMeProfile);
+  resolvedMeProfileRef.current = resolvedMeProfile;
+
   const [savedDraftSetup, setSavedDraftSetup] =
     useState<DraftSetupSnapshot | null>(getSavedDraftSetup);
   const [title, setTitle] = useState<string>(DEFAULT_TITLE);
@@ -44,15 +63,21 @@ export function useDraftSetup({
   const [settings, setSettings] = useState<SessionSettings>({
     ...DEFAULT_SETTINGS,
   });
-  const [draftMePlayerId, setDraftMePlayerId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+
+  const draftMePlayerId = useMemo(() => {
+    if (!resolvedMeProfile) return null;
+    const matched = draftPlayers.find((p) =>
+      isPlayerMatchingMe(p, resolvedMeProfile)
+    );
+    return matched ? matched.id : null;
+  }, [draftPlayers, resolvedMeProfile]);
 
   const resetSetupFormState = useCallback(() => {
     setTitle(DEFAULT_TITLE);
     setCourtNumbersInput('');
     setDraftPlayers([]);
     setSettings({ ...DEFAULT_SETTINGS });
-    setDraftMePlayerId(null);
   }, []);
 
   const dismissSavedDraft = useCallback(() => {
@@ -74,17 +99,11 @@ export function useDraftSetup({
     setCourtNumbersInput(savedDraftSetup.courtNumbersInput);
     setDraftPlayers(savedDraftSetup.draftPlayers);
     setSettings({ ...savedDraftSetup.settings });
-    setDraftMePlayerId(savedDraftSetup.draftMePlayerId);
     onEnterSetup();
   }, [savedDraftSetup, onError, onEnterSetup]);
 
   const cloneRecentSession = useCallback(
-    (
-      source: RecentSession,
-      includeRoster: boolean,
-      savedPlayers: { id: string; name: string; dupr?: number }[],
-      resolvedMeProfile: MeProfile | null
-    ) => {
+    (source: RecentSession, includeRoster: boolean) => {
       if (!source.settings) return;
       onError('');
 
@@ -105,7 +124,7 @@ export function useDraftSetup({
 
       if (includeRoster && source.players && source.players.length > 0) {
         const teamIdMap = new Map<string, string>();
-        let matchedMeDraftId: string | null = null;
+        const currentSavedPlayers = savedPlayersRef.current;
 
         const clonedPlayers: Player[] = source.players.map((p, idx) => {
           const newId = `p_${Date.now()}_${idx}_${Math.random()
@@ -120,23 +139,7 @@ export function useDraftSetup({
             mappedTeamId = teamIdMap.get(p.teamId);
           }
 
-          const matchedSaved = savedPlayers.find(
-            (sp) =>
-              (p.savedId && sp.id === p.savedId) ||
-              sp.name.trim().toLowerCase() === p.name.trim().toLowerCase()
-          );
-
-          const isMePlayer =
-            resolvedMeProfile &&
-            ((resolvedMeProfile.savedId &&
-              (p.savedId === resolvedMeProfile.savedId ||
-                matchedSaved?.id === resolvedMeProfile.savedId)) ||
-              p.name.trim().toLowerCase() ===
-                resolvedMeProfile.name.trim().toLowerCase());
-
-          if (isMePlayer && !matchedMeDraftId) {
-            matchedMeDraftId = newId;
-          }
+          const matchedSaved = findSavedPlayerMatch(currentSavedPlayers, p);
 
           return {
             id: newId,
@@ -149,10 +152,8 @@ export function useDraftSetup({
         });
 
         setDraftPlayers(clonedPlayers);
-        setDraftMePlayerId(matchedMeDraftId);
       } else {
         setDraftPlayers([]);
-        setDraftMePlayerId(null);
       }
 
       onEnterSetup();
@@ -203,7 +204,6 @@ export function useDraftSetup({
 
   const handlePartnerFormatChange = useCallback((nextFormat: PartnerFormat) => {
     setDraftPlayers([]);
-    setDraftMePlayerId(null);
     setSettings((s) => {
       const nextMode =
         nextFormat === 'fixed' &&
@@ -222,21 +222,7 @@ export function useDraftSetup({
   }, []);
 
   const handleStartRoundRobin = useCallback(
-    async (params: {
-      resolvedMeProfile: MeProfile | null;
-      recordRecentSession: (entry: RecentSession) => void;
-      setSessionMeOverride: React.Dispatch<
-        React.SetStateAction<Record<string, string>>
-      >;
-      onSessionCreated: (created: TournamentSession) => void;
-    }) => {
-      const {
-        resolvedMeProfile,
-        recordRecentSession,
-        setSessionMeOverride,
-        onSessionCreated,
-      } = params;
-
+    async (onSessionCreated: (created: TournamentSession) => void) => {
       const isFixed = settings.partnerFormat === 'fixed';
       const hasEnoughEntries = isFixed
         ? groupPlayersIntoFixedTeams(draftPlayers).length >= 2
@@ -298,18 +284,15 @@ export function useDraftSetup({
 
         dismissSavedDraft();
 
+        const meProfile = resolvedMeProfileRef.current;
         if (draftMePlayerId) {
           setSessionMeOverride((prev) => ({
             ...prev,
             [created.code]: draftMePlayerId,
           }));
-        } else if (resolvedMeProfile) {
-          const matched = created.players.find(
-            (p) =>
-              (resolvedMeProfile.savedId &&
-                p.savedId === resolvedMeProfile.savedId) ||
-              p.name.trim().toLowerCase() ===
-                resolvedMeProfile.name.trim().toLowerCase()
+        } else if (meProfile) {
+          const matched = created.players.find((p) =>
+            isPlayerMatchingMe(p, meProfile)
           );
           if (matched) {
             setSessionMeOverride((prev) => ({
@@ -338,7 +321,9 @@ export function useDraftSetup({
       title,
       draftMePlayerId,
       onError,
+      recordRecentSession,
       dismissSavedDraft,
+      setSessionMeOverride,
       resetSetupFormState,
     ]
   );
@@ -354,7 +339,6 @@ export function useDraftSetup({
     settings,
     setSettings,
     draftMePlayerId,
-    setDraftMePlayerId,
     creating,
     dismissSavedDraft,
     startFreshSetup,

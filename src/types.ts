@@ -123,3 +123,22 @@ export interface LeaderboardRow {
   pointsAgainst: number;
   pointDiff: number;
 }
+
+export type CareerStatKey =
+  | 'record'
+  | 'winPct'
+  | 'pointDiff'
+  | 'firstPlace'
+  | 'podiums'
+  | 'sessions'
+  | 'avgPointDiff'
+  | 'clutchWinPct'
+  | 'currentStreak'
+  | 'bestStreak'
+  | 'pointsFor';
+
+export interface MeProfile {
+  name: string;
+  dupr?: number;
+  savedId?: string;
+}

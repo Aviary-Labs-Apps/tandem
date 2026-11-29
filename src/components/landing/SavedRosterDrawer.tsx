@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { SavedPair, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
+import { useMeIdentityContext } from '../../context/MeIdentityContext';
+import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import {
   InlinePairEditForm,
   InlinePlayerEditForm,
@@ -20,11 +21,11 @@ export function SavedRosterDrawer() {
     savedPlayers: allSavedPlayers,
     savedPairs,
     handleUpdateSavedPlayerRecord,
-    handleToggleSavedPlayerIsMe,
-    handleDeleteSavedPlayer,
     handleUpdateSavedPairRecord,
     handleDeleteSavedPair,
-  } = useLocalProfileContext();
+  } = useSavedRosterContext();
+  const { handleToggleSavedPlayerIsMe, handleDeleteSavedPlayer } =
+    useMeIdentityContext();
 
   const savedPlayers = useMemo(
     () => allSavedPlayers.filter((sp) => !sp.isMe),

@@ -16,12 +16,12 @@ import {
   X,
 } from 'lucide-react';
 import { easeApple, springSmooth } from '../../constants/ui';
-import { useLocalProfileContext } from '../../context/LocalProfileContext';
-import {
-  DraftSetupSnapshot,
-  RecentSession,
-  TandemBackupPayload,
-} from '../../utils/storage';
+import { useDraftSetupContext } from '../../context/DraftSetupContext';
+import { useLocalBackupContext } from '../../context/LocalProfileContext';
+import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
+import { useRecentSessionsContext } from '../../context/RecentSessionsContext';
+import { TandemBackupPayload } from '../../utils/backup';
+import { RecentSession } from '../../utils/storage';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { InstallPrompt } from '../InstallPrompt';
 import { LifetimeStatsCard } from './LifetimeStatsCard';
@@ -32,30 +32,24 @@ import { SaveTemplateModal } from '../modals/SaveTemplateModal';
 
 interface LandingViewProps {
   error: string;
-  savedDraftSetup: DraftSetupSnapshot | null;
-  onResumeDraft: () => void;
-  onDismissDraft: () => void;
-  onStartFreshSetup: () => void;
   onJoinCode: (code: string) => void;
   onSelectSessionToClone: (session: RecentSession) => void;
 }
 
 export function LandingView({
   error,
-  savedDraftSetup,
-  onResumeDraft,
-  onDismissDraft,
-  onStartFreshSetup,
   onJoinCode,
   onSelectSessionToClone,
 }: LandingViewProps) {
   const {
-    recentSessions,
-    deleteRecentSession,
-    handleSaveMatchTemplate,
-    exportBackupJson,
-    importBackupPayload,
-  } = useLocalProfileContext();
+    savedDraftSetup,
+    resumeSavedDraft: onResumeDraft,
+    dismissSavedDraft: onDismissDraft,
+    startFreshSetup: onStartFreshSetup,
+  } = useDraftSetupContext();
+  const { recentSessions, deleteRecentSession } = useRecentSessionsContext();
+  const { handleSaveMatchTemplate } = useMatchTemplatesActions();
+  const { exportBackupJson, importBackupPayload } = useLocalBackupContext();
 
   const [joinInput, setJoinInput] = useState('');
   const [showRestoreModal, setShowRestoreModal] = useState(false);

@@ -10,31 +10,48 @@ import { CloneSessionModal } from './components/modals/CloneSessionModal';
 import { LandingView } from './components/landing/LandingView';
 import { SetupView } from './components/setup/SetupView';
 import { SessionView } from './components/session/SessionView';
+import { LocalProfileProvider } from './context/LocalProfileContext';
+import { useSavedRosterContext } from './context/SavedRosterContext';
+import { useMeModalsContext } from './context/MeIdentityContext';
 import {
-  LocalProfileProvider,
-  useLocalProfileContext,
-} from './context/LocalProfileContext';
+  DraftSetupProvider,
+  useDraftSetupContext,
+} from './context/DraftSetupContext';
 import {
   TournamentSessionProvider,
   useTournamentSessionContext,
 } from './context/TournamentSessionContext';
-import { DraftSetupState, useDraftSetup } from './hooks/useDraftSetup';
 
 type AppView = 'landing' | 'setup' | 'session';
+
+function SwitchMeModalHost() {
+  const { resolvedMeProfile } = useSavedRosterContext();
+  const { pendingSwitchMe, setPendingSwitchMe, handleConfirmSwitchMe } =
+    useMeModalsContext();
+
+  return (
+    <SwitchMeModal
+      currentMeName={resolvedMeProfile?.name ?? null}
+      incomingPlayer={pendingSwitchMe}
+      onClose={() => setPendingSwitchMe(null)}
+      onSwapToRoster={() => handleConfirmSwitchMe('swap')}
+      onReplaceAndDelete={() => handleConfirmSwitchMe('replace_delete')}
+    />
+  );
+}
 
 interface AppContentProps {
   view: AppView;
   setView: React.Dispatch<React.SetStateAction<AppView>>;
   error: string;
-  draftSetup: DraftSetupState;
 }
 
-function AppContent({ view, setView, error, draftSetup }: AppContentProps) {
+function AppContent({ view, setView, error }: AppContentProps) {
   const [sessionToClone, setSessionToClone] = useState<RecentSession | null>(
     null
   );
 
-  const profile = useLocalProfileContext();
+  const { cloneRecentSession } = useDraftSetupContext();
   const {
     session,
     setActiveCode,
@@ -74,25 +91,12 @@ function AppContent({ view, setView, error, draftSetup }: AppContentProps) {
     <>
       <MeRemovalModal />
       <UnmarkMeModal />
-      <SwitchMeModal
-        currentMeName={profile.resolvedMeProfile?.name ?? null}
-        incomingPlayer={profile.pendingSwitchMe}
-        onClose={() => profile.setPendingSwitchMe(null)}
-        onSwapToRoster={() => profile.handleConfirmSwitchMe('swap')}
-        onReplaceAndDelete={() =>
-          profile.handleConfirmSwitchMe('replace_delete')
-        }
-      />
+      <SwitchMeModalHost />
       <CloneSessionModal
         sourceSession={sessionToClone}
         onClose={() => setSessionToClone(null)}
         onConfirmClone={(source, includeRoster) => {
-          draftSetup.cloneRecentSession(
-            source,
-            includeRoster,
-            profile.savedPlayers,
-            profile.resolvedMeProfile
-          );
+          cloneRecentSession(source, includeRoster);
           setSessionToClone(null);
         }}
       />
@@ -100,37 +104,10 @@ function AppContent({ view, setView, error, draftSetup }: AppContentProps) {
       {view === 'session' && session ? (
         <SessionView onReturnHome={handleReturnHome} />
       ) : view === 'setup' ? (
-        <SetupView
-          title={draftSetup.title}
-          courtNumbersInput={draftSetup.courtNumbersInput}
-          draftPlayers={draftSetup.draftPlayers}
-          settings={draftSetup.settings}
-          draftMePlayerId={draftSetup.draftMePlayerId}
-          loading={draftSetup.creating}
-          error={error}
-          onTitleChange={draftSetup.setTitle}
-          onCourtNumbersChange={draftSetup.setCourtNumbersInput}
-          onSettingsChange={draftSetup.setSettings}
-          onDraftPlayersChange={draftSetup.setDraftPlayers}
-          onDraftMePlayerIdChange={draftSetup.setDraftMePlayerId}
-          onPartnerFormatChange={draftSetup.handlePartnerFormatChange}
-          onExitSetup={draftSetup.exitSetupToLanding}
-          onStartRoundRobin={() =>
-            draftSetup.handleStartRoundRobin({
-              resolvedMeProfile: profile.resolvedMeProfile,
-              recordRecentSession: profile.recordRecentSession,
-              setSessionMeOverride: profile.setSessionMeOverride,
-              onSessionCreated: handleSessionCreated,
-            })
-          }
-        />
+        <SetupView error={error} onSessionCreated={handleSessionCreated} />
       ) : (
         <LandingView
           error={error}
-          savedDraftSetup={draftSetup.savedDraftSetup}
-          onResumeDraft={draftSetup.resumeSavedDraft}
-          onDismissDraft={draftSetup.dismissSavedDraft}
-          onStartFreshSetup={draftSetup.startFreshSetup}
           onJoinCode={handleJoinCode}
           onSelectSessionToClone={setSessionToClone}
         />
@@ -158,30 +135,20 @@ export default function App() {
     setView('landing');
   }, []);
 
-  const draftSetup = useDraftSetup({
-    onError: setError,
-    onEnterSetup: handleEnterSetup,
-    onExitToLanding: handleExitToLanding,
-  });
-
   return (
-    <LocalProfileProvider
-      draftPlayers={draftSetup.draftPlayers}
-      setDraftPlayers={draftSetup.setDraftPlayers}
-      draftMePlayerId={draftSetup.draftMePlayerId}
-      setDraftMePlayerId={draftSetup.setDraftMePlayerId}
-    >
+    <LocalProfileProvider>
       <TournamentSessionProvider
         initialCode={initialCode}
         onSessionNotFound={handleSessionNotFound}
         onSessionLoaded={handleSessionLoaded}
       >
-        <AppContent
-          view={view}
-          setView={setView}
-          error={error}
-          draftSetup={draftSetup}
-        />
+        <DraftSetupProvider
+          onError={setError}
+          onEnterSetup={handleEnterSetup}
+          onExitToLanding={handleExitToLanding}
+        >
+          <AppContent view={view} setView={setView} error={error} />
+        </DraftSetupProvider>
       </TournamentSessionProvider>
     </LocalProfileProvider>
   );

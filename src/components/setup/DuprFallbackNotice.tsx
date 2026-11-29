@@ -7,7 +7,7 @@ import {
   MIN_DUPR,
   summarizeDuprRoster,
 } from '../../utils/duprFallback';
-import { parseOptionalDupr } from '../../utils/storage';
+import { parseOptionalDupr } from '../../utils/parsers';
 
 interface DuprFallbackNoticeProps {
   settings: SessionSettings;
