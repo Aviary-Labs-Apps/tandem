@@ -6,57 +6,14 @@ import {
   StatDisplayMeta,
 } from '../constants/careerStats';
 import { DEFAULT_HIGHLIGHTED_STATS } from './parsers';
+import {
+  canvasToPngBlob,
+  drawRoundedRect,
+  drawTandemLogoHeader,
+  fitTextWithEllipsis,
+} from './canvas';
 
 export type CareerShareMode = 'highlighted' | 'all';
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, radius);
-  } else {
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-  }
-  ctx.closePath();
-}
-
-function fitTextWithEllipsis(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let trimmed = text;
-  while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-    trimmed = trimmed.slice(0, -1);
-  }
-  return `${trimmed}…`;
-}
-
-function loadLogoImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
 
 export async function renderCareerStatsCardBlob(
   meProfile: MeProfile,
@@ -108,26 +65,7 @@ export async function renderCareerStatsCardBlob(
   ctx.stroke();
 
   // 2. Top Tandem Logo Header
-  const logoImg = await loadLogoImage('/tandem-text-logo.svg');
-  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
-    const targetH = 44;
-    const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
-    const targetW = Math.min(340, targetH * aspect);
-    const drawH = targetW / aspect;
-    ctx.drawImage(
-      logoImg,
-      (WIDTH - targetW) / 2,
-      82 + (targetH - drawH) / 2,
-      targetW,
-      drawH
-    );
-  } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 34px ${fontStack}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('TANDEM', WIDTH / 2, 104);
-  }
+  await drawTandemLogoHeader(ctx, WIDTH, fontStack);
 
   // 3. Eyebrow Label + Player Name + Metadata Pill
   ctx.textAlign = 'center';
@@ -404,10 +342,5 @@ export async function renderCareerStatsCardBlob(
     HEIGHT - 68
   );
 
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error('Failed to export career stats image.'));
-    }, 'image/png');
-  });
+  return canvasToPngBlob(canvas, 'Failed to export career stats image.');
 }

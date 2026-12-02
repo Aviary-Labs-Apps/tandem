@@ -1,4 +1,4 @@
-import { Match, ScoringFormat } from '../types';
+import { Match, ScoringFormat, TournamentSession } from '../types';
 
 export interface ScoringRuleSpec {
   target: number;
@@ -143,4 +143,33 @@ export function getEffectiveMatchStatus(
     return { status: 'final', overridden: true };
   }
   return validateMatchScore(match.scoreA, match.scoreB, scoring);
+}
+
+/**
+ * Returns true when matches are generated indefinitely round-by-round (endless or King of the Court).
+ */
+export function isEndlessSession(session: TournamentSession): boolean {
+  return (
+    session.settings.roundMode === 'endless' ||
+    session.settings.mode === 'king_of_the_court'
+  );
+}
+
+/**
+ * Returns true when a session is explicitly completed or all scheduled fixed rounds are finalized.
+ */
+export function isSessionFinished(session: TournamentSession): boolean {
+  if (session.status === 'completed') return true;
+  if (isEndlessSession(session) || session.rounds.length === 0) {
+    return false;
+  }
+  return session.rounds.every(
+    (r) =>
+      r.matches.length > 0 &&
+      r.matches.every(
+        (m) =>
+          getEffectiveMatchStatus(m, session.settings.scoring).status ===
+          'final'
+      )
+  );
 }

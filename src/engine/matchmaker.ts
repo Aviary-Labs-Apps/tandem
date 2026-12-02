@@ -1,4 +1,5 @@
 import {
+  LeaderboardRow,
   Match,
   MatchmakingMode,
   PartnerFormat,
@@ -13,19 +14,7 @@ import {
 } from '../utils/duprFallback';
 import { groupPlayersIntoFixedTeams } from '../utils/teams';
 
-export interface LeaderboardRow {
-  playerId: string;
-  name: string;
-  dupr?: number;
-  duprDelta?: number;
-  gamesPlayed: number;
-  wins: number;
-  losses: number;
-  winPct: number;
-  pointsFor: number;
-  pointsAgainst: number;
-  pointDiff: number;
-}
+export type { LeaderboardRow };
 
 interface TeamUnit {
   id: string;

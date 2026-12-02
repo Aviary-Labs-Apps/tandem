@@ -7,6 +7,7 @@ import {
   ScoringFormat,
   SessionSettings,
 } from '../types';
+import { findSavedPlayerMatch, isSameName } from './players';
 import { groupPlayersIntoFixedTeams } from './teams';
 
 export function cloneSettingsForTemplate(
@@ -69,20 +70,11 @@ export function instantiateTemplatePlayers(
   const stamp = Date.now();
   let mePlayerId: string | null = null;
 
-  const resolveSavedLink = (p: Player): SavedPlayer | undefined =>
-    savedPlayers.find(
-      (sp) =>
-        (p.savedId && sp.id === p.savedId) ||
-        sp.name.trim().toLowerCase() === p.name.trim().toLowerCase()
-    );
-
   const checkIsMe = (p: Player, linkedSaved?: SavedPlayer): boolean => {
     if (!canonicalMe) return false;
     if (linkedSaved && linkedSaved.id === canonicalMe.id) return true;
     if (p.savedId && p.savedId === canonicalMe.id) return true;
-    return (
-      p.name.trim().toLowerCase() === canonicalMe.name.trim().toLowerCase()
-    );
+    return isSameName(p.name, canonicalMe.name);
   };
 
   if (partnerFormat === 'fixed') {
@@ -94,7 +86,7 @@ export function instantiateTemplatePlayers(
       const teamId = `team_${stamp}_${idx}_${rand}`;
 
       [team.p1, team.p2].forEach((member, memberIdx) => {
-        const linked = resolveSavedLink(member);
+        const linked = findSavedPlayerMatch(savedPlayers, member);
         const newId = `p_${stamp}_${idx}_${memberIdx}_${rand}`;
         if (!mePlayerId && checkIsMe(member, linked)) {
           mePlayerId = newId;
@@ -115,7 +107,7 @@ export function instantiateTemplatePlayers(
 
   const instantiated = templatePlayers.map((p, idx) => {
     const rand = Math.random().toString(36).slice(2, 6);
-    const linked = resolveSavedLink(p);
+    const linked = findSavedPlayerMatch(savedPlayers, p);
     const newId = `p_${stamp}_${idx}_${rand}`;
     if (!mePlayerId && checkIsMe(p, linked)) {
       mePlayerId = newId;

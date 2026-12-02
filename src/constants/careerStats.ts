@@ -18,9 +18,29 @@ export interface LifetimeStats {
   bestStreak: number;
 }
 
+export const EMPTY_LIFETIME_STATS: LifetimeStats = {
+  wins: 0,
+  losses: 0,
+  games: 0,
+  winPct: 0,
+  pointDiff: 0,
+  avgPointDiff: 0,
+  pointsFor: 0,
+  sessionsCount: 0,
+  firstPlaceFinishes: 0,
+  podiumFinishes: 0,
+  clutchWins: 0,
+  clutchGames: 0,
+  clutchWinPct: null,
+  currentStreak: 0,
+  bestStreak: 0,
+};
+
 export interface StatDisplayMeta {
   key: CareerStatKey;
   label: string;
+  shortLabel: string;
+  pickerLabel: string;
   formatValue: (stats: LifetimeStats | null) => string;
   getSubLabel?: (stats: LifetimeStats | null) => string | undefined;
   getValueClass: (stats: LifetimeStats | null) => string;
@@ -32,6 +52,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'record',
     label: 'Record',
+    shortLabel: 'Record',
+    pickerLabel: 'Win-Loss Record',
     formatValue: (s) => `${s?.wins ?? 0}-${s?.losses ?? 0}`,
     getSubLabel: (s) => {
       const games = s?.games ?? 0;
@@ -43,21 +65,32 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'winPct',
     label: 'Win Rate',
+    shortLabel: 'Win Rate',
+    pickerLabel: 'Win Rate %',
     formatValue: (s) => `${s?.winPct ?? 0}%`,
     getSubLabel: (s) => `${s?.wins ?? 0}W of ${s?.games ?? 0}`,
-    getValueClass: () => 'text-lime-400',
+    getValueClass: (s) =>
+      (s?.games ?? 0) > 0 && (s?.winPct ?? 0) >= 50
+        ? 'text-lime-400'
+        : 'text-zinc-200',
     getCanvasHexColor: () => '#a3e635',
   },
   {
     key: 'pointDiff',
     label: 'Pt Diff',
+    shortLabel: 'Pt Diff',
+    pickerLabel: 'Point Diff (+/-)',
     formatValue: (s) => {
       const diff = s?.pointDiff ?? 0;
       return diff > 0 ? `+${diff}` : `${diff}`;
     },
     getSubLabel: () => 'Total margin',
-    getValueClass: (s) =>
-      `font-mono ${(s?.pointDiff ?? 0) >= 0 ? 'text-zinc-100' : 'text-rose-400'}`,
+    getValueClass: (s) => {
+      const diff = s?.pointDiff ?? 0;
+      if (diff > 0) return 'text-lime-400';
+      if (diff < 0) return 'text-rose-400';
+      return 'text-zinc-200';
+    },
     getCanvasHexColor: (s) =>
       (s?.pointDiff ?? 0) > 0
         ? '#a3e635'
@@ -69,6 +102,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'firstPlace',
     label: '1st Place',
+    shortLabel: '1st Place',
+    pickerLabel: '1st Place Finishes',
     formatValue: (s) => `${s?.firstPlaceFinishes ?? 0}`,
     getSubLabel: (s) => {
       const n = s?.firstPlaceFinishes ?? 0;
@@ -82,6 +117,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'podiums',
     label: 'Podiums',
+    shortLabel: 'Podiums',
+    pickerLabel: 'Podiums (Top 3)',
     formatValue: (s) => `${s?.podiumFinishes ?? 0}`,
     getSubLabel: () => 'Top 3 finishes',
     getValueClass: (s) =>
@@ -92,6 +129,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'sessions',
     label: 'Sessions',
+    shortLabel: 'Sessions',
+    pickerLabel: 'Sessions Played',
     formatValue: (s) => `${s?.sessionsCount ?? 0}`,
     getSubLabel: () => 'Events played',
     getValueClass: () => 'text-white',
@@ -100,13 +139,19 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'avgPointDiff',
     label: 'Avg Diff',
+    shortLabel: 'Avg Diff',
+    pickerLabel: 'Avg Pt Diff / Game',
     formatValue: (s) => {
       const avg = s?.avgPointDiff ?? 0;
       return avg > 0 ? `+${avg.toFixed(1)}` : avg.toFixed(1);
     },
     getSubLabel: () => 'Per game',
-    getValueClass: (s) =>
-      `font-mono ${(s?.avgPointDiff ?? 0) >= 0 ? 'text-zinc-100' : 'text-rose-400'}`,
+    getValueClass: (s) => {
+      const avg = s?.avgPointDiff ?? 0;
+      if (avg > 0) return 'text-lime-400';
+      if (avg < 0) return 'text-rose-400';
+      return 'text-zinc-200';
+    },
     getCanvasHexColor: (s) =>
       (s?.avgPointDiff ?? 0) > 0
         ? '#a3e635'
@@ -118,6 +163,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'clutchWinPct',
     label: 'Clutch %',
+    shortLabel: 'Clutch %',
+    pickerLabel: 'Clutch Win % (by 2)',
     formatValue: (s) =>
       s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
         ? `${s.clutchWinPct}%`
@@ -138,6 +185,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'currentStreak',
     label: 'Cur Streak',
+    shortLabel: 'Streak',
+    pickerLabel: 'Current Streak',
     formatValue: (s) =>
       (s?.currentStreak ?? 0) > 0 ? `${s!.currentStreak}W` : '0',
     getSubLabel: () => 'Active run',
@@ -149,6 +198,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'bestStreak',
     label: 'Best Streak',
+    shortLabel: 'Best Streak',
+    pickerLabel: 'Best Win Streak',
     formatValue: (s) =>
       (s?.bestStreak ?? 0) > 0 ? `${s!.bestStreak}W` : '0',
     getSubLabel: () => 'All-time run',
@@ -160,9 +211,11 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
   {
     key: 'pointsFor',
     label: 'Pts Scored',
+    shortLabel: 'Total Pts',
+    pickerLabel: 'Total Points Scored',
     formatValue: (s) => `${s?.pointsFor ?? 0}`,
     getSubLabel: () => 'Career points',
-    getValueClass: () => 'text-zinc-100 font-mono',
+    getValueClass: () => 'text-zinc-100',
     getCanvasHexColor: () => '#f4f4f5',
     isMono: true,
   },

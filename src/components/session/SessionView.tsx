@@ -13,8 +13,8 @@ import { springSmooth } from '../../constants/ui';
 import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
-  getEffectiveMatchStatus,
   getScoringRuleSpec,
+  isSessionFinished as checkSessionFinished,
 } from '../../utils/scoring';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import { ScoreOverrideModal } from '../modals/ScoreOverrideModal';
@@ -89,22 +89,8 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   if (!session) return null;
 
   const isKotcSession = session.settings.mode === 'king_of_the_court';
-  const isEndlessSession =
-    session.settings.roundMode === 'endless' || isKotcSession;
-
   const hasCompletedGames = leaderboard.some((row) => row.gamesPlayed > 0);
-  const allScheduledMatchesFinal =
-    !isEndlessSession &&
-    session.rounds.length > 0 &&
-    session.rounds.every(
-      (r) =>
-        r.matches.length > 0 &&
-        r.matches.every(
-          (m) =>
-            getEffectiveMatchStatus(m, session.settings.scoring).status === 'final'
-        )
-    );
-  const isSessionFinished = isCompleted || allScheduledMatchesFinal;
+  const isSessionFinished = checkSessionFinished(session);
 
   const activeTeamsCount = fixedTeams.filter((t) => t.active).length;
   const activePlayersCount = session.players.filter((p) => p.active).length;

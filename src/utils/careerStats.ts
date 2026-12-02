@@ -2,7 +2,7 @@ import { Player, SavedPlayer, TournamentSession } from '../types';
 import { LifetimeStats } from '../constants/careerStats';
 import { calculateLeaderboard } from '../engine/matchmaker';
 import { buildPodiumSummary } from './resultsCardCanvas';
-import { getEffectiveMatchStatus } from './scoring';
+import { isSessionFinished } from './scoring';
 import { SessionPersonalSummary } from './storage';
 
 /**
@@ -55,26 +55,8 @@ export function computeSessionPersonalSummary(
     return null;
   }
 
-  const isEndlessSession =
-    session.settings.roundMode === 'endless' ||
-    session.settings.mode === 'king_of_the_court';
-  const allScheduledMatchesFinal =
-    !isEndlessSession &&
-    session.rounds.length > 0 &&
-    session.rounds.every(
-      (r) =>
-        r.matches.length > 0 &&
-        r.matches.every(
-          (m) =>
-            getEffectiveMatchStatus(m, session.settings.scoring).status ===
-            'final'
-        )
-    );
-  const isSessionFinished =
-    session.status === 'completed' || allScheduledMatchesFinal;
-
   let finalRank: number | undefined;
-  if (isSessionFinished) {
+  if (isSessionFinished(session)) {
     const leaderboard = calculateLeaderboard(
       session.players,
       session.rounds,

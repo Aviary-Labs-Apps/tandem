@@ -8,13 +8,13 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { Player, SavedPlayer } from '../../types';
+import { Player } from '../../types';
 import { easeApple } from '../../constants/ui';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import { parseOptionalDupr } from '../../utils/parsers';
-import { isSamePairNames } from '../../utils/players';
+import { findSavedPlayerMatch, isSamePairNames } from '../../utils/players';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import {
   InlinePairEditForm,
@@ -56,14 +56,6 @@ export function SessionPlayersTab() {
   );
 
   if (!session) return null;
-
-  const findSavedMatch = (player: Player): SavedPlayer | undefined => {
-    return savedPlayers.find(
-      (sp) =>
-        (player.savedId && sp.id === player.savedId) ||
-        sp.name.trim().toLowerCase() === player.name.trim().toLowerCase()
-    );
-  };
 
   const handleLateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,7 +284,9 @@ export function SessionPlayersTab() {
             : session.players.map((p) => {
                 const isPlayerMe = activeSessionMeId === p.id;
                 const isEditingThisPlayer = editingActiveId === p.id;
-                const isSavedRegular = Boolean(findSavedMatch(p));
+                const isSavedRegular = Boolean(
+                  findSavedPlayerMatch(savedPlayers, p)
+                );
 
                 if (isEditingThisPlayer && canEditRoster) {
                   return (

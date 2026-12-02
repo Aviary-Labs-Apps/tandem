@@ -1,7 +1,7 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { ArrowLeftRight, Trash2, User, X } from 'lucide-react';
 import { SavedPlayer } from '../../types';
-import { springSmooth } from '../../constants/ui';
+import { ModalShell } from './ModalShell';
 
 interface SwitchMeModalProps {
   currentMeName: string | null;
@@ -19,25 +19,14 @@ export function SwitchMeModal({
   onReplaceAndDelete,
 }: SwitchMeModalProps) {
   return (
-    <AnimatePresence>
+    <ModalShell
+      isOpen={Boolean(currentMeName && incomingPlayer)}
+      onClose={onClose}
+      className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
+    >
       {currentMeName && incomingPlayer && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={springSmooth}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3">
+        <>
+          <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-lime-400/15 border border-lime-400/30 flex items-center justify-center text-lime-400 shrink-0">
                   <User className="w-5 h-5" />
@@ -104,9 +93,8 @@ export function SwitchMeModal({
                 Cancel
               </button>
             </div>
-          </motion.div>
-        </motion.div>
+        </>
       )}
-    </AnimatePresence>
+    </ModalShell>
   );
 }

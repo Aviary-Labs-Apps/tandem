@@ -17,6 +17,7 @@ import { useTournamentSessionContext } from '../../context/TournamentSessionCont
 import {
   getEffectiveMatchStatus,
   getScoringRuleSpec,
+  isEndlessSession as checkEndlessSession,
 } from '../../utils/scoring';
 
 interface CourtsTabProps {
@@ -80,8 +81,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
 
   const canUndo = sessionHistory.length > 0;
   const isKotcSession = session.settings.mode === 'king_of_the_court';
-  const isEndlessSession =
-    session.settings.roundMode === 'endless' || isKotcSession;
+  const isEndlessSession = checkEndlessSession(session);
   const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
 
   const finalizedCourtsCount = currentRound.matches.filter(

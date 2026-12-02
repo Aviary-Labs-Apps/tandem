@@ -3,7 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
 import { parseOptionalDupr } from '../../utils/parsers';
-import { isSamePairNames } from '../../utils/players';
+import {
+  findSavedPlayerByName,
+  findSavedPlayerMatch,
+  isSamePairNames,
+} from '../../utils/players';
 import { createFixedTeamId, createFixedTeamPlayers } from '../../utils/teams';
 import {
   InlinePairEditForm,
@@ -109,14 +113,6 @@ export function DraftRosterEditor({
     setEditingDraftId(null);
   }, [isFixed]);
 
-  const findSavedMatch = (player: Player): SavedPlayer | undefined => {
-    return savedPlayers.find(
-      (sp) =>
-        (player.savedId && sp.id === player.savedId) ||
-        sp.name.trim().toLowerCase() === player.name.trim().toLowerCase()
-    );
-  };
-
   const handleAddSingleOrTeam = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
@@ -126,12 +122,8 @@ export function DraftRosterEditor({
     if (isFixed) {
       const trimmedPartner = newPartnerName.trim();
       if (!trimmedPartner) return;
-      const existingSp1 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === trimmed.toLowerCase()
-      );
-      const existingSp2 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === trimmedPartner.toLowerCase()
-      );
+      const existingSp1 = findSavedPlayerByName(savedPlayers, trimmed);
+      const existingSp2 = findSavedPlayerByName(savedPlayers, trimmedPartner);
 
       onAddPlayers(
         createFixedTeamPlayers({
@@ -147,9 +139,7 @@ export function DraftRosterEditor({
       return;
     }
 
-    const existingSp = savedPlayers.find(
-      (s) => s.name.toLowerCase() === trimmed.toLowerCase()
-    );
+    const existingSp = findSavedPlayerByName(savedPlayers, trimmed);
     const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     onAddPlayers([
       {
@@ -185,12 +175,8 @@ export function DraftRosterEditor({
           .filter(Boolean);
 
         if (parts.length >= 2) {
-          const sp1 = savedPlayers.find(
-            (s) => s.name.toLowerCase() === parts[0].toLowerCase()
-          );
-          const sp2 = savedPlayers.find(
-            (s) => s.name.toLowerCase() === parts[1].toLowerCase()
-          );
+          const sp1 = findSavedPlayerByName(savedPlayers, parts[0]);
+          const sp2 = findSavedPlayerByName(savedPlayers, parts[1]);
           parsedPairs.push(
             ...createFixedTeamPlayers({
               p1Name: parts[0],
@@ -216,9 +202,7 @@ export function DraftRosterEditor({
       const match = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
       const nameVal = match ? match[1].trim() : line;
       const duprVal = match ? Number(parseFloat(match[2]).toFixed(2)) : undefined;
-      const existingSp = savedPlayers.find(
-        (s) => s.name.toLowerCase() === nameVal.toLowerCase()
-      );
+      const existingSp = findSavedPlayerByName(savedPlayers, nameVal);
       return {
         id: `p_${Date.now()}_${i}`,
         name: nameVal,
@@ -495,7 +479,7 @@ export function DraftRosterEditor({
                   );
                 })
               : draftPlayers.map((p, idx) => {
-                  const linkedSaved = findSavedMatch(p);
+                  const linkedSaved = findSavedPlayerMatch(savedPlayers, p);
                   const isSavedRegular = Boolean(linkedSaved);
                   const isMe =
                     draftMePlayerId === p.id ||

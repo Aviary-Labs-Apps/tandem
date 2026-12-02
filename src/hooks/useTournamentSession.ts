@@ -23,6 +23,7 @@ import {
   validateMatchScore,
 } from '../utils/scoring';
 import { persistSavedPlayers, RecentSession } from '../utils/storage';
+import { findSavedPlayerByName } from '../utils/players';
 import {
   createFixedTeamPlayers,
   findFixedTeamByPlayerId,
@@ -619,12 +620,8 @@ export function useTournamentSession({
 
     if (session.settings.partnerFormat === 'fixed') {
       if (!rawPartnerName) return;
-      const sp1 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === rawName.toLowerCase()
-      );
-      const sp2 = savedPlayers.find(
-        (s) => s.name.toLowerCase() === rawPartnerName.toLowerCase()
-      );
+      const sp1 = findSavedPlayerByName(savedPlayers, rawName);
+      const sp2 = findSavedPlayerByName(savedPlayers, rawPartnerName);
 
       const [p1, p2] = createFixedTeamPlayers({
         p1Name: rawName,
@@ -643,9 +640,7 @@ export function useTournamentSession({
       return;
     }
 
-    const sp = savedPlayers.find(
-      (s) => s.name.toLowerCase() === rawName.toLowerCase()
-    );
+    const sp = findSavedPlayerByName(savedPlayers, rawName);
 
     const newPlayer: Player = {
       id: `p_${Date.now()}`,

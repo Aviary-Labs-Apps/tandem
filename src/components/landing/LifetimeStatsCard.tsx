@@ -13,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { CareerStatKey } from '../../types';
-import { LifetimeStats } from '../../constants/careerStats';
+import {
+  ALL_CAREER_STATS,
+  EMPTY_LIFETIME_STATS,
+  LifetimeStats,
+  STAT_META_MAP,
+} from '../../constants/careerStats';
 import { easeApple } from '../../constants/ui';
 import { useCareerStatsContext } from '../../context/CareerStatsContext';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
@@ -22,42 +27,6 @@ import { DEFAULT_HIGHLIGHTED_STATS } from '../../utils/parsers';
 import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
 
 export type { LifetimeStats };
-
-const EMPTY_LIFETIME_STATS: LifetimeStats = {
-  wins: 0,
-  losses: 0,
-  games: 0,
-  winPct: 0,
-  pointDiff: 0,
-  avgPointDiff: 0,
-  pointsFor: 0,
-  sessionsCount: 0,
-  firstPlaceFinishes: 0,
-  podiumFinishes: 0,
-  clutchWins: 0,
-  clutchGames: 0,
-  clutchWinPct: null,
-  currentStreak: 0,
-  bestStreak: 0,
-};
-
-const CAREER_STAT_OPTIONS: {
-  key: CareerStatKey;
-  label: string;
-  shortLabel: string;
-}[] = [
-  { key: 'record', label: 'Win-Loss Record', shortLabel: 'Record' },
-  { key: 'winPct', label: 'Win Rate %', shortLabel: 'Win Rate' },
-  { key: 'pointDiff', label: 'Point Diff (+/-)', shortLabel: 'Pt Diff' },
-  { key: 'firstPlace', label: '1st Place Finishes', shortLabel: '1st Place' },
-  { key: 'podiums', label: 'Podiums (Top 3)', shortLabel: 'Podiums' },
-  { key: 'sessions', label: 'Sessions Played', shortLabel: 'Sessions' },
-  { key: 'avgPointDiff', label: 'Avg Pt Diff / Game', shortLabel: 'Avg Diff' },
-  { key: 'clutchWinPct', label: 'Clutch Win % (by 2)', shortLabel: 'Clutch %' },
-  { key: 'currentStreak', label: 'Current Streak', shortLabel: 'Streak' },
-  { key: 'bestStreak', label: 'Best Win Streak', shortLabel: 'Best Streak' },
-  { key: 'pointsFor', label: 'Total Points Scored', shortLabel: 'Total Pts' },
-];
 
 export function LifetimeStatsCard() {
   const { canonicalMePlayer, resolvedMeProfile } = useSavedRosterContext();
@@ -111,63 +80,6 @@ export function LifetimeStatsCard() {
     const [moved] = next.splice(index, 1);
     next.splice(targetIndex, 0, moved);
     updateHighlightedStats(next);
-  };
-
-  const formatStatValue = (key: CareerStatKey): string => {
-    switch (key) {
-      case 'record':
-        return `${activeStats.wins}-${activeStats.losses}`;
-      case 'winPct':
-        return `${activeStats.winPct}%`;
-      case 'pointDiff':
-        return activeStats.pointDiff > 0
-          ? `+${activeStats.pointDiff}`
-          : `${activeStats.pointDiff}`;
-      case 'firstPlace':
-        return `${activeStats.firstPlaceFinishes}`;
-      case 'podiums':
-        return `${activeStats.podiumFinishes}`;
-      case 'sessions':
-        return `${activeStats.sessionsCount}`;
-      case 'avgPointDiff':
-        return activeStats.avgPointDiff > 0
-          ? `+${activeStats.avgPointDiff.toFixed(1)}`
-          : activeStats.avgPointDiff.toFixed(1);
-      case 'clutchWinPct':
-        return activeStats.clutchWinPct !== null
-          ? `${activeStats.clutchWinPct}%`
-          : '—';
-      case 'currentStreak':
-        return activeStats.currentStreak > 0
-          ? `W${activeStats.currentStreak}`
-          : '0';
-      case 'bestStreak':
-        return `${activeStats.bestStreak}`;
-      case 'pointsFor':
-        return `${activeStats.pointsFor}`;
-    }
-  };
-
-  const getValueColor = (key: CareerStatKey): string => {
-    if (key === 'winPct') {
-      return activeStats.games > 0 && activeStats.winPct >= 50
-        ? 'text-lime-400'
-        : 'text-zinc-200';
-    }
-    if (key === 'pointDiff') {
-      if (activeStats.pointDiff > 0) return 'text-lime-400';
-      if (activeStats.pointDiff < 0) return 'text-rose-400';
-      return 'text-zinc-200';
-    }
-    if (key === 'avgPointDiff') {
-      if (activeStats.avgPointDiff > 0) return 'text-lime-400';
-      if (activeStats.avgPointDiff < 0) return 'text-rose-400';
-      return 'text-zinc-200';
-    }
-    if (key === 'currentStreak' && activeStats.currentStreak > 0) {
-      return 'text-lime-400';
-    }
-    return 'text-zinc-100';
   };
 
   const handleSaveProfile = () => {
@@ -268,21 +180,21 @@ export function LifetimeStatsCard() {
           }`}
         >
           {visibleKeys.map((key) => {
-            const meta = CAREER_STAT_OPTIONS.find((opt) => opt.key === key);
+            const meta = STAT_META_MAP[key];
             return (
               <div
                 key={key}
                 className="bg-zinc-950/75 rounded-2xl px-3 py-2.5 border border-white/5 flex flex-col items-center justify-center text-center"
               >
                 <span
-                  className={`text-lg sm:text-xl font-bold font-mono tracking-tight ${getValueColor(
-                    key
+                  className={`text-lg sm:text-xl font-bold font-mono tracking-tight ${meta.getValueClass(
+                    activeStats
                   )}`}
                 >
-                  {formatStatValue(key)}
+                  {meta.formatValue(activeStats)}
                 </span>
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mt-0.5">
-                  {meta?.shortLabel ?? key}
+                  {meta.shortLabel}
                 </span>
               </div>
             );
@@ -356,9 +268,7 @@ export function LifetimeStatsCard() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                     {visibleKeys.map((key, index) => {
-                      const meta = CAREER_STAT_OPTIONS.find(
-                        (opt) => opt.key === key
-                      );
+                      const meta = STAT_META_MAP[key];
                       const canRemove = visibleKeys.length > 1;
                       return (
                         <div
@@ -370,7 +280,7 @@ export function LifetimeStatsCard() {
                               {index + 1}.
                             </span>
                             <span className="text-xs font-semibold text-zinc-100 truncate">
-                              {meta?.shortLabel ?? key}
+                              {meta.shortLabel}
                             </span>
                           </div>
 
@@ -380,7 +290,7 @@ export function LifetimeStatsCard() {
                               disabled={index === 0}
                               onClick={() => handleMoveFeaturedStat(index, -1)}
                               className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                              aria-label={`Move ${meta?.shortLabel ?? key} left`}
+                              aria-label={`Move ${meta.shortLabel} left`}
                               title="Move left"
                             >
                               <ChevronLeft className="w-3 h-3" />
@@ -390,7 +300,7 @@ export function LifetimeStatsCard() {
                               disabled={index === visibleKeys.length - 1}
                               onClick={() => handleMoveFeaturedStat(index, 1)}
                               className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                              aria-label={`Move ${meta?.shortLabel ?? key} right`}
+                              aria-label={`Move ${meta.shortLabel} right`}
                               title="Move right"
                             >
                               <ChevronRight className="w-3 h-3" />
@@ -400,7 +310,7 @@ export function LifetimeStatsCard() {
                               disabled={!canRemove}
                               onClick={() => handleRemoveFeaturedStat(key)}
                               className="p-1 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                              aria-label={`Remove ${meta?.shortLabel ?? key} from featured stats`}
+                              aria-label={`Remove ${meta.shortLabel} from featured stats`}
                               title={
                                 canRemove
                                   ? 'Remove from featured stats'
@@ -428,7 +338,7 @@ export function LifetimeStatsCard() {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {CAREER_STAT_OPTIONS.map((opt) => {
+                    {ALL_CAREER_STATS.map((opt) => {
                       const selected = visibleKeys.includes(opt.key);
                       const disabled =
                         (!selected && visibleKeys.length >= 3) ||
@@ -454,7 +364,7 @@ export function LifetimeStatsCard() {
                                 : 'cursor-pointer'
                             }`}
                           >
-                            <span className="truncate">{opt.label}</span>
+                            <span className="truncate">{opt.pickerLabel}</span>
                             {!selected && (
                               <span className="text-[10px] font-mono text-zinc-500 shrink-0">
                                 +
@@ -468,10 +378,10 @@ export function LifetimeStatsCard() {
                               disabled={visibleKeys.length <= 1}
                               onClick={() => handleRemoveFeaturedStat(opt.key)}
                               className="pr-2 py-1.5 text-lime-300 hover:text-rose-400 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
-                              aria-label={`Remove ${opt.label}`}
+                              aria-label={`Remove ${opt.pickerLabel}`}
                               title={
                                 visibleKeys.length > 1
-                                  ? `Remove ${opt.label}`
+                                  ? `Remove ${opt.pickerLabel}`
                                   : 'Keep at least 1 featured stat'
                               }
                             >

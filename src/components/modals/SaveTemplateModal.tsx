@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   BookmarkPlus,
   SlidersHorizontal,
@@ -7,13 +7,14 @@ import {
   X,
 } from 'lucide-react';
 import { Player, SessionSettings } from '../../types';
-import { DEFAULT_TITLE, easeApple } from '../../constants/ui';
+import { DEFAULT_TITLE } from '../../constants/ui';
 import {
   formatMatchmakingShortLabel,
   formatRoundModeShortLabel,
   formatScoringShortLabel,
   getTemplateRosterSummary,
 } from '../../utils/templates';
+import { ModalShell } from './ModalShell';
 
 interface SaveTemplateModalProps {
   isOpen: boolean;
@@ -46,13 +47,12 @@ export function SaveTemplateModal({
     }
   }, [isOpen, defaultName]);
 
-  if (!settings) return null;
-
-  const isFixed = settings.partnerFormat === 'fixed';
+  const isFixed = settings?.partnerFormat === 'fixed';
   const rosterSummary = getTemplateRosterSummary(players, isFixed);
   const cleanName = templateName.trim() || defaultName.trim() || DEFAULT_TITLE;
 
   const handleSave = (includeRoster: boolean) => {
+    if (!settings) return;
     onConfirmSave({
       name: cleanName,
       settings,
@@ -62,24 +62,14 @@ export function SaveTemplateModal({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={{ duration: 0.2, ease: easeApple }}
-            className="w-full max-w-md bg-zinc-900 border border-white/10 rounded-3xl p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
+    <ModalShell
+      isOpen={Boolean(isOpen && settings)}
+      onClose={onClose}
+      className="w-full max-w-md bg-zinc-900 border border-white/10 rounded-3xl p-5 shadow-2xl space-y-4"
+    >
+      {settings && (
+        <>
+          {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-2xl bg-lime-400/15 border border-lime-400/30 flex items-center justify-center shrink-0">
@@ -220,9 +210,8 @@ export function SaveTemplateModal({
                 </motion.button>
               )}
             </div>
-          </motion.div>
-        </motion.div>
+        </>
       )}
-    </AnimatePresence>
+    </ModalShell>
   );
 }

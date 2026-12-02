@@ -13,7 +13,11 @@ import { Player, SavedPair, SavedPlayer } from '../../types';
 import { easeApple } from '../../constants/ui';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
-import { isSamePairNames } from '../../utils/players';
+import {
+  findSavedPlayerByName,
+  isSameName,
+  isSamePairNames,
+} from '../../utils/players';
 import { groupPlayersIntoFixedTeams } from '../../utils/teams';
 import {
   InlinePairEditForm,
@@ -60,9 +64,7 @@ export function SavedPlayersPicker({
 
   const isSavedPlayerInDraft = (sp: SavedPlayer) =>
     draftPlayers.some(
-      (dp) =>
-        dp.savedId === sp.id ||
-        dp.name.trim().toLowerCase() === sp.name.trim().toLowerCase()
+      (dp) => dp.savedId === sp.id || isSameName(dp.name, sp.name)
     );
 
   const availableSavedPairs = useMemo(() => {
@@ -99,12 +101,8 @@ export function SavedPlayersPicker({
     : null;
 
   const handleQuickAddPair = (pair: SavedPair) => {
-    const p1Saved = savedPlayers.find(
-      (sp) => sp.name.trim().toLowerCase() === pair.p1Name.trim().toLowerCase()
-    );
-    const p2Saved = savedPlayers.find(
-      (sp) => sp.name.trim().toLowerCase() === pair.p2Name.trim().toLowerCase()
-    );
+    const p1Saved = findSavedPlayerByName(savedPlayers, pair.p1Name);
+    const p2Saved = findSavedPlayerByName(savedPlayers, pair.p2Name);
     onQuickAddSavedPair({
       ...pair,
       p1SavedId: pair.p1SavedId ?? p1Saved?.id,
