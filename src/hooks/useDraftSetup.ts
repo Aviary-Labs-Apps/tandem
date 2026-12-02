@@ -8,6 +8,7 @@ import {
 import { createSession } from '../firebase';
 import { generateInitialRounds } from '../engine/matchmaker';
 import { DEFAULT_SETTINGS, DEFAULT_TITLE } from '../constants/ui';
+import { createId } from '../utils/id';
 import {
   isDuprMatchmakingMode,
   resolveEffectiveMatchmakingMode,
@@ -126,10 +127,8 @@ export function useDraftSetup({
         const teamIdMap = new Map<string, string>();
         const currentSavedPlayers = savedPlayersRef.current;
 
-        const clonedPlayers: Player[] = source.players.map((p, idx) => {
-          const newId = `p_${Date.now()}_${idx}_${Math.random()
-            .toString(36)
-            .slice(2, 6)}`;
+        const clonedPlayers: Player[] = source.players.map((p) => {
+          const newId = createId('p');
 
           let mappedTeamId: string | undefined;
           if (clonedSettings.partnerFormat === 'fixed' && p.teamId) {

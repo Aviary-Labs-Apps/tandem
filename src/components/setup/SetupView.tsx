@@ -15,6 +15,7 @@ import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { isDuprMatchmakingMode } from '../../utils/duprFallback';
+import { createId } from '../../utils/id';
 import { parseCourtLabels, parseOptionalDupr } from '../../utils/parsers';
 import {
   findSavedPlayerByName,
@@ -214,7 +215,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
     );
     if (alreadyAdded) return;
 
-    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newId = createId('p');
     onDraftPlayersChange((prev) => [
       ...prev,
       {
@@ -262,7 +263,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
     );
     if (alreadyAdded) return;
 
-    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newId = createId('p');
     onDraftPlayersChange((prev) => [
       ...prev,
       {

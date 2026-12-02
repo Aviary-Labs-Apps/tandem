@@ -7,6 +7,7 @@ import {
   SavedPlayer,
   SessionSettings,
 } from '../types';
+import { createId } from './id';
 import {
   DEFAULT_HIGHLIGHTED_STATS,
   sanitizeHighlightedStatsList,
@@ -129,7 +130,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
 
   const rawSavedPlayers: SavedPlayer[] = [];
   if (Array.isArray(rawData.savedPlayers)) {
-    rawData.savedPlayers.forEach((item, idx) => {
+    rawData.savedPlayers.forEach((item) => {
       if (!item || typeof item !== 'object') return;
       const p = item as Record<string, unknown>;
       const cleanName = typeof p.name === 'string' ? p.name.trim() : '';
@@ -138,7 +139,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
         id:
           typeof p.id === 'string' && p.id.trim()
             ? p.id.trim()
-            : `sp_imp_${Date.now()}_${idx}`,
+            : createId('sp_imp'),
         name: cleanName,
         dupr: sanitizeOptionalDuprNumber(p.dupr),
         isMe: Boolean(p.isMe),
@@ -149,7 +150,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
 
   const savedPairs: SavedPair[] = [];
   if (Array.isArray(rawData.savedPairs)) {
-    rawData.savedPairs.forEach((item, idx) => {
+    rawData.savedPairs.forEach((item) => {
       if (!item || typeof item !== 'object') return;
       const pair = item as Record<string, unknown>;
       const cleanP1 = typeof pair.p1Name === 'string' ? pair.p1Name.trim() : '';
@@ -166,7 +167,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
         id:
           typeof pair.id === 'string' && pair.id.trim()
             ? pair.id.trim()
-            : `pair_imp_${Date.now()}_${idx}`,
+            : createId('pair_imp'),
         p1Name: cleanP1,
         p2Name: cleanP2,
         p1SavedId:
@@ -232,7 +233,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupResult 
         id:
           typeof tpl.id === 'string' && tpl.id.trim()
             ? tpl.id.trim()
-            : `tpl_imp_${Date.now()}_${idx}`,
+            : createId('tpl_imp'),
         name: cleanName,
         title:
           typeof tpl.title === 'string' && tpl.title.trim()

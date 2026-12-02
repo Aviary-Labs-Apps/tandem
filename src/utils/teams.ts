@@ -1,8 +1,8 @@
 import { FixedTeam, Player } from '../types';
+import { createId } from './id';
 
 export function createFixedTeamId(seed?: string): string {
-  const suffix = Math.random().toString(36).slice(2, 6);
-  return seed ? `team_${Date.now()}_${seed}_${suffix}` : `team_${Date.now()}_${suffix}`;
+  return createId(seed ? `team_${seed}` : 'team');
 }
 
 export function createFixedTeamPlayers(params: {
@@ -18,10 +18,8 @@ export function createFixedTeamPlayers(params: {
 }): [Player, Player] {
   const teamId = params.teamId ?? createFixedTeamId();
   const active = params.active ?? true;
-  const p1Id =
-    params.p1Id ?? `p_${Date.now()}_a_${Math.random().toString(36).slice(2, 5)}`;
-  const p2Id =
-    params.p2Id ?? `p_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`;
+  const p1Id = params.p1Id ?? createId('p');
+  const p2Id = params.p2Id ?? createId('p');
 
   return [
     {

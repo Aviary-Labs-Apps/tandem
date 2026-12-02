@@ -1,4 +1,5 @@
 import { MeProfile, Player, SavedPlayer } from '../types';
+import { createId } from './id';
 
 /**
  * Case-insensitive, whitespace-trimmed comparison for player names.
@@ -111,9 +112,7 @@ export function normalizeSavedRosterWithMe(
       canonicalMe = existingMatch;
     } else {
       canonicalMe = {
-        id:
-          legacyMeProfile.savedId ||
-          `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: legacyMeProfile.savedId || createId('sp'),
         name: cleanName,
         dupr: legacyMeProfile.dupr,
         isMe: true,

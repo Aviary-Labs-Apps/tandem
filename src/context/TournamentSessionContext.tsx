@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useTournamentSession } from '../hooks/useTournamentSession';
 import { useCareerStatsContext } from './CareerStatsContext';
 import { useMeIdentityContext } from './MeIdentityContext';
@@ -35,7 +35,6 @@ export function TournamentSessionProvider({
     savedPlayers,
     setSavedPlayers,
     updateMeProfile,
-    recordRecentSession,
     resolveSessionMeId,
     syncSessionMeStats,
     clearSessionMeTracking,
@@ -44,10 +43,28 @@ export function TournamentSessionProvider({
   });
 
   const { session, isHost } = tournament;
+  const lastRecordedSignatureRef = useRef<string | null>(null);
 
-  // Cache live session settings & roster in recentSessions for future cloning
+  // Persist room metadata/roster once on join and whenever non-score fields change
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      lastRecordedSignatureRef.current = null;
+      return;
+    }
+
+    const signature = JSON.stringify({
+      code: session.code,
+      title: session.title,
+      isHost,
+      settings: session.settings,
+      players: session.players,
+    });
+
+    if (lastRecordedSignatureRef.current === signature) {
+      return;
+    }
+    lastRecordedSignatureRef.current = signature;
+
     recordRecentSession({
       code: session.code,
       title: session.title,

@@ -12,6 +12,7 @@ import {
   buildEffectiveDuprMap,
   resolveEffectiveMatchmakingMode,
 } from '../utils/duprFallback';
+import { createId } from '../utils/id';
 import { groupPlayersIntoFixedTeams } from '../utils/teams';
 
 export type { LeaderboardRow };
@@ -202,7 +203,7 @@ function generateKingOfTheCourtRound(
         const tA = playingTeams[c * 2];
         const tB = playingTeams[c * 2 + 1];
         matches.push({
-          id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+          id: createId(`r${roundNumber}_c${c + 1}`),
           court: c + 1,
           courtLabel: courtLabels?.[c] || String(c + 1),
           isChallengeCourt: c === 0,
@@ -287,7 +288,7 @@ function generateKingOfTheCourtRound(
       const tB = orderedTeams[c * 2 + 1];
       if (!tA || !tB) continue;
       matches.push({
-        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        id: createId(`r${roundNumber}_c${c + 1}`),
         court: c + 1,
         courtLabel: courtLabels?.[c] || String(c + 1),
         isChallengeCourt: c === 0,
@@ -337,7 +338,7 @@ function generateKingOfTheCourtRound(
         effectiveDuprMap
       );
       matches.push({
-        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        id: createId(`r${roundNumber}_c${c + 1}`),
         court: c + 1,
         courtLabel: courtLabels?.[c] || String(c + 1),
         isChallengeCourt: c === 0,
@@ -437,7 +438,7 @@ function generateKingOfTheCourtRound(
       effectiveDuprMap
     );
     matches.push({
-      id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+      id: createId(`r${roundNumber}_c${c + 1}`),
       court: c + 1,
       courtLabel: courtLabels?.[c] || String(c + 1),
       isChallengeCourt: c === 0,
@@ -543,7 +544,7 @@ export function generateNextRound(
 
       const [teamB] = remaining.splice(bestOppIdx, 1);
       matches.push({
-        id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+        id: createId(`r${roundNumber}_c${c + 1}`),
         court: c + 1,
         courtLabel: courtLabels?.[c] || String(c + 1),
         teamA: teamA.playerIds,
@@ -646,7 +647,7 @@ export function generateNextRound(
       effectiveDuprMap
     );
     matches.push({
-      id: `r${roundNumber}_c${c + 1}_${Date.now()}_${c}`,
+      id: createId(`r${roundNumber}_c${c + 1}`),
       court: c + 1,
       courtLabel: courtLabels?.[c] || String(c + 1),
       teamA,

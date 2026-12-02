@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { MeProfile, Player, SavedPair, SavedPlayer } from '../types';
+import { createId } from '../utils/id';
 import {
   findSavedPlayerByName,
   findSavedPlayerMatch,
@@ -130,7 +131,7 @@ export function useSavedRoster() {
         const p1Saved = findSavedPlayerByName(savedPlayersRef.current, cleanP1);
         const p2Saved = findSavedPlayerByName(savedPlayersRef.current, cleanP2);
         const created: SavedPair = {
-          id: `pair_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: createId('pair'),
           p1Name: cleanP1,
           p2Name: cleanP2,
           p1SavedId: p1Saved?.id,

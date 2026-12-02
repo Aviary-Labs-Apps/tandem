@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { MeProfile, Player, SavedPlayer, TournamentSession } from '../types';
+import { createId } from '../utils/id';
 import { findSavedPlayerMatch, isSameName } from '../utils/players';
 import type { PendingMeRemovalAction } from '../components/modals/ConfirmationModals';
 import type { SavedRosterState } from './useSavedRoster';
@@ -81,9 +82,7 @@ export function useMeIdentity({
         }
 
         const created: SavedPlayer = {
-          id:
-            next.savedId ||
-            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: next.savedId || createId('sp'),
           name: cleanName,
           dupr: next.dupr,
           isMe: true,
@@ -215,9 +214,7 @@ export function useMeIdentity({
         }
 
         const created: SavedPlayer = {
-          id:
-            player.savedId ||
-            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: player.savedId || createId('sp'),
           name: player.name.trim(),
           dupr: player.dupr,
           isMe: isThisPlayerMe,
@@ -316,9 +313,7 @@ export function useMeIdentity({
           );
         }
 
-        canonicalId =
-          p.savedId ||
-          `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        canonicalId = p.savedId || createId('sp');
         const created: SavedPlayer = {
           id: canonicalId,
           name: p.name.trim(),
@@ -396,9 +391,7 @@ export function useMeIdentity({
         }
 
         const created: SavedPlayer = {
-          id:
-            player.savedId ||
-            `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: player.savedId || createId('sp'),
           name: player.name.trim(),
           dupr: player.dupr,
           isMe: true,

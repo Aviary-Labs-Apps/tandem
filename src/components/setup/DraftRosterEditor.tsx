@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
+import { createId } from '../../utils/id';
 import { parseOptionalDupr } from '../../utils/parsers';
 import {
   findSavedPlayerByName,
@@ -140,7 +141,7 @@ export function DraftRosterEditor({
     }
 
     const existingSp = findSavedPlayerByName(savedPlayers, trimmed);
-    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newId = createId('p');
     onAddPlayers([
       {
         id: newId,
@@ -198,13 +199,13 @@ export function DraftRosterEditor({
       return;
     }
 
-    const parsed: Player[] = lines.map((line, i) => {
+    const parsed: Player[] = lines.map((line) => {
       const match = line.match(/^(.*?)\s+([2-8](?:\.\d{1,3})?)$/);
       const nameVal = match ? match[1].trim() : line;
       const duprVal = match ? Number(parseFloat(match[2]).toFixed(2)) : undefined;
       const existingSp = findSavedPlayerByName(savedPlayers, nameVal);
       return {
-        id: `p_${Date.now()}_${i}`,
+        id: createId('p'),
         name: nameVal,
         dupr: duprVal,
         active: true,

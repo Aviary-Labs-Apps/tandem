@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Player, SavedMatchTemplate, SessionSettings } from '../types';
+import { createId } from '../utils/id';
 import { getSavedTemplates, persistSavedTemplates } from '../utils/storage';
 import { isSameName } from '../utils/players';
 import {
@@ -71,7 +72,7 @@ export function useMatchTemplates() {
         ];
       } else {
         savedEntry = {
-          id: `tpl_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          id: createId('tpl'),
           name: cleanName,
           title: cleanName,
           settings: clonedSettings,

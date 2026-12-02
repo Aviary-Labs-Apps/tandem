@@ -10,8 +10,11 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  runTransaction,
+  deleteField,
   onSnapshot,
   Timestamp,
+  UpdateData,
 } from 'firebase/firestore';
 import { TournamentSession } from './types';
 
@@ -135,9 +138,15 @@ export async function createSession(
   return fullSession;
 }
 
+export interface SyncSessionOptions {
+  scoresOnly?: boolean;
+  playersOnly?: boolean;
+  statusOnly?: boolean;
+}
+
 export async function syncSession(
   session: TournamentSession,
-  options?: { scoresOnly?: boolean }
+  options?: SyncSessionOptions
 ): Promise<void> {
   await ensureAuthUid();
   const ref = doc(db, 'sessions', session.code);
@@ -152,6 +161,25 @@ export async function syncSession(
     return;
   }
 
+  if (options?.playersOnly) {
+    await updateDoc(
+      ref,
+      stripUndefined({
+        players: session.players,
+      })
+    );
+    return;
+  }
+
+  if (options?.statusOnly) {
+    await updateDoc(ref, {
+      status: session.status ?? 'active',
+      endedAt:
+        session.endedAt === undefined ? deleteField() : session.endedAt,
+    });
+    return;
+  }
+
   await updateDoc(
     ref,
     stripUndefined({
@@ -163,6 +191,39 @@ export async function syncSession(
       rounds: session.rounds,
     })
   );
+}
+
+/**
+ * Applies a patch computed against the latest server session inside a Firestore transaction
+ * so host undo actions preserve concurrent updates (such as crowd-scored courts).
+ */
+export async function updateSessionTransaction(
+  code: string,
+  updater: (
+    live: TournamentSession
+  ) => {
+    patch: UpdateData<TournamentSession>;
+    clearFields?: ('endedAt')[];
+  } | null
+): Promise<void> {
+  await ensureAuthUid();
+  const ref = doc(db, 'sessions', code.toUpperCase());
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return;
+    const live = snap.data() as TournamentSession;
+    const result = updater(live);
+    if (!result) return;
+    const payload: UpdateData<TournamentSession> = stripUndefined({
+      ...result.patch,
+    });
+    if (result.clearFields) {
+      for (const field of result.clearFields) {
+        payload[field] = deleteField();
+      }
+    }
+    tx.update(ref, payload);
+  });
 }
 
 export function subscribeToSession(
