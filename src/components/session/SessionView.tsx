@@ -125,7 +125,10 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
     <div className="min-h-screen bg-surface text-zinc-100 pb-28">
       <ScoreOverrideModal
         pendingOverride={pendingScoreOverride}
-        ruleShortLabel={getScoringRuleSpec(session.settings.scoring).shortLabel}
+        ruleShortLabel={
+          pendingScoreOverride?.ruleShortLabel ??
+          getScoringRuleSpec(session.settings.scoring).shortLabel
+        }
         onClose={() => setPendingScoreOverride(null)}
         onConfirm={handleConfirmScoreOverride}
       />

@@ -130,10 +130,18 @@ export function validateMatchScore(
   return { status: 'final' };
 }
 
+export function getMatchScoringFormat(
+  match: Match,
+  sessionScoring: ScoringFormat
+): ScoringFormat {
+  return match.scoring ?? sessionScoring;
+}
+
 export function getEffectiveMatchStatus(
   match: Match,
   scoring: ScoringFormat
 ): MatchScoreValidation {
+  const effectiveScoring = getMatchScoringFormat(match, scoring);
   if (
     match.scoreOverridden &&
     match.scoreA !== null &&
@@ -142,7 +150,7 @@ export function getEffectiveMatchStatus(
   ) {
     return { status: 'final', overridden: true };
   }
-  return validateMatchScore(match.scoreA, match.scoreB, scoring);
+  return validateMatchScore(match.scoreA, match.scoreB, effectiveScoring);
 }
 
 /**

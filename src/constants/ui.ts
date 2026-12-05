@@ -1,4 +1,17 @@
-import { MatchmakingMode, SessionSettings } from '../types';
+import { MatchmakingMode, ScoringFormat, SessionSettings } from '../types';
+
+export interface ScoringOptionMeta {
+  value: ScoringFormat;
+  label: string;
+}
+
+export const SCORING_OPTIONS: ScoringOptionMeta[] = [
+  { value: '11_win2', label: 'Game to 11 (Win by 2)' },
+  { value: '11_cap', label: 'Game to 11 (Hard Cap)' },
+  { value: '15_win2', label: 'Game to 15 (Win by 2)' },
+  { value: '15_cap', label: 'Game to 15 (Hard Cap)' },
+  { value: '21_win2', label: 'Game to 21 (Win by 2)' },
+];
 
 export interface MatchmakingOptionMeta {
   value: MatchmakingMode;

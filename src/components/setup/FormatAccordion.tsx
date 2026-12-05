@@ -4,11 +4,11 @@ import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
   MatchmakingMode,
   RoundGenerationMode,
-  ScoringFormat,
   SessionSettings,
 } from '../../types';
 import {
   MATCHMAKING_OPTIONS,
+  SCORING_OPTIONS,
   transitionMaterialStandard,
 } from '../../constants/ui';
 import { CustomSelect, CustomSelectOption } from '../ui/CustomSelect';
@@ -18,14 +18,6 @@ interface FormatAccordionProps {
   settings: SessionSettings;
   onChangeSettings: React.Dispatch<React.SetStateAction<SessionSettings>>;
 }
-
-const SCORING_OPTIONS: CustomSelectOption<ScoringFormat>[] = [
-  { value: '11_win2', label: 'Game to 11 (Win by 2)' },
-  { value: '11_cap', label: 'Game to 11 (Hard Cap)' },
-  { value: '15_win2', label: 'Game to 15 (Win by 2)' },
-  { value: '15_cap', label: 'Game to 15 (Hard Cap)' },
-  { value: '21_win2', label: 'Game to 21 (Win by 2)' },
-];
 
 type OpenDropdownKey = 'mode' | 'scoring' | 'roundMode' | null;
 

@@ -88,6 +88,7 @@ export interface Match {
   scoreB: number | null;
   completed: boolean;
   scoreOverridden?: boolean;
+  scoring?: ScoringFormat;
   firstServe?: 'A' | 'B';
 }
 

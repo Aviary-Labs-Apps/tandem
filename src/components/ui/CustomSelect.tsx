@@ -11,12 +11,15 @@ export interface CustomSelectOption<T extends string> {
 }
 
 interface CustomSelectProps<T extends string> {
-  label: string;
+  label?: string;
+  ariaLabel?: string;
   value: T;
   options: CustomSelectOption<T>[];
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (value: T) => void;
+  variant?: 'default' | 'compact';
+  menuWidthClassName?: string;
   showSelectedInfoTooltip?: boolean;
   infoAriaLabel?: string;
   onSelectedTooltipVisibilityChange?: (visible: boolean) => void;
@@ -24,11 +27,14 @@ interface CustomSelectProps<T extends string> {
 
 export function CustomSelect<T extends string>({
   label,
+  ariaLabel,
   value,
   options,
   isOpen,
   onOpenChange,
   onChange,
+  variant = 'default',
+  menuWidthClassName,
   showSelectedInfoTooltip = false,
   infoAriaLabel,
   onSelectedTooltipVisibilityChange,
@@ -39,6 +45,11 @@ export function CustomSelect<T extends string>({
 
   const selectedOption =
     options.find((opt) => opt.value === value) || options[0];
+
+  const isCompact = variant === 'compact';
+  const hasHeader = Boolean(
+    label || (showSelectedInfoTooltip && selectedOption?.description)
+  );
 
   const updateSelectedTip = (visible: boolean) => {
     setShowSelectedTip(visible);
@@ -77,48 +88,56 @@ export function CustomSelect<T extends string>({
   }, [isOpen, onOpenChange]);
 
   return (
-    <div ref={containerRef} className="relative">
-      <div className="flex items-center justify-between mb-1.5">
-        <label className="block text-xs font-medium text-zinc-400">
-          {label}
-        </label>
+    <div ref={containerRef} className={isCompact ? 'relative inline-block' : 'relative'}>
+      {hasHeader && (
+        <div className="flex items-center justify-between mb-1.5">
+          {label && (
+            <label className="block text-xs font-medium text-zinc-400">
+              {label}
+            </label>
+          )}
 
-        {showSelectedInfoTooltip && selectedOption?.description && (
-          <div
-            className="relative"
-            onMouseEnter={() => updateSelectedTip(true)}
-            onMouseLeave={() => updateSelectedTip(false)}
-          >
-            <button
-              type="button"
-              onClick={() => updateSelectedTip(!showSelectedTip)}
-              className="text-zinc-500 hover:text-lime-400 transition cursor-pointer p-0.5 rounded-full"
-              aria-label={infoAriaLabel || `About ${label.toLowerCase()}`}
+          {showSelectedInfoTooltip && selectedOption?.description && (
+            <div
+              className="relative"
+              onMouseEnter={() => updateSelectedTip(true)}
+              onMouseLeave={() => updateSelectedTip(false)}
             >
-              <Info className="w-3.5 h-3.5" />
-            </button>
-            <AnimatePresence>
-              {showSelectedTip && !isOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  transition={transitionMaterialStandard}
-                  className={`pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 ${m3ElevatedMenu} text-xs text-zinc-200 leading-relaxed z-40`}
-                >
-                  <div className="font-semibold text-lime-300 mb-0.5">
-                    {selectedOption.label}
-                  </div>
-                  <p className="text-zinc-300">{selectedOption.description}</p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        )}
-      </div>
+              <button
+                type="button"
+                onClick={() => updateSelectedTip(!showSelectedTip)}
+                className="text-zinc-500 hover:text-lime-400 transition cursor-pointer p-0.5 rounded-full"
+                aria-label={
+                  infoAriaLabel ||
+                  (label ? `About ${label.toLowerCase()}` : 'More information')
+                }
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
+              <AnimatePresence>
+                {showSelectedTip && !isOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={transitionMaterialStandard}
+                    className={`pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 ${m3ElevatedMenu} text-xs text-zinc-200 leading-relaxed z-40`}
+                  >
+                    <div className="font-semibold text-lime-300 mb-0.5">
+                      {selectedOption.label}
+                    </div>
+                    <p className="text-zinc-300">{selectedOption.description}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+      )}
 
       <button
         type="button"
+        aria-label={ariaLabel || label}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         onClick={() => {
@@ -126,15 +145,23 @@ export function CustomSelect<T extends string>({
           setHoveredValue(null);
           updateSelectedTip(false);
         }}
-        className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-surface-container-low text-left text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
-          isOpen
-            ? 'border-lime-400 ring-1 ring-lime-400'
-            : 'border-outline hover:border-zinc-500'
-        }`}
+        className={
+          isCompact
+            ? `inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-lg border bg-surface-container-high text-xs font-semibold text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
+                isOpen
+                  ? 'border-lime-400 ring-1 ring-lime-400 text-lime-200'
+                  : 'border-outline-variant hover:border-outline hover:text-lime-300'
+              }`
+            : `w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-surface-container-low text-left text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
+                isOpen
+                  ? 'border-lime-400 ring-1 ring-lime-400'
+                  : 'border-outline hover:border-zinc-500'
+              }`
+        }
       >
         <span className="truncate">{selectedOption?.label}</span>
         <ChevronDown
-          className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+          className={`${isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-zinc-400 shrink-0 transition-transform duration-200 ${
             isOpen ? 'rotate-180 text-lime-400' : ''
           }`}
         />
@@ -148,7 +175,10 @@ export function CustomSelect<T extends string>({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={transitionMaterialStandard}
-            className={`absolute left-0 right-0 mt-1.5 z-40 ${m3ElevatedMenu} p-1.5 space-y-1`}
+            className={`absolute ${
+              menuWidthClassName ??
+              (isCompact ? 'left-0 min-w-[236px]' : 'left-0 right-0')
+            } mt-1.5 z-40 ${m3ElevatedMenu} p-1.5 space-y-1`}
           >
             {options.map((option) => {
               const isSelected = value === option.value;

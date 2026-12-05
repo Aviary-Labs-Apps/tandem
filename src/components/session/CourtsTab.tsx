@@ -1,9 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
   Crown,
   Flag,
   Info,
@@ -13,15 +12,19 @@ import {
 } from 'lucide-react';
 import { ScoringFormat } from '../../types';
 import {
+  SCORING_OPTIONS,
   easeMaterialStandard,
   transitionMaterialStandard,
 } from '../../constants/ui';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
   getEffectiveMatchStatus,
+  getMatchScoringFormat,
   getScoringRuleSpec,
   isEndlessSession as checkEndlessSession,
 } from '../../utils/scoring';
+import { ScoringChangeModal } from '../modals/ScoringChangeModal';
+import { CustomSelect } from '../ui/CustomSelect';
 import {
   m3ButtonOutlined,
   m3ButtonPrimary,
@@ -59,8 +62,15 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
 
   const roundsScrollRef = useRef<HTMLDivElement | null>(null);
   const roundButtonRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const [isScoringMenuOpen, setIsScoringMenuOpen] = useState(false);
+  const [pendingScoringChange, setPendingScoringChange] =
+    useState<ScoringFormat | null>(null);
 
   const roundsCount = session?.rounds.length ?? 0;
+
+  useEffect(() => {
+    setIsScoringMenuOpen(false);
+  }, [selectedRoundIdx, isCompleted, isHost]);
 
   useEffect(() => {
     const container = roundsScrollRef.current;
@@ -98,92 +108,98 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
     (m) => getEffectiveMatchStatus(m, session.settings.scoring).status === 'final'
   ).length;
 
+  const handleSelectScoringOption = (nextScoring: ScoringFormat) => {
+    if (nextScoring === session.settings.scoring) {
+      return;
+    }
+    setPendingScoringChange(nextScoring);
+  };
+
+  const handleConfirmScoringChange = () => {
+    if (!pendingScoringChange) return;
+    const nextScoring = pendingScoringChange;
+    setPendingScoringChange(null);
+    void handleUpdateSessionScoring(nextScoring);
+  };
+
   return (
-    <motion.div
-      key={`courts-${selectedRoundIdx}`}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={transitionMaterialStandard}
-      className="space-y-4"
-    >
-      {/* Round Selector Chips + Host Undo */}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          ref={roundsScrollRef}
-          className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto pb-1"
-        >
-          {session.rounds.map((r, idx) => {
-            const active = selectedRoundIdx === idx;
-            return (
-              <button
-                key={r.roundNumber}
-                ref={(el) => {
-                  roundButtonRefs.current[idx] = el;
-                }}
-                type="button"
-                onClick={() => setSelectedRoundIdx(idx)}
-                className={`${m3FilterChip} px-3.5 py-1.5 whitespace-nowrap ${
-                  active
-                    ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                    : 'bg-surface-container text-zinc-400 border-outline hover:text-white hover:border-zinc-500'
-                }`}
-              >
-                Round {r.roundNumber}
-              </button>
-            );
-          })}
-        </div>
+    <>
+      <ScoringChangeModal
+        currentScoring={session.settings.scoring}
+        pendingScoring={pendingScoringChange}
+        onClose={() => setPendingScoringChange(null)}
+        onConfirm={handleConfirmScoringChange}
+      />
 
-        {isHost && canUndo && (
-          <button
-            type="button"
-            onClick={handleUndoSessionAction}
-            className={`${m3ButtonOutlined} shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs`}
-            title="Undo last score, round, or roster change"
+      <motion.div
+        key={`courts-${selectedRoundIdx}`}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={transitionMaterialStandard}
+        className="space-y-4"
+      >
+        {/* Round Selector Chips + Host Undo */}
+        <div className="flex items-center justify-between gap-2">
+          <div
+            ref={roundsScrollRef}
+            className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto pb-1"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
-            <span>Undo</span>
-          </button>
-        )}
-      </div>
+            {session.rounds.map((r, idx) => {
+              const active = selectedRoundIdx === idx;
+              return (
+                <button
+                  key={r.roundNumber}
+                  ref={(el) => {
+                    roundButtonRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => setSelectedRoundIdx(idx)}
+                  className={`${m3FilterChip} px-3.5 py-1.5 whitespace-nowrap ${
+                    active
+                      ? 'bg-lime-400 text-zinc-950 border-lime-400'
+                      : 'bg-surface-container text-zinc-400 border-outline hover:text-white hover:border-zinc-500'
+                  }`}
+                >
+                  Round {r.roundNumber}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Active Scoring Rule Bar & Round Completion Counter */}
-      <div className={`${m3Card} rounded-xl flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs`}>
-        <div className="flex items-center gap-2">
-          <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-          {isHost && !isCompleted ? (
-            <div className="relative inline-flex items-center">
-              <select
-                aria-label="Active scoring format"
-                value={session.settings.scoring}
-                onChange={(e) =>
-                  handleUpdateSessionScoring(e.target.value as ScoringFormat)
-                }
-                className="appearance-none bg-transparent pr-5 font-semibold text-zinc-100 hover:text-lime-300 focus:outline-none cursor-pointer"
-              >
-                <option value="11_win2" className="bg-surface-container text-white">
-                  Game to 11 • Win by 2
-                </option>
-                <option value="11_cap" className="bg-surface-container text-white">
-                  Game to 11 • Hard Cap
-                </option>
-                <option value="15_win2" className="bg-surface-container text-white">
-                  Game to 15 • Win by 2
-                </option>
-                <option value="15_cap" className="bg-surface-container text-white">
-                  Game to 15 • Hard Cap
-                </option>
-                <option value="21_win2" className="bg-surface-container text-white">
-                  Game to 21 • Win by 2
-                </option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-0 w-3.5 h-3.5 text-zinc-400" />
-            </div>
-          ) : (
-            <span className="font-semibold text-zinc-200">{activeRuleSpec.label}</span>
+          {isHost && canUndo && (
+            <button
+              type="button"
+              onClick={handleUndoSessionAction}
+              className={`${m3ButtonOutlined} shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs`}
+              title="Undo last score, round, or roster change"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
+              <span>Undo</span>
+            </button>
           )}
         </div>
+
+        {/* Active Scoring Rule Bar & Round Completion Counter */}
+        <div
+          className={`${m3Card} relative z-20 rounded-xl flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs`}
+        >
+          <div className="flex items-center gap-2">
+            <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+            {isHost && !isCompleted ? (
+              <CustomSelect
+                variant="compact"
+                ariaLabel="Active scoring format"
+                value={session.settings.scoring}
+                options={SCORING_OPTIONS}
+                isOpen={isScoringMenuOpen}
+                onOpenChange={setIsScoringMenuOpen}
+                onChange={handleSelectScoringOption}
+              />
+            ) : (
+              <span className="font-semibold text-zinc-200">{activeRuleSpec.label}</span>
+            )}
+          </div>
 
         <span
           className={`font-mono tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
@@ -205,6 +221,13 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           const pB1 = playerLookup[match.teamB[0]];
           const pB2 = playerLookup[match.teamB[1]];
 
+          const matchScoring = getMatchScoringFormat(
+            match,
+            session.settings.scoring
+          );
+          const matchRuleSpec = getScoringRuleSpec(matchScoring);
+          const hasLockedRule =
+            Boolean(match.scoring) && match.scoring !== session.settings.scoring;
           const scoreValidation = getEffectiveMatchStatus(
             match,
             session.settings.scoring
@@ -275,45 +298,52 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                   )}
                 </div>
 
-                <AnimatePresence mode="wait">
-                  {isMatchFinal && (
-                    <motion.span
-                      key={isMatchOverridden ? 'final-override' : 'final'}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={transitionMaterialStandard}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold bg-lime-400/12 border border-lime-400/35 px-2 py-0.5 rounded-lg text-lime-300"
-                    >
-                      {isMatchOverridden && <ShieldCheck className="w-3 h-3" />}
-                      <span>{isMatchOverridden ? 'Final • Override' : 'Final'}</span>
-                    </motion.span>
+                <div className="flex items-center gap-1.5">
+                  {hasLockedRule && (
+                    <span className="text-[10px] font-semibold bg-surface-container-high border border-outline-variant px-2 py-0.5 rounded-lg text-zinc-400">
+                      {matchRuleSpec.shortLabel}
+                    </span>
                   )}
-                  {isMatchInvalid && (
-                    <motion.span
-                      key="invalid"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={transitionMaterialStandard}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-400/12 border border-amber-400/35 px-2 py-0.5 rounded-lg text-amber-300"
-                    >
-                      <AlertTriangle className="w-3 h-3" /> Check Score
-                    </motion.span>
-                  )}
-                  {isMatchInProgress && (
-                    <motion.span
-                      key="progress"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={transitionMaterialStandard}
-                      className="text-[11px] font-semibold bg-surface-container-high border border-outline px-2 py-0.5 rounded-lg text-zinc-400"
-                    >
-                      In Progress
-                    </motion.span>
-                  )}
-                </AnimatePresence>
+                  <AnimatePresence mode="wait">
+                    {isMatchFinal && (
+                      <motion.span
+                        key={isMatchOverridden ? 'final-override' : 'final'}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={transitionMaterialStandard}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-lime-400/12 border border-lime-400/35 px-2 py-0.5 rounded-lg text-lime-300"
+                      >
+                        {isMatchOverridden && <ShieldCheck className="w-3 h-3" />}
+                        <span>{isMatchOverridden ? 'Final • Override' : 'Final'}</span>
+                      </motion.span>
+                    )}
+                    {isMatchInvalid && (
+                      <motion.span
+                        key="invalid"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={transitionMaterialStandard}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-400/12 border border-amber-400/35 px-2 py-0.5 rounded-lg text-amber-300"
+                      >
+                        <AlertTriangle className="w-3 h-3" /> Check Score
+                      </motion.span>
+                    )}
+                    {isMatchInProgress && (
+                      <motion.span
+                        key="progress"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={transitionMaterialStandard}
+                        className="text-[11px] font-semibold bg-surface-container-high border border-outline px-2 py-0.5 rounded-lg text-zinc-400"
+                      >
+                        In Progress
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
               <div className="p-3.5 space-y-2.5">
@@ -362,7 +392,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
+                    max={matchRuleSpec.winBy2 ? 99 : matchRuleSpec.target}
                     disabled={!canEditScores}
                     placeholder="–"
                     value={match.scoreA ?? ''}
@@ -427,7 +457,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    max={activeRuleSpec.winBy2 ? 99 : activeRuleSpec.target}
+                    max={matchRuleSpec.winBy2 ? 99 : matchRuleSpec.target}
                     disabled={!canEditScores}
                     placeholder="–"
                     value={match.scoreB ?? ''}
@@ -502,6 +532,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                                   teamBNames,
                                   scoreA: match.scoreA!,
                                   scoreB: match.scoreB!,
+                                  ruleShortLabel: matchRuleSpec.shortLabel,
                                 })
                               }
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-semibold transition-colors cursor-pointer"
@@ -540,6 +571,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                                 teamBNames,
                                 scoreA: match.scoreA!,
                                 scoreB: match.scoreB!,
+                                ruleShortLabel: matchRuleSpec.shortLabel,
                               })
                             }
                             className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container-high hover:bg-lime-400/15 border border-outline hover:border-lime-400/40 text-zinc-300 hover:text-lime-300 font-semibold transition-colors cursor-pointer"
@@ -680,6 +712,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           )}
         </div>
       )}
-    </motion.div>
+      </motion.div>
+    </>
   );
 }

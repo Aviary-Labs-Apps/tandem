@@ -24,6 +24,7 @@ import {
 import { createId } from '../utils/id';
 import {
   getEffectiveMatchStatus,
+  getMatchScoringFormat,
   getScoringRuleSpec,
   validateMatchScore,
 } from '../utils/scoring';
@@ -57,11 +58,23 @@ function cloneValue<T>(value: T): T {
 
 function recomputeRoundsForScoring(
   rounds: Round[],
+  prevScoring: ScoringFormat,
   nextScoring: ScoringFormat
 ): Round[] {
   return rounds.map((r) => ({
     ...r,
     matches: r.matches.map((m) => {
+      const currentScoring = getMatchScoringFormat(m, prevScoring);
+      const currentStatus = getEffectiveMatchStatus(m, prevScoring).status;
+      const { scoring: _ignoredScoring, ...matchWithoutLockedScoring } = m;
+
+      // Keep already finalized matches untouched under their completed rule
+      if (currentStatus === 'final') {
+        return currentScoring === nextScoring
+          ? { ...matchWithoutLockedScoring, completed: true }
+          : { ...matchWithoutLockedScoring, scoring: currentScoring, completed: true };
+      }
+
       const ruleValidation = validateMatchScore(m.scoreA, m.scoreB, nextScoring);
       const naturallyFinal = ruleValidation.status === 'final';
       const keepOverride =
@@ -72,7 +85,7 @@ function recomputeRoundsForScoring(
         m.scoreA !== m.scoreB;
 
       return {
-        ...m,
+        ...matchWithoutLockedScoring,
         scoreOverridden: keepOverride,
         completed: naturallyFinal || keepOverride,
       };
@@ -311,7 +324,11 @@ export function useTournamentSession({
         return {
           ...live,
           settings: { ...live.settings, scoring: entry.prevScoring },
-          rounds: recomputeRoundsForScoring(live.rounds, entry.prevScoring),
+          rounds: recomputeRoundsForScoring(
+            live.rounds,
+            live.settings.scoring,
+            entry.prevScoring
+          ),
         };
       case 'rounds':
         return {
@@ -378,7 +395,14 @@ export function useTournamentSession({
   };
 
   const handleUpdateSessionScoring = async (nextScoring: ScoringFormat) => {
-    if (!session || !isHost || isSessionCompleted) return;
+    if (
+      !session ||
+      !isHost ||
+      isSessionCompleted ||
+      nextScoring === session.settings.scoring
+    ) {
+      return;
+    }
     pushSessionHistory({
       kind: 'scoring',
       prevScoring: session.settings.scoring,
@@ -386,6 +410,7 @@ export function useTournamentSession({
 
     const updatedRounds = recomputeRoundsForScoring(
       session.rounds,
+      session.settings.scoring,
       nextScoring
     );
 
@@ -446,11 +471,11 @@ export function useTournamentSession({
           if (m.id !== matchId) return m;
           const nextA = team === 'A' ? num : m.scoreA;
           const nextB = team === 'B' ? num : m.scoreB;
-          const validation = validateMatchScore(
-            nextA,
-            nextB,
+          const effectiveScoring = getMatchScoringFormat(
+            m,
             session.settings.scoring
           );
+          const validation = validateMatchScore(nextA, nextB, effectiveScoring);
           return {
             ...m,
             scoreA: nextA,
@@ -539,10 +564,14 @@ export function useTournamentSession({
         ...r,
         matches: r.matches.map((m) => {
           if (m.id !== matchId) return m;
+          const effectiveScoring = getMatchScoringFormat(
+            m,
+            session.settings.scoring
+          );
           const validation = validateMatchScore(
             m.scoreA,
             m.scoreB,
-            session.settings.scoring
+            effectiveScoring
           );
           return {
             ...m,
@@ -567,6 +596,7 @@ export function useTournamentSession({
     if (latestRound) {
       const invalidCourts: string[] = [];
       const incompleteCourts: string[] = [];
+      let firstInvalidMatch: Match | undefined;
 
       latestRound.matches.forEach((m) => {
         const displayCourt =
@@ -577,13 +607,20 @@ export function useTournamentSession({
 
         if (status === 'invalid') {
           invalidCourts.push(`Court ${displayCourt}`);
+          if (!firstInvalidMatch) {
+            firstInvalidMatch = m;
+          }
         } else if (status !== 'final') {
           incompleteCourts.push(`Court ${displayCourt}`);
         }
       });
 
       if (invalidCourts.length > 0) {
-        const ruleSpec = getScoringRuleSpec(session.settings.scoring);
+        const ruleSpec = getScoringRuleSpec(
+          firstInvalidMatch
+            ? getMatchScoringFormat(firstInvalidMatch, session.settings.scoring)
+            : session.settings.scoring
+        );
         setConfirmIncompleteRound(false);
         setRoundValidationError(
           `Fix or override the score on ${invalidCourts.join(', ')} (${

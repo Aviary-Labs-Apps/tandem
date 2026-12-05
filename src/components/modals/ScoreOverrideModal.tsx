@@ -15,6 +15,7 @@ export interface PendingScoreOverride {
   teamBNames: string;
   scoreA: number;
   scoreB: number;
+  ruleShortLabel?: string;
 }
 
 interface ScoreOverrideModalProps {
