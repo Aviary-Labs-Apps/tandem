@@ -23,6 +23,7 @@ import { EndSessionModal } from '../modals/EndSessionModal';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
 import { BugReportButton } from '../BugReportButton';
 import { useDeferredMount } from '../../hooks/useDeferredMount';
+import { ThemeToggleButton } from '../ui/ThemeToggleButton';
 import { m3ButtonOutlined, m3IconButton } from '../ui/surfaces';
 
 const ShareSessionModal = lazy(() =>
@@ -122,7 +123,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-surface text-zinc-100 pb-28">
+    <div className="min-h-screen bg-surface text-ink pb-28">
       <ScoreOverrideModal
         pendingOverride={pendingScoreOverride}
         ruleShortLabel={
@@ -208,32 +209,32 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-white text-base sm:text-lg tracking-tight truncate">
+                <h1 className="font-bold text-ink-strong text-base sm:text-lg tracking-tight truncate">
                   {session.title}
                 </h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-mono tabular-nums font-semibold bg-lime-400/12 text-lime-300 border border-lime-400/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-mono tabular-nums font-semibold bg-accent/12 text-accent-ink border border-accent/30">
                   {session.code}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-0.5">
                 {isHost ? (
-                  <span className="inline-flex items-center gap-1 text-lime-400 font-semibold">
+                  <span className="inline-flex items-center gap-1 text-accent-icon font-semibold">
                     <ShieldCheck className="w-3.5 h-3.5" /> Host
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-zinc-400">
+                  <span className="inline-flex items-center gap-1 text-ink-muted">
                     <Eye className="w-3.5 h-3.5" /> Live Viewer
                   </span>
                 )}
                 {isCompleted && (
                   <>
-                    <span className="text-zinc-600">•</span>
-                    <span className="inline-flex items-center gap-1 text-lime-300 font-semibold">
+                    <span className="text-ink-faint">•</span>
+                    <span className="inline-flex items-center gap-1 text-accent-ink font-semibold">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Final
                     </span>
                   </>
                 )}
-                <span className="text-zinc-600">•</span>
+                <span className="text-ink-faint">•</span>
                 <span className="tabular-nums">
                   {isFixedSession
                     ? `${activeTeamsCount} active team${
@@ -243,35 +244,36 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                 </span>
                 {isKotcSession && (
                   <>
-                    <span className="text-zinc-600">•</span>
-                    <span className="text-amber-300 font-semibold">King of the Court</span>
+                    <span className="text-ink-faint">•</span>
+                    <span className="text-warning-ink font-semibold">King of the Court</span>
                   </>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <ThemeToggleButton />
             <BugReportButton variant="header" />
             <button
               type="button"
               onClick={() => setShowSaveTemplateModal(true)}
               className={`inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 templateSavedNotice
-                  ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
-                  : 'bg-surface-container hover:bg-surface-container-high text-zinc-200 border-outline hover:border-lime-400/45'
+                  ? 'bg-accent/12 text-accent-ink border-accent/35'
+                  : 'bg-surface-container hover:bg-surface-container-high text-ink-secondary border-outline hover:border-accent/45'
               }`}
               title="Save this session as a reusable match template"
               aria-label="Save as template"
             >
               {templateSavedNotice ? (
                 <>
-                  <Check className="w-4 h-4 text-lime-400" />
+                  <Check className="w-4 h-4 text-accent-icon" />
                   <span className="hidden sm:inline">Saved</span>
                 </>
               ) : (
                 <>
-                  <BookmarkPlus className="w-4 h-4 text-lime-400" />
+                  <BookmarkPlus className="w-4 h-4 text-accent-icon" />
                   <span className="hidden sm:inline">Template</span>
                 </>
               )}
@@ -279,9 +281,9 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
             <button
               type="button"
               onClick={() => setShowShareModal(true)}
-              className={`${m3ButtonOutlined} inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 text-white shrink-0`}
+              className={`${m3ButtonOutlined} inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 text-ink-strong shrink-0`}
             >
-              <Share2 className="w-4 h-4 text-lime-400" />
+              <Share2 className="w-4 h-4 text-accent-icon" />
               <span>Share</span>
             </button>
           </div>
@@ -300,7 +302,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  isSelected ? 'text-lime-300' : 'text-zinc-400 hover:text-zinc-200'
+                  isSelected ? 'text-accent-ink' : 'text-ink-muted hover:text-ink-secondary'
                 }`}
               >
                 {tab.label}
@@ -308,7 +310,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                   <motion.div
                     layoutId="activeTabIndicator"
                     transition={transitionTabIndicator}
-                    className="absolute bottom-0 inset-x-4 h-[3px] rounded-t-full bg-lime-400"
+                    className="absolute bottom-0 inset-x-4 h-[3px] rounded-t-full bg-accent-icon"
                   />
                 )}
               </button>

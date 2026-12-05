@@ -174,13 +174,13 @@ export function SessionPlayersTab() {
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span
                         className={`font-semibold text-sm truncate transition-colors ${
-                          team.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                          team.active ? 'text-ink' : 'text-ink-subtle line-through'
                         }`}
                       >
                         {p1.name} &amp; {p2.name}
                       </span>
                       {team.dupr !== undefined && (
-                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-300 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
                           {team.dupr.toFixed(2)}
                         </span>
                       )}
@@ -194,8 +194,8 @@ export function SessionPlayersTab() {
                         }
                         className={`${m3IconButton} p-1.5 ${
                           isSavedPair
-                            ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
-                            : 'text-zinc-500'
+                            ? 'text-accent-icon bg-accent/15 hover:bg-accent/20 hover:text-accent-ink'
+                            : 'text-ink-subtle'
                         }`}
                         title={
                           isSavedPair
@@ -226,7 +226,7 @@ export function SessionPlayersTab() {
                             className={`${m3FilterChip} px-2.5 py-1 text-[11px] ${
                               isMemberMe
                                 ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                : 'bg-surface-container-low text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
+                                : 'bg-surface-container-low text-ink-tertiary border-outline hover:bg-surface-container-high hover:text-ink-strong'
                             }`}
                             title={`Track ${member.name} as Me`}
                           >
@@ -258,7 +258,7 @@ export function SessionPlayersTab() {
                               if (editingActiveId === teamId) setEditingActiveId(null);
                               handleRequestRemoveSessionEntry(p1);
                             }}
-                            className={`${m3IconButton} p-1.5 hover:text-rose-400`}
+                            className={`${m3IconButton} p-1.5 hover:text-danger-ink`}
                             title="Remove team from session"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -272,8 +272,8 @@ export function SessionPlayersTab() {
                           onClick={() => handleTogglePlayerActive(p1)}
                           className={`${m3FilterChip} inline-flex items-center gap-1.5 px-3 py-1.5 ${
                             team.active
-                              ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
-                              : 'bg-surface-container-high text-zinc-400 border-outline'
+                              ? 'bg-accent/12 text-accent-ink border-accent/35'
+                              : 'bg-surface-container-high text-ink-muted border-outline'
                           }`}
                         >
                           {team.active ? (
@@ -287,7 +287,7 @@ export function SessionPlayersTab() {
                           )}
                         </button>
                       ) : (
-                        <span className="text-xs text-zinc-400">
+                        <span className="text-xs text-ink-muted">
                           {team.active ? 'Playing' : 'Resting'}
                         </span>
                       )}
@@ -336,13 +336,13 @@ export function SessionPlayersTab() {
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`font-semibold text-sm truncate transition-colors ${
-                          p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                          p.active ? 'text-ink' : 'text-ink-subtle line-through'
                         }`}
                       >
                         {p.name}
                       </span>
                       {p.dupr && (
-                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-300 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
                           {p.dupr.toFixed(2)}
                         </span>
                       )}
@@ -354,8 +354,8 @@ export function SessionPlayersTab() {
                         onClick={() => handleToggleManualSavePlayer(p)}
                         className={`${m3IconButton} p-1.5 ${
                           isSavedRegular
-                            ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
-                            : 'text-zinc-500'
+                            ? 'text-accent-icon bg-accent/15 hover:bg-accent/20 hover:text-accent-ink'
+                            : 'text-ink-subtle'
                         }`}
                         title={
                           isSavedRegular
@@ -382,7 +382,7 @@ export function SessionPlayersTab() {
                         className={`${m3FilterChip} inline-flex items-center gap-1 px-2.5 py-1 ${
                           isPlayerMe
                             ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                            : 'bg-surface-container-low text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
+                            : 'bg-surface-container-low text-ink-tertiary border-outline hover:bg-surface-container-high hover:text-ink-strong'
                         }`}
                         title="Track this player's stats as Me"
                       >
@@ -406,7 +406,7 @@ export function SessionPlayersTab() {
                               if (editingActiveId === p.id) setEditingActiveId(null);
                               handleRequestRemoveSessionEntry(p);
                             }}
-                            className={`${m3IconButton} p-1.5 hover:text-rose-400`}
+                            className={`${m3IconButton} p-1.5 hover:text-danger-ink`}
                             title="Remove player from session"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -420,8 +420,8 @@ export function SessionPlayersTab() {
                           onClick={() => handleTogglePlayerActive(p)}
                           className={`${m3FilterChip} inline-flex items-center gap-1.5 px-3 py-1.5 ${
                             p.active
-                              ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
-                              : 'bg-surface-container-high text-zinc-400 border-outline'
+                              ? 'bg-accent/12 text-accent-ink border-accent/35'
+                              : 'bg-surface-container-high text-ink-muted border-outline'
                           }`}
                         >
                           {p.active ? (
@@ -435,7 +435,7 @@ export function SessionPlayersTab() {
                           )}
                         </button>
                       ) : (
-                        <span className="text-xs text-zinc-400">
+                        <span className="text-xs text-ink-muted">
                           {p.active ? 'Playing' : 'Resting'}
                         </span>
                       )}

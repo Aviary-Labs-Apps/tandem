@@ -158,7 +158,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                   className={`${m3FilterChip} px-3.5 py-1.5 whitespace-nowrap ${
                     active
                       ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                      : 'bg-surface-container text-zinc-400 border-outline hover:text-white hover:border-zinc-500'
+                      : 'bg-surface-container text-ink-muted border-outline hover:text-ink-strong hover:border-outline-strong'
                   }`}
                 >
                   Round {r.roundNumber}
@@ -174,7 +174,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
               className={`${m3ButtonOutlined} shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs`}
               title="Undo last score, round, or roster change"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
+              <RotateCcw className="w-3.5 h-3.5 text-accent-icon" />
               <span>Undo</span>
             </button>
           )}
@@ -185,7 +185,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           className={`${m3Card} relative z-20 rounded-xl flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs`}
         >
           <div className="flex items-center gap-2">
-            <Trophy className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+            <Trophy className="w-3.5 h-3.5 text-accent-icon shrink-0" />
             {isHost && !isCompleted ? (
               <CustomSelect
                 variant="compact"
@@ -197,7 +197,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                 onChange={handleSelectScoringOption}
               />
             ) : (
-              <span className="font-semibold text-zinc-200">{activeRuleSpec.label}</span>
+              <span className="font-semibold text-ink-secondary">{activeRuleSpec.label}</span>
             )}
           </div>
 
@@ -205,8 +205,8 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           className={`font-mono tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
             finalizedCourtsCount === currentRound.matches.length &&
             currentRound.matches.length > 0
-              ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
-              : 'bg-surface-container-low text-zinc-400 border-outline-variant'
+              ? 'bg-accent/12 text-accent-ink border-accent/35'
+              : 'bg-surface-container-low text-ink-muted border-outline-variant'
           }`}
         >
           {finalizedCourtsCount}/{currentRound.matches.length} Final
@@ -279,20 +279,20 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
               }}
               className={`${m3Card} overflow-hidden transition-colors ${
                 isMatchInvalid
-                  ? 'border-amber-400/50'
+                  ? 'border-warning/50'
                   : isChallenge
-                  ? 'border-amber-400/40'
+                  ? 'border-warning/40'
                   : ''
               }`}
             >
               {/* Court Card Header */}
               <div className="px-4 py-2.5 border-b border-outline-variant flex items-center justify-between gap-2 bg-surface-container-low">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-lime-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-accent-icon">
                     Court {displayCourt}
                   </span>
                   {isChallenge && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-400/12 text-amber-300 border border-amber-400/35">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-warning/12 text-warning-ink border border-warning/35">
                       <Crown className="w-3 h-3" /> Challenge Court
                     </span>
                   )}
@@ -300,7 +300,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
 
                 <div className="flex items-center gap-1.5">
                   {hasLockedRule && (
-                    <span className="text-[10px] font-semibold bg-surface-container-high border border-outline-variant px-2 py-0.5 rounded-lg text-zinc-400">
+                    <span className="text-[10px] font-semibold bg-surface-container-high border border-outline-variant px-2 py-0.5 rounded-lg text-ink-muted">
                       {matchRuleSpec.shortLabel}
                     </span>
                   )}
@@ -312,7 +312,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={transitionMaterialStandard}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-lime-400/12 border border-lime-400/35 px-2 py-0.5 rounded-lg text-lime-300"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-accent/12 border border-accent/35 px-2 py-0.5 rounded-lg text-accent-ink"
                       >
                         {isMatchOverridden && <ShieldCheck className="w-3 h-3" />}
                         <span>{isMatchOverridden ? 'Final • Override' : 'Final'}</span>
@@ -325,7 +325,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={transitionMaterialStandard}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-400/12 border border-amber-400/35 px-2 py-0.5 rounded-lg text-amber-300"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-warning/12 border border-warning/35 px-2 py-0.5 rounded-lg text-warning-ink"
                       >
                         <AlertTriangle className="w-3 h-3" /> Check Score
                       </motion.span>
@@ -337,7 +337,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={transitionMaterialStandard}
-                        className="text-[11px] font-semibold bg-surface-container-high border border-outline px-2 py-0.5 rounded-lg text-zinc-400"
+                        className="text-[11px] font-semibold bg-surface-container-high border border-outline px-2 py-0.5 rounded-lg text-ink-muted"
                       >
                         In Progress
                       </motion.span>
@@ -351,14 +351,14 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                 <div
                   className={`flex items-center justify-between p-3 rounded-xl border transition-colors duration-200 ${
                     aWon
-                      ? 'bg-lime-400/12 border-lime-400/45'
+                      ? 'bg-accent/12 border-accent/45'
                       : 'bg-surface-container-low border-outline-variant'
                   }`}
                 >
                   <div className="space-y-1">
                     {servingTeam === 'A' && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-lime-300 bg-lime-400/12 border border-lime-400/30 px-2 py-0.5 rounded-md mb-0.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent-ink bg-accent/12 border border-accent/30 px-2 py-0.5 rounded-md mb-0.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent-icon" />
                         1st Serve
                       </span>
                     )}
@@ -368,18 +368,18 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         <div key={idx} className="flex items-center gap-1.5">
                           <span
                             className={`text-sm leading-none transition-colors ${
-                              aWon ? 'text-white font-bold' : 'font-semibold text-zinc-200'
+                              aWon ? 'text-ink-strong font-bold' : 'font-semibold text-ink-secondary'
                             }`}
                           >
                             {p?.name || 'Unknown'}
                           </span>
                           {isMe && (
-                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-accent/20 text-accent-ink border border-accent/35 px-1.5 py-0.5 rounded-md">
                               You
                             </span>
                           )}
                           {p?.dupr !== undefined && (
-                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-400 px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}
@@ -404,10 +404,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         e.target.value
                       )
                     }
-                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-container-high text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
+                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
                       isMatchInvalid
-                        ? 'border-amber-400/60 focus:border-amber-400 focus:ring-amber-400'
-                        : 'border-outline focus:border-lime-400 focus:ring-lime-400'
+                        ? 'border-warning/60 focus:border-warning focus:ring-warning'
+                        : 'border-outline focus:border-accent focus:ring-accent'
                     }`}
                   />
                 </div>
@@ -416,14 +416,14 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                 <div
                   className={`flex items-center justify-between p-3 rounded-xl border transition-colors duration-200 ${
                     bWon
-                      ? 'bg-lime-400/12 border-lime-400/45'
+                      ? 'bg-accent/12 border-accent/45'
                       : 'bg-surface-container-low border-outline-variant'
                   }`}
                 >
                   <div className="space-y-1">
                     {servingTeam === 'B' && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-lime-300 bg-lime-400/12 border border-lime-400/30 px-2 py-0.5 rounded-md mb-0.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent-ink bg-accent/12 border border-accent/30 px-2 py-0.5 rounded-md mb-0.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent-icon" />
                         1st Serve
                       </span>
                     )}
@@ -433,18 +433,18 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         <div key={idx} className="flex items-center gap-1.5">
                           <span
                             className={`text-sm leading-none transition-colors ${
-                              bWon ? 'text-white font-bold' : 'font-semibold text-zinc-200'
+                              bWon ? 'text-ink-strong font-bold' : 'font-semibold text-ink-secondary'
                             }`}
                           >
                             {p?.name || 'Unknown'}
                           </span>
                           {isMe && (
-                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-lime-400/20 text-lime-300 border border-lime-400/35 px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[10px] font-bold uppercase tracking-wider bg-accent/20 text-accent-ink border border-accent/35 px-1.5 py-0.5 rounded-md">
                               You
                             </span>
                           )}
                           {p?.dupr !== undefined && (
-                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-400 px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}
@@ -469,10 +469,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         e.target.value
                       )
                     }
-                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-container-high text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
+                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
                       isMatchInvalid
-                        ? 'border-amber-400/60 focus:border-amber-400 focus:ring-amber-400'
-                        : 'border-outline focus:border-lime-400 focus:ring-lime-400'
+                        ? 'border-warning/60 focus:border-warning focus:ring-warning'
+                        : 'border-outline focus:border-accent focus:ring-accent'
                     }`}
                   />
                 </div>
@@ -485,10 +485,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={transitionMaterialStandard}
-                      className="px-3 py-2 rounded-xl bg-lime-400/12 border border-lime-400/35 text-[11px] text-lime-200 flex items-center justify-between gap-2"
+                      className="px-3 py-2 rounded-xl bg-accent/12 border border-accent/35 text-[11px] text-accent-ink flex items-center justify-between gap-2"
                     >
                       <span className="inline-flex items-center gap-1.5 font-semibold">
-                        <ShieldCheck className="w-3.5 h-3.5 text-lime-300 shrink-0" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-accent-icon shrink-0" />
                         <span>Rule overridden • Score counts as final</span>
                       </span>
                       {canEditScores && (
@@ -497,7 +497,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                           onClick={() =>
                             handleClearScoreOverride(selectedRoundIdx, match.id)
                           }
-                          className="shrink-0 text-[11px] font-semibold text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                          className="shrink-0 text-[11px] font-semibold text-ink-tertiary hover:text-ink-strong underline underline-offset-2 cursor-pointer"
                         >
                           Clear
                         </button>
@@ -511,10 +511,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={transitionMaterialStandard}
-                      className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/35 text-[11px] font-medium text-amber-200 space-y-2"
+                      className="px-3 py-2 rounded-xl bg-warning/10 border border-warning/35 text-[11px] font-medium text-warning-ink-soft space-y-2"
                     >
                       <div className="flex items-start gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-3.5 h-3.5 text-warning-ink shrink-0 mt-0.5" />
                         <span>{scoreValidation.message}</span>
                       </div>
                       {canTriggerOverride &&
@@ -535,7 +535,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                                   ruleShortLabel: matchRuleSpec.shortLabel,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-semibold transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-warning/20 hover:bg-warning/30 border border-warning/40 text-warning-ink-soft font-semibold transition-colors cursor-pointer"
                             >
                               <ShieldCheck className="w-3 h-3" />
                               <span>Override &amp; Finalize</span>
@@ -551,10 +551,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={transitionMaterialStandard}
-                      className="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant text-[11px] text-zinc-400 flex items-center justify-between gap-2"
+                      className="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant text-[11px] text-ink-muted flex items-center justify-between gap-2"
                     >
                       <span className="inline-flex items-center gap-1.5">
-                        <Info className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                        <Info className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                         <span>{scoreValidation.message}</span>
                       </span>
                       {canTriggerOverride &&
@@ -574,7 +574,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                                 ruleShortLabel: matchRuleSpec.shortLabel,
                               })
                             }
-                            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container-high hover:bg-lime-400/15 border border-outline hover:border-lime-400/40 text-zinc-300 hover:text-lime-300 font-semibold transition-colors cursor-pointer"
+                            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container-high hover:bg-accent/15 border border-outline hover:border-accent/40 text-ink-tertiary hover:text-accent-ink font-semibold transition-colors cursor-pointer"
                           >
                             <ShieldCheck className="w-3 h-3" />
                             <span>Override</span>
@@ -597,7 +597,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           transition={transitionMaterialStandard}
           className={`${m3Card} rounded-xl p-3.5 flex flex-wrap items-center gap-2`}
         >
-          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mr-1">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted mr-1">
             Sitting Out:
           </span>
           {currentRound.byes.map((id) => (
@@ -605,8 +605,8 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
               key={id}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                 id === activeSessionMeId
-                  ? 'bg-lime-400/12 border-lime-400/35 text-lime-300'
-                  : 'bg-surface-container-high border-outline text-zinc-200'
+                  ? 'bg-accent/12 border-accent/35 text-accent-ink'
+                  : 'bg-surface-container-high border-outline text-ink-secondary'
               }`}
             >
               {playerLookup[id]?.name}
@@ -618,12 +618,12 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
 
       {/* Completed Session Banner */}
       {isCompleted && (
-        <div className={`${m3Card} p-4 border-lime-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+        <div className={`${m3Card} p-4 border-accent/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-lime-400 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 text-accent-icon shrink-0" />
             <div>
-              <p className="text-sm font-bold text-white">Round Robin Ended</p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm font-bold text-ink-strong">Round Robin Ended</p>
+              <p className="text-xs text-ink-muted">
                 Scores are locked and final standings are ready.
               </p>
             </div>
@@ -649,9 +649,9 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
                 transition={transitionMaterialStandard}
-                className="p-3.5 rounded-xl bg-amber-400/10 border border-amber-400/35 text-amber-200 text-xs font-medium flex items-start gap-2.5"
+                className="p-3.5 rounded-xl bg-warning/10 border border-warning/35 text-warning-ink-soft text-xs font-medium flex items-start gap-2.5"
               >
-                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
                 <span>{roundValidationError}</span>
               </motion.div>
             )}
@@ -662,10 +662,10 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
                 transition={transitionMaterialStandard}
-                className={`${m3Card} p-4 border-amber-400/40 space-y-3`}
+                className={`${m3Card} p-4 border-warning/40 space-y-3`}
               >
-                <div className="flex items-start gap-2.5 text-xs text-zinc-200">
-                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+                  <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
                   <span>
                     Not all courts in Round {session.rounds.length} have reached a final
                     score ({activeRuleSpec.shortLabel}). Generate Round{' '}
@@ -704,9 +704,9 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
             <button
               type="button"
               onClick={() => setShowEndSessionModal(true)}
-              className={`${m3ButtonOutlined} w-full py-3 px-5 rounded-full text-sm text-zinc-300 hover:text-white flex items-center justify-center gap-2`}
+              className={`${m3ButtonOutlined} w-full py-3 px-5 rounded-full text-sm text-ink-tertiary hover:text-ink-strong flex items-center justify-center gap-2`}
             >
-              <Flag className="w-4 h-4 text-zinc-400" />
+              <Flag className="w-4 h-4 text-ink-muted" />
               <span>End Round Robin</span>
             </button>
           )}
