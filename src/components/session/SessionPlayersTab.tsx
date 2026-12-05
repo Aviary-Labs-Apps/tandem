@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  Check,
   Pencil,
   Trash2,
   User,
@@ -9,7 +10,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { Player } from '../../types';
-import { easeApple } from '../../constants/ui';
+import { transitionMaterialStandard } from '../../constants/ui';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
@@ -20,6 +21,13 @@ import {
   InlinePairEditForm,
   InlinePlayerEditForm,
 } from '../shared/InlineRosterEditForms';
+import {
+  m3ButtonPrimary,
+  m3Card,
+  m3FilterChip,
+  m3IconButton,
+  m3Input,
+} from '../ui/surfaces';
 
 export function SessionPlayersTab() {
   const {
@@ -72,23 +80,23 @@ export function SessionPlayersTab() {
   return (
     <motion.div
       key="players"
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.24, ease: easeApple }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={transitionMaterialStandard}
       className="space-y-4"
     >
       {canEditRoster && (
         <form
           onSubmit={handleLateSubmit}
-          className="bg-zinc-900/90 p-3.5 rounded-3xl border border-white/10 flex flex-wrap sm:flex-nowrap gap-2"
+          className={`${m3Card} p-3.5 flex flex-wrap sm:flex-nowrap gap-2`}
         >
           <input
             type="text"
             placeholder={isFixedSession ? 'Player 1...' : 'Add late player...'}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+            className={`${m3Input} min-w-0 flex-1 px-4 py-2.5 text-sm`}
           />
           {isFixedSession && (
             <input
@@ -96,7 +104,7 @@ export function SessionPlayersTab() {
               placeholder="Player 2..."
               value={newPartnerName}
               onChange={(e) => setNewPartnerName(e.target.value)}
-              className="min-w-0 flex-1 px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+              className={`${m3Input} min-w-0 flex-1 px-4 py-2.5 text-sm`}
             />
           )}
           <input
@@ -107,19 +115,18 @@ export function SessionPlayersTab() {
             placeholder="DUPR"
             value={newDupr}
             onChange={(e) => setNewDupr(e.target.value)}
-            className="w-20 shrink-0 px-3 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+            className={`${m3Input} w-20 shrink-0 px-3 py-2.5 text-sm tabular-nums`}
           />
-          <motion.button
-            whileTap={{ scale: 0.95 }}
+          <button
             type="submit"
-            className="shrink-0 px-4 py-2.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-2xl text-sm font-bold cursor-pointer transition"
+            className={`${m3ButtonPrimary} shrink-0 px-4 py-2.5 rounded-xl text-sm`}
           >
             Add
-          </motion.button>
+          </button>
         </form>
       )}
 
-      <div className="bg-zinc-900/90 rounded-3xl border border-white/10 divide-y divide-white/5 overflow-hidden">
+      <div className={`${m3Card} divide-y divide-outline-variant overflow-hidden`}>
         <AnimatePresence initial={false}>
           {isFixedSession
             ? fixedTeams.map((team) => {
@@ -136,8 +143,8 @@ export function SessionPlayersTab() {
                       initialP1Name={p1.name}
                       initialP2Name={p2.name}
                       initialDupr={team.dupr}
-                      className="p-3.5 bg-zinc-950/80 space-y-2"
-                      inputBgClassName="bg-zinc-900"
+                      className="p-3.5 bg-surface-container-low space-y-2"
+                      inputBgClassName="bg-surface-container"
                       inputTextSizeClassName="text-sm"
                       cancelVariant="text"
                       onSave={async (cleanP1, cleanP2, validDupr) => {
@@ -161,19 +168,19 @@ export function SessionPlayersTab() {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22 }}
+                    transition={transitionMaterialStandard}
                     className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
                   >
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span
-                        className={`font-medium text-sm truncate transition-colors ${
+                        className={`font-semibold text-sm truncate transition-colors ${
                           team.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
                         }`}
                       >
                         {p1.name} &amp; {p2.name}
                       </span>
                       {team.dupr !== undefined && (
-                        <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-300 px-2 py-0.5 rounded-md shrink-0">
                           {team.dupr.toFixed(2)}
                         </span>
                       )}
@@ -185,10 +192,10 @@ export function SessionPlayersTab() {
                         onClick={() =>
                           handleToggleSaveFixedPair(p1.name, p2.name, team.dupr)
                         }
-                        className={`p-1.5 rounded-full transition cursor-pointer ${
+                        className={`${m3IconButton} p-1.5 ${
                           isSavedPair
-                            ? 'text-lime-400 bg-lime-400/15'
-                            : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                            ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
+                            : 'text-zinc-500'
                         }`}
                         title={
                           isSavedPair
@@ -216,14 +223,21 @@ export function SessionPlayersTab() {
                                 activeSessionMeId
                               )
                             }
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                            className={`${m3FilterChip} px-2.5 py-1 text-[11px] ${
                               isMemberMe
                                 ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                : 'bg-surface-container-low text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
                             }`}
                             title={`Track ${member.name} as Me`}
                           >
-                            {isMemberMe ? 'Me ✓' : member.name.split(' ')[0]}
+                            {isMemberMe ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Check className="w-3 h-3" />
+                                <span>Me</span>
+                              </span>
+                            ) : (
+                              member.name.split(' ')[0]
+                            )}
                           </button>
                         );
                       })}
@@ -233,7 +247,7 @@ export function SessionPlayersTab() {
                           <button
                             type="button"
                             onClick={() => setEditingActiveId(teamId)}
-                            className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                            className={`${m3IconButton} p-1.5`}
                             title="Edit team names or DUPR"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -244,7 +258,7 @@ export function SessionPlayersTab() {
                               if (editingActiveId === teamId) setEditingActiveId(null);
                               handleRequestRemoveSessionEntry(p1);
                             }}
-                            className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                            className={`${m3IconButton} p-1.5 hover:text-rose-400`}
                             title="Remove team from session"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -253,13 +267,13 @@ export function SessionPlayersTab() {
                       )}
 
                       {canEditRoster ? (
-                        <motion.button
-                          whileTap={{ scale: 0.93 }}
+                        <button
+                          type="button"
                           onClick={() => handleTogglePlayerActive(p1)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                          className={`${m3FilterChip} inline-flex items-center gap-1.5 px-3 py-1.5 ${
                             team.active
-                              ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                              : 'bg-zinc-800 text-zinc-400 border border-white/10'
+                              ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
+                              : 'bg-surface-container-high text-zinc-400 border-outline'
                           }`}
                         >
                           {team.active ? (
@@ -271,7 +285,7 @@ export function SessionPlayersTab() {
                               <UserX className="w-3.5 h-3.5" /> Resting
                             </>
                           )}
-                        </motion.button>
+                        </button>
                       ) : (
                         <span className="text-xs text-zinc-400">
                           {team.active ? 'Playing' : 'Resting'}
@@ -294,8 +308,8 @@ export function SessionPlayersTab() {
                       key={p.id}
                       initialName={p.name}
                       initialDupr={p.dupr}
-                      className="p-3.5 bg-zinc-950/80 flex items-center gap-2"
-                      inputBgClassName="bg-zinc-900"
+                      className="p-3.5 bg-surface-container-low flex items-center gap-2"
+                      inputBgClassName="bg-surface-container"
                       inputTextSizeClassName="text-sm"
                       onSave={async (cleanName, validDupr) => {
                         await handleUpdateActiveRotating(
@@ -316,19 +330,19 @@ export function SessionPlayersTab() {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22 }}
+                    transition={transitionMaterialStandard}
                     className="p-4 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`font-medium text-sm truncate transition-colors ${
+                        className={`font-semibold text-sm truncate transition-colors ${
                           p.active ? 'text-zinc-100' : 'text-zinc-500 line-through'
                         }`}
                       >
                         {p.name}
                       </span>
                       {p.dupr && (
-                        <span className="text-xs font-mono bg-white/5 border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-300 px-2 py-0.5 rounded-md shrink-0">
                           {p.dupr.toFixed(2)}
                         </span>
                       )}
@@ -338,10 +352,10 @@ export function SessionPlayersTab() {
                       <button
                         type="button"
                         onClick={() => handleToggleManualSavePlayer(p)}
-                        className={`p-1.5 rounded-full transition cursor-pointer ${
+                        className={`${m3IconButton} p-1.5 ${
                           isSavedRegular
-                            ? 'text-lime-400 bg-lime-400/15'
-                            : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                            ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
+                            : 'text-zinc-500'
                         }`}
                         title={
                           isSavedRegular
@@ -365,10 +379,10 @@ export function SessionPlayersTab() {
                             activeSessionMeId
                           )
                         }
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                        className={`${m3FilterChip} inline-flex items-center gap-1 px-2.5 py-1 ${
                           isPlayerMe
                             ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                            : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                            : 'bg-surface-container-low text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
                         }`}
                         title="Track this player's stats as Me"
                       >
@@ -381,7 +395,7 @@ export function SessionPlayersTab() {
                           <button
                             type="button"
                             onClick={() => setEditingActiveId(p.id)}
-                            className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                            className={`${m3IconButton} p-1.5`}
                             title="Edit player name or DUPR"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -392,7 +406,7 @@ export function SessionPlayersTab() {
                               if (editingActiveId === p.id) setEditingActiveId(null);
                               handleRequestRemoveSessionEntry(p);
                             }}
-                            className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                            className={`${m3IconButton} p-1.5 hover:text-rose-400`}
                             title="Remove player from session"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -401,13 +415,13 @@ export function SessionPlayersTab() {
                       )}
 
                       {canEditRoster ? (
-                        <motion.button
-                          whileTap={{ scale: 0.93 }}
+                        <button
+                          type="button"
                           onClick={() => handleTogglePlayerActive(p)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                          className={`${m3FilterChip} inline-flex items-center gap-1.5 px-3 py-1.5 ${
                             p.active
-                              ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                              : 'bg-zinc-800 text-zinc-400 border border-white/10'
+                              ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
+                              : 'bg-surface-container-high text-zinc-400 border-outline'
                           }`}
                         >
                           {p.active ? (
@@ -419,7 +433,7 @@ export function SessionPlayersTab() {
                               <UserX className="w-3.5 h-3.5" /> Resting
                             </>
                           )}
-                        </motion.button>
+                        </button>
                       ) : (
                         <span className="text-xs text-zinc-400">
                           {p.active ? 'Playing' : 'Resting'}

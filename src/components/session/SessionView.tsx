@@ -9,7 +9,7 @@ import {
   Share2,
   ShieldCheck,
 } from 'lucide-react';
-import { springSmooth } from '../../constants/ui';
+import { transitionTabIndicator } from '../../constants/ui';
 import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
@@ -23,6 +23,7 @@ import { EndSessionModal } from '../modals/EndSessionModal';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
 import { BugReportButton } from '../BugReportButton';
 import { useDeferredMount } from '../../hooks/useDeferredMount';
+import { m3ButtonOutlined, m3IconButton } from '../ui/surfaces';
 
 const ShareSessionModal = lazy(() =>
   import('../modals/ShareSessionModal').then((m) => ({
@@ -121,7 +122,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-28">
+    <div className="min-h-screen bg-surface text-zinc-100 pb-28">
       <ScoreOverrideModal
         pendingOverride={pendingScoreOverride}
         ruleShortLabel={getScoringRuleSpec(session.settings.scoring).shortLabel}
@@ -188,31 +189,32 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
         </Suspense>
       )}
 
-      {/* Frosted Apple/Material Sticky App Bar */}
-      <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">
+      {/* Material 3 Top App Bar */}
+      <header className="sticky top-0 z-20 bg-surface-container-low border-b border-outline-variant px-4 pt-3.5 pb-0">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <motion.button
-              whileTap={{ scale: 0.92 }}
+            <button
+              type="button"
               onClick={onReturnHome}
-              className="p-2 -ml-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              className={`${m3IconButton} -ml-2`}
               title="Back to Tandem Home"
+              aria-label="Back to Tandem Home"
             >
               <ArrowLeft className="w-5 h-5" />
-            </motion.button>
+            </button>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-semibold text-white text-base sm:text-lg tracking-tight truncate">
+                <h1 className="font-bold text-white text-base sm:text-lg tracking-tight truncate">
                   {session.title}
                 </h1>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-lime-400/15 text-lime-300 border border-lime-400/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-mono tabular-nums font-semibold bg-lime-400/12 text-lime-300 border border-lime-400/30">
                   {session.code}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5">
                 {isHost ? (
-                  <span className="inline-flex items-center gap-1 text-lime-400 font-medium">
+                  <span className="inline-flex items-center gap-1 text-lime-400 font-semibold">
                     <ShieldCheck className="w-3.5 h-3.5" /> Host
                   </span>
                 ) : (
@@ -229,7 +231,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                   </>
                 )}
                 <span className="text-zinc-600">•</span>
-                <span>
+                <span className="tabular-nums">
                   {isFixedSession
                     ? `${activeTeamsCount} active team${
                         activeTeamsCount === 1 ? '' : 's'
@@ -239,7 +241,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                 {isKotcSession && (
                   <>
                     <span className="text-zinc-600">•</span>
-                    <span className="text-amber-300 font-medium">King of the Court</span>
+                    <span className="text-amber-300 font-semibold">King of the Court</span>
                   </>
                 )}
               </div>
@@ -248,14 +250,13 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
 
           <div className="flex items-center gap-2 shrink-0">
             <BugReportButton variant="header" />
-            <motion.button
-              whileTap={{ scale: 0.96 }}
+            <button
               type="button"
               onClick={() => setShowSaveTemplateModal(true)}
-              className={`inline-flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-full border transition cursor-pointer shrink-0 ${
+              className={`inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 templateSavedNotice
-                  ? 'bg-lime-400/15 text-lime-300 border-lime-400/35'
-                  : 'bg-white/5 hover:bg-white/10 text-zinc-200 border-white/10 hover:border-lime-400/40'
+                  ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
+                  : 'bg-surface-container hover:bg-surface-container-high text-zinc-200 border-outline hover:border-lime-400/45'
               }`}
               title="Save this session as a reusable match template"
               aria-label="Save as template"
@@ -271,43 +272,46 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                   <span className="hidden sm:inline">Template</span>
                 </>
               )}
-            </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowShareModal(true)}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/15 text-white text-sm font-medium px-3.5 py-2 rounded-full border border-white/10 transition cursor-pointer shrink-0"
+              className={`${m3ButtonOutlined} inline-flex items-center gap-1.5 text-sm px-3.5 py-1.5 text-white shrink-0`}
             >
               <Share2 className="w-4 h-4 text-lime-400" />
               <span>Share</span>
-            </motion.button>
+            </button>
           </div>
         </div>
 
-        {/* Spring-Animated Segmented Pill Navigation */}
-        <div className="max-w-3xl mx-auto grid grid-cols-3 gap-1 bg-zinc-900/90 p-1 rounded-full border border-white/10 mt-3.5 relative">
+        {/* Material 3 Primary Navigation Tabs */}
+        <nav
+          aria-label="Session sections"
+          className="max-w-3xl mx-auto grid grid-cols-3 mt-2.5"
+        >
           {tabs.map((tab) => {
             const isSelected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-1.5 text-xs sm:text-sm font-semibold rounded-full transition-colors cursor-pointer z-10 ${
-                  isSelected ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                className={`relative py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  isSelected ? 'text-lime-300' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
+                {tab.label}
                 {isSelected && (
                   <motion.div
-                    layoutId="activeTabPill"
-                    transition={springSmooth}
-                    className="absolute inset-0 bg-zinc-800 rounded-full shadow-sm border border-white/10 -z-10"
+                    layoutId="activeTabIndicator"
+                    transition={transitionTabIndicator}
+                    className="absolute bottom-0 inset-x-4 h-[3px] rounded-t-full bg-lime-400"
                   />
                 )}
-                {tab.label}
               </button>
             );
           })}
-        </div>
+        </nav>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-5">
