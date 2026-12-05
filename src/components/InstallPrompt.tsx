@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, PlusSquare, X } from 'lucide-react';
+import { m3ButtonPrimary, m3Card, m3IconButton } from './ui/surfaces';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -72,12 +73,12 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="relative w-full max-w-md mx-auto rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 text-left shadow-lg backdrop-blur">
+    <div className={`${m3Card} relative w-full max-w-md mx-auto p-4 text-left`}>
       <button
         type="button"
         onClick={handleDismiss}
         aria-label="Dismiss install prompt"
-        className="absolute right-3 top-3 rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        className={`${m3IconButton} absolute right-2.5 top-2.5 p-1.5`}
       >
         <X className="h-4 w-4" />
       </button>
@@ -86,7 +87,7 @@ export function InstallPrompt() {
         <img
           src="/pwa-192x192.png"
           alt="Tandem app icon"
-          className="h-11 w-11 shrink-0 rounded-xl border border-zinc-800"
+          className="h-11 w-11 shrink-0 rounded-xl border border-outline-variant"
         />
 
         <div className="flex-1">
@@ -100,7 +101,7 @@ export function InstallPrompt() {
               <button
                 type="button"
                 onClick={handleAndroidInstall}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-lime-400 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-lime-300"
+                className={`${m3ButtonPrimary} mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-xs`}
               >
                 <Download className="h-3.5 w-3.5" />
                 Install App
@@ -109,11 +110,11 @@ export function InstallPrompt() {
           ) : (
             <p className="mt-1 text-xs leading-relaxed text-zinc-300">
               Tap{' '}
-              <span className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 font-medium text-white">
+              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-white">
                 <Share className="h-3 w-3 text-lime-400" /> Share
               </span>{' '}
               in your browser bar, then select{' '}
-              <span className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 font-medium text-white">
+              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-white">
                 <PlusSquare className="h-3 w-3 text-lime-400" /> Add to Home Screen
               </span>
               .

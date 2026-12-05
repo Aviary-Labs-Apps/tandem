@@ -8,13 +8,20 @@ import {
   Users,
 } from 'lucide-react';
 import { SavedPair, SavedPlayer } from '../../types';
-import { easeApple } from '../../constants/ui';
+import { transitionMaterialStandard } from '../../constants/ui';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import {
   InlinePairEditForm,
   InlinePlayerEditForm,
 } from '../shared/InlineRosterEditForms';
+import {
+  m3Card,
+  m3FilterChip,
+  m3IconButton,
+  m3NestedSurface,
+  m3SectionLabel,
+} from '../ui/surfaces';
 
 export function SavedRosterDrawer() {
   const {
@@ -54,11 +61,11 @@ export function SavedRosterDrawer() {
     <AnimatePresence>
       {totalCount > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.24, ease: easeApple }}
-          className="rounded-3xl bg-zinc-900/80 border border-white/10 overflow-hidden shadow-lg shadow-black/20"
+          exit={{ opacity: 0, y: -6 }}
+          transition={transitionMaterialStandard}
+          className={`${m3Card} overflow-hidden`}
         >
           <button
             type="button"
@@ -70,18 +77,18 @@ export function SavedRosterDrawer() {
               }
             }}
             aria-expanded={isOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-zinc-100 hover:bg-white/[0.03] transition cursor-pointer"
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-zinc-100 hover:bg-surface-container-high transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-lime-400" />
               <span>Saved Roster</span>
-              <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">
+              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-zinc-400">
                 {totalCount}
               </span>
             </span>
             <motion.div
               animate={{ rotate: isOpen ? 180 : 0 }}
-              transition={{ duration: 0.2, ease: easeApple }}
+              transition={transitionMaterialStandard}
             >
               <ChevronDown className="w-4 h-4 text-zinc-400" />
             </motion.div>
@@ -93,19 +100,19 @@ export function SavedRosterDrawer() {
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.24, ease: easeApple }}
+                transition={transitionMaterialStandard}
                 className="overflow-hidden"
               >
-                <div className="px-3.5 pb-3.5 pt-2 border-t border-white/5 space-y-3">
+                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-outline-variant space-y-3">
                   {/* Saved Fixed-Partner Pairs */}
                   {savedPairs.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      <div className={`flex items-center gap-1.5 px-1 ${m3SectionLabel}`}>
                         <Users className="w-3 h-3 text-lime-400" />
                         <span>Saved Pairs ({savedPairs.length})</span>
                       </div>
 
-                      <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-zinc-950/70 overflow-hidden">
+                      <div className={`${m3NestedSurface} divide-y divide-outline-variant overflow-hidden`}>
                         {savedPairs.map((pair) => {
                           if (editingPairId === pair.id) {
                             return (
@@ -138,7 +145,7 @@ export function SavedRosterDrawer() {
                                   {pair.p1Name} &amp; {pair.p2Name}
                                 </span>
                                 {pair.dupr !== undefined && (
-                                  <span className="font-mono text-[11px] bg-lime-400/10 border border-lime-400/25 text-lime-300 px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="font-mono tabular-nums text-[11px] bg-lime-400/12 border border-lime-400/30 text-lime-300 px-1.5 py-0.5 rounded-md shrink-0">
                                     {pair.dupr.toFixed(2)}
                                   </span>
                                 )}
@@ -148,7 +155,7 @@ export function SavedRosterDrawer() {
                                 <button
                                   type="button"
                                   onClick={(e) => handleStartEditPair(e, pair)}
-                                  className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                  className={`${m3IconButton} p-1.5`}
                                   title={`Edit ${pair.p1Name} & ${pair.p2Name}`}
                                   aria-label={`Edit ${pair.p1Name} & ${pair.p2Name}`}
                                 >
@@ -162,7 +169,7 @@ export function SavedRosterDrawer() {
                                     }
                                     handleDeleteSavedPair(pair.id);
                                   }}
-                                  className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                  className={`${m3IconButton} p-1.5 hover:text-rose-400`}
                                   title={`Delete ${pair.p1Name} & ${pair.p2Name}`}
                                   aria-label={`Delete ${pair.p1Name} & ${pair.p2Name}`}
                                 >
@@ -180,13 +187,13 @@ export function SavedRosterDrawer() {
                   {savedPlayers.length > 0 && (
                     <div className="space-y-1.5">
                       {savedPairs.length > 0 && (
-                        <div className="flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        <div className={`flex items-center gap-1.5 px-1 ${m3SectionLabel}`}>
                           <Bookmark className="w-3 h-3 text-lime-400" />
                           <span>Individual Players ({savedPlayers.length})</span>
                         </div>
                       )}
 
-                      <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-zinc-950/70 overflow-hidden">
+                      <div className={`${m3NestedSurface} divide-y divide-outline-variant overflow-hidden`}>
                         {savedPlayers.map((sp) => {
                           if (editingId === sp.id) {
                             return (
@@ -217,7 +224,7 @@ export function SavedRosterDrawer() {
                                   {sp.name}
                                 </span>
                                 {sp.dupr !== undefined && (
-                                  <span className="font-mono text-[11px] bg-white/5 border border-white/10 text-zinc-400 px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="font-mono tabular-nums text-[11px] bg-surface-container-high border border-outline-variant text-zinc-300 px-1.5 py-0.5 rounded-md shrink-0">
                                     {sp.dupr.toFixed(2)}
                                   </span>
                                 )}
@@ -229,10 +236,10 @@ export function SavedRosterDrawer() {
                                   onClick={() =>
                                     handleToggleSavedPlayerIsMe(sp.id)
                                   }
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                                  className={`${m3FilterChip} px-2 py-0.5 text-[10px] ${
                                     sp.isMe
                                       ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                      : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                                      : 'bg-surface-container text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
                                   }`}
                                   title={
                                     sp.isMe
@@ -245,7 +252,7 @@ export function SavedRosterDrawer() {
                                 <button
                                   type="button"
                                   onClick={(e) => handleStartEdit(e, sp)}
-                                  className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                                  className={`${m3IconButton} p-1.5`}
                                   title={`Edit ${sp.name}`}
                                   aria-label={`Edit ${sp.name}`}
                                 >
@@ -257,7 +264,7 @@ export function SavedRosterDrawer() {
                                     if (editingId === sp.id) setEditingId(null);
                                     handleDeleteSavedPlayer(sp.id);
                                   }}
-                                  className="p-1.5 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-white/10 transition cursor-pointer"
+                                  className={`${m3IconButton} p-1.5 hover:text-rose-400`}
                                   title={`Delete ${sp.name}`}
                                   aria-label={`Delete ${sp.name}`}
                                 >
