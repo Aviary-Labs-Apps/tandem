@@ -47,4 +47,38 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (!normalized.includes('/node_modules/')) return undefined;
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
+            return 'react';
+          }
+          if (
+            normalized.includes('/node_modules/firebase/') ||
+            normalized.includes('/node_modules/@firebase/')
+          ) {
+            return 'firebase';
+          }
+          if (
+            normalized.includes('/node_modules/motion/') ||
+            normalized.includes('/node_modules/motion-dom/') ||
+            normalized.includes('/node_modules/motion-utils/')
+          ) {
+            return 'motion';
+          }
+          if (normalized.includes('/node_modules/lucide-react/')) {
+            return 'icons';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

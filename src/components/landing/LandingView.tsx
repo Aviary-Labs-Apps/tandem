@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -27,8 +27,14 @@ import { InstallPrompt } from '../InstallPrompt';
 import { LifetimeStatsCard } from './LifetimeStatsCard';
 import { SavedRosterDrawer } from './SavedRosterDrawer';
 import { BugReportButton } from '../BugReportButton';
-import { BackupRestoreModal } from '../modals/BackupRestoreModal';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
+import { useDeferredMount } from '../../hooks/useDeferredMount';
+
+const BackupRestoreModal = lazy(() =>
+  import('../modals/BackupRestoreModal').then((m) => ({
+    default: m.BackupRestoreModal,
+  })),
+);
 
 interface LandingViewProps {
   error: string;
@@ -53,6 +59,7 @@ export function LandingView({
 
   const [joinInput, setJoinInput] = useState('');
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const mountRestoreModal = useDeferredMount(showRestoreModal);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [templateSourceSession, setTemplateSourceSession] =
     useState<RecentSession | null>(null);
@@ -94,11 +101,15 @@ export function LandingView({
 
   return (
     <>
-      <BackupRestoreModal
-        isOpen={showRestoreModal}
-        onClose={() => setShowRestoreModal(false)}
-        onConfirmRestore={handleConfirmRestore}
-      />
+      {mountRestoreModal && (
+        <Suspense fallback={null}>
+          <BackupRestoreModal
+            isOpen={showRestoreModal}
+            onClose={() => setShowRestoreModal(false)}
+            onConfirmRestore={handleConfirmRestore}
+          />
+        </Suspense>
+      )}
 
       <SaveTemplateModal
         isOpen={Boolean(templateSourceSession)}

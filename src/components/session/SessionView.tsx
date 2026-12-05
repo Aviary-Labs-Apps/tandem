@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -21,9 +21,20 @@ import { ScoreOverrideModal } from '../modals/ScoreOverrideModal';
 import { SessionRemovalModal } from '../modals/ConfirmationModals';
 import { EndSessionModal } from '../modals/EndSessionModal';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
-import { ShareSessionModal } from '../modals/ShareSessionModal';
-import { ShareResultsModal } from '../modals/ShareResultsModal';
 import { BugReportButton } from '../BugReportButton';
+import { useDeferredMount } from '../../hooks/useDeferredMount';
+
+const ShareSessionModal = lazy(() =>
+  import('../modals/ShareSessionModal').then((m) => ({
+    default: m.ShareSessionModal,
+  })),
+);
+
+const ShareResultsModal = lazy(() =>
+  import('../modals/ShareResultsModal').then((m) => ({
+    default: m.ShareResultsModal,
+  })),
+);
 import { CourtsTab } from './CourtsTab';
 import { StandingsTab } from './StandingsTab';
 import { SessionPlayersTab } from './SessionPlayersTab';
@@ -58,6 +69,8 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   );
   const [showShareModal, setShowShareModal] = useState(false);
   const [showShareResultsModal, setShowShareResultsModal] = useState(false);
+  const mountShareModal = useDeferredMount(showShareModal);
+  const mountShareResultsModal = useDeferredMount(showShareResultsModal);
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
   const [templateSavedNotice, setTemplateSavedNotice] = useState(false);
   const prevStatusRef = useRef(session?.status);
@@ -151,21 +164,29 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
         }}
       />
 
-      <ShareSessionModal
-        isOpen={showShareModal}
-        sessionCode={session.code}
-        shareUrl={shareUrl}
-        onClose={() => setShowShareModal(false)}
-      />
+      {mountShareModal && (
+        <Suspense fallback={null}>
+          <ShareSessionModal
+            isOpen={showShareModal}
+            sessionCode={session.code}
+            shareUrl={shareUrl}
+            onClose={() => setShowShareModal(false)}
+          />
+        </Suspense>
+      )}
 
-      <ShareResultsModal
-        isOpen={showShareResultsModal}
-        session={session}
-        leaderboard={leaderboard}
-        playerLookup={playerLookup}
-        activeSessionMeId={activeSessionMeId}
-        onClose={() => setShowShareResultsModal(false)}
-      />
+      {mountShareResultsModal && (
+        <Suspense fallback={null}>
+          <ShareResultsModal
+            isOpen={showShareResultsModal}
+            session={session}
+            leaderboard={leaderboard}
+            playerLookup={playerLookup}
+            activeSessionMeId={activeSessionMeId}
+            onClose={() => setShowShareResultsModal(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Frosted Apple/Material Sticky App Bar */}
       <header className="sticky top-0 z-20 bg-zinc-950/80 backdrop-blur-xl border-b border-white/10 px-4 pt-3.5 pb-3">

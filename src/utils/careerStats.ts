@@ -1,7 +1,7 @@
 import { Player, SavedPlayer, TournamentSession } from '../types';
 import { LifetimeStats } from '../constants/careerStats';
 import { calculateLeaderboard } from '../engine/matchmaker';
-import { buildPodiumSummary } from './resultsCardCanvas';
+import { buildPodiumSummary } from './podium';
 import { isSessionFinished } from './scoring';
 import { SessionPersonalSummary } from './storage';
 

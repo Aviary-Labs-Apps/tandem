@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
@@ -24,7 +24,13 @@ import { useCareerStatsContext } from '../../context/CareerStatsContext';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { DEFAULT_HIGHLIGHTED_STATS } from '../../utils/parsers';
-import { ShareCareerStatsModal } from '../modals/ShareCareerStatsModal';
+import { useDeferredMount } from '../../hooks/useDeferredMount';
+
+const ShareCareerStatsModal = lazy(() =>
+  import('../modals/ShareCareerStatsModal').then((m) => ({
+    default: m.ShareCareerStatsModal,
+  })),
+);
 
 export type { LifetimeStats };
 
@@ -37,6 +43,7 @@ export function LifetimeStatsCard() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const mountShareModal = useDeferredMount(showShareModal);
   const [editName, setEditName] = useState(canonicalMePlayer?.name ?? '');
   const [editDupr, setEditDupr] = useState(
     canonicalMePlayer?.dupr !== undefined ? String(canonicalMePlayer.dupr) : ''
@@ -109,13 +116,17 @@ export function LifetimeStatsCard() {
 
   return (
     <>
-      <ShareCareerStatsModal
-        isOpen={showShareModal}
-        meProfile={resolvedMeProfile}
-        stats={lifetimeMeStats}
-        highlightedStats={visibleKeys}
-        onClose={() => setShowShareModal(false)}
-      />
+      {mountShareModal && (
+        <Suspense fallback={null}>
+          <ShareCareerStatsModal
+            isOpen={showShareModal}
+            meProfile={resolvedMeProfile}
+            stats={lifetimeMeStats}
+            highlightedStats={visibleKeys}
+            onClose={() => setShowShareModal(false)}
+          />
+        </Suspense>
+      )}
 
       <motion.div
         initial={{ opacity: 0, y: 12 }}
