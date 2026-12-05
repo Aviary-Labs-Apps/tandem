@@ -58,7 +58,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
         className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-surface-container-high transition-colors cursor-pointer"
       >
         <div className={`flex items-center gap-1.5 ${m3SectionLabel} min-w-0`}>
-          <Bookmark className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+          <Bookmark className="w-3.5 h-3.5 text-accent-icon shrink-0" />
           <span className="truncate">
             Saved Templates ({savedTemplates.length})
           </span>
@@ -72,7 +72,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={transitionMaterialStandard}
-                className={`${m3FilterChip} inline-flex items-center gap-1 text-[11px] font-bold text-lime-300 bg-lime-400/15 border-lime-400/30 px-2 py-0.5 cursor-default`}
+                className={`${m3FilterChip} inline-flex items-center gap-1 text-[11px] font-bold text-accent-ink bg-accent/15 border-accent/30 px-2 py-0.5 cursor-default`}
               >
                 <Check className="w-3 h-3" />
                 <span>Applied</span>
@@ -83,7 +83,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
           <motion.span
             animate={{ rotate: isExpanded ? 180 : 0 }}
             transition={transitionMaterialStandard}
-            className="text-zinc-400 flex items-center justify-center"
+            className="text-ink-muted flex items-center justify-center"
           >
             <ChevronDown className="w-4 h-4" />
           </motion.span>
@@ -131,19 +131,19 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                         }}
                         className={`${m3CardInteractive} group px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left ${
                           isJustApplied
-                            ? 'bg-lime-400/12 border-lime-400/45'
-                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant hover:border-lime-400/45'
+                            ? 'bg-accent/12 border-accent/45'
+                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant hover:border-accent/45'
                         }`}
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <div className="text-xs font-bold text-zinc-100 group-hover:text-lime-300 truncate transition-colors">
+                          <div className="text-xs font-bold text-ink group-hover:text-accent-ink truncate transition-colors">
                             {template.name}
                           </div>
-                          <div className="text-[10px] text-zinc-400 truncate">
+                          <div className="text-[10px] text-ink-muted truncate">
                             {getTemplateBadgeSummary(template)}
                           </div>
                           {rosterSummary.hasRoster && (
-                            <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-lime-300 pt-0.5">
+                            <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-accent-ink pt-0.5">
                               <Users className="w-2.5 h-2.5" />
                               <span>{rosterSummary.countLabel}</span>
                             </div>
@@ -156,7 +156,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                             e.stopPropagation();
                             handleDeleteMatchTemplate(template.id);
                           }}
-                          className={`${m3IconButton} p-1 text-zinc-500 hover:text-rose-400 shrink-0`}
+                          className={`${m3IconButton} p-1 text-ink-subtle hover:text-danger-ink shrink-0`}
                           title={`Delete template "${template.name}"`}
                           aria-label={`Delete template ${template.name}`}
                         >

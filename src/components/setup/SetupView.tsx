@@ -37,6 +37,7 @@ import {
   instantiateTemplatePlayers,
 } from '../../utils/templates';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
+import { ThemeToggleButton } from '../ui/ThemeToggleButton';
 import {
   m3ButtonOutlined,
   m3ButtonPrimary,
@@ -394,7 +395,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={transitionMaterialStandard}
-        className="min-h-screen bg-surface text-zinc-100 py-6 px-4"
+        className="min-h-screen bg-surface text-ink py-6 px-4"
       >
         <div className="max-w-xl mx-auto space-y-5">
           {/* Top Navigation Header */}
@@ -409,37 +410,40 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-strong truncate">
                 New Round Robin
               </h1>
             </div>
 
-            <button
-              type="button"
-              onClick={handleSaveTemplateClick}
-              className={`${m3FilterChip} shrink-0 inline-flex items-center gap-1.5 px-3 py-2 ${
-                templateSavedNotice
-                  ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
-                  : 'bg-surface-container hover:bg-surface-container-high text-zinc-200 border-outline hover:border-lime-400/45'
-              }`}
-              title={
-                draftPlayers.length === 0
-                  ? 'Save current customization settings as a template'
-                  : 'Save customization settings (with or without roster) as a template'
-              }
-            >
-              {templateSavedNotice ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-lime-400" />
-                  <span>Saved</span>
-                </>
-              ) : (
-                <>
-                  <BookmarkPlus className="w-3.5 h-3.5 text-lime-400" />
-                  <span>Save Template</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <ThemeToggleButton />
+              <button
+                type="button"
+                onClick={handleSaveTemplateClick}
+                className={`${m3FilterChip} shrink-0 inline-flex items-center gap-1.5 px-3 py-2 ${
+                  templateSavedNotice
+                    ? 'bg-accent/12 text-accent-ink border-accent/35'
+                    : 'bg-surface-container hover:bg-surface-container-high text-ink-secondary border-outline hover:border-accent/45'
+                }`}
+                title={
+                  draftPlayers.length === 0
+                    ? 'Save current customization settings as a template'
+                    : 'Save customization settings (with or without roster) as a template'
+                }
+              >
+                {templateSavedNotice ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-accent-icon" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <BookmarkPlus className="w-3.5 h-3.5 text-accent-icon" />
+                    <span>Save Template</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <AnimatePresence>
@@ -449,7 +453,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={transitionMaterialStandard}
-                className="p-3.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-rose-300 text-sm font-medium"
+                className="p-3.5 rounded-xl bg-danger/12 border border-danger/35 text-danger-ink text-sm font-medium"
               >
                 {error}
               </motion.div>
@@ -488,11 +492,11 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                         courts: Math.max(1, s.courts - 1),
                       }))
                     }
-                    className="px-4 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
+                    className="px-4 h-full hover:bg-surface-container-high font-bold text-ink-tertiary cursor-pointer transition-colors"
                   >
                     −
                   </button>
-                  <div className="flex-1 text-center font-bold tabular-nums text-sm text-white">
+                  <div className="flex-1 text-center font-bold tabular-nums text-sm text-ink-strong">
                     {settings.courts}
                   </div>
                   <button
@@ -503,7 +507,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                         courts: Math.min(16, s.courts + 1),
                       }))
                     }
-                    className="px-4 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
+                    className="px-4 h-full hover:bg-surface-container-high font-bold text-ink-tertiary cursor-pointer transition-colors"
                   >
                     +
                   </button>
@@ -516,10 +520,10 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
               <div className="flex items-center justify-between mb-1.5">
                 <label className={`block ${m3SectionLabel}`}>
                   Court Numbers{' '}
-                  <span className="text-zinc-500 font-normal">(Optional)</span>
+                  <span className="text-ink-subtle font-normal">(Optional)</span>
                 </label>
                 {isKotc && (
-                  <span className="text-[11px] text-amber-300 font-semibold">
+                  <span className="text-[11px] text-warning-ink font-semibold">
                     1st court = Challenge Court
                   </span>
                 )}
@@ -552,8 +556,8 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                   }}
                   className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     !isFixed
-                      ? 'bg-surface-container-highest text-white border border-outline'
-                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                      ? 'bg-surface-container-highest text-ink-strong border border-outline'
+                      : 'text-ink-muted hover:text-ink-secondary border border-transparent'
                   }`}
                 >
                   Rotating Partners
@@ -568,8 +572,8 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                   }}
                   className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     isFixed
-                      ? 'bg-surface-container-highest text-white border border-outline'
-                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                      ? 'bg-surface-container-highest text-ink-strong border border-outline'
+                      : 'text-ink-muted hover:text-ink-secondary border border-transparent'
                   }`}
                 >
                   Fixed Partners

@@ -139,17 +139,17 @@ export function LifetimeStatsCard() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={transitionMaterialStandard}
-        className={`${m3Card} p-4 sm:p-5 border-lime-400/30 space-y-3.5`}
+        className={`${m3Card} p-4 sm:p-5 border-accent/30 space-y-3.5`}
       >
         {/* Header: Single-Row Name/DUPR + Share & Edit Chips */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <UserCheck className="w-4 h-4 text-lime-400 shrink-0" />
-            <span className="text-xs font-bold uppercase tracking-wider text-lime-300 truncate">
+            <UserCheck className="w-4 h-4 text-accent-icon shrink-0" />
+            <span className="text-xs font-bold uppercase tracking-wider text-accent-ink truncate">
               {canonicalMePlayer.name}&apos;s Stats
             </span>
             {canonicalMePlayer.dupr !== undefined && (
-              <span className="text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-zinc-200 px-1.5 py-0.5 rounded-md shrink-0">
+              <span className="text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-secondary px-1.5 py-0.5 rounded-md shrink-0">
                 {canonicalMePlayer.dupr.toFixed(2)}
               </span>
             )}
@@ -159,7 +159,7 @@ export function LifetimeStatsCard() {
             <button
               type="button"
               onClick={() => setShowShareModal(true)}
-              className={`${m3FilterChip} flex items-center gap-1 px-2.5 py-1 bg-lime-400/12 text-lime-300 hover:bg-lime-400/20 border-lime-400/30`}
+              className={`${m3FilterChip} flex items-center gap-1 px-2.5 py-1 bg-accent/12 text-accent-ink hover:bg-accent/20 border-accent/30`}
               title="Share career stats card"
             >
               <Share2 className="w-3 h-3" />
@@ -173,7 +173,7 @@ export function LifetimeStatsCard() {
               className={`${m3FilterChip} flex items-center gap-1 px-2.5 py-1 ${
                 isEditing
                   ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                  : 'bg-surface-container-high hover:bg-surface-container-highest text-zinc-200 border-outline'
+                  : 'bg-surface-container-high hover:bg-surface-container-highest text-ink-secondary border-outline'
               }`}
             >
               <Pencil className="w-3 h-3" />
@@ -211,7 +211,7 @@ export function LifetimeStatsCard() {
                 >
                   {meta.formatValue(activeStats)}
                 </span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mt-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mt-0.5">
                   {meta.shortLabel}
                 </span>
               </div>
@@ -235,7 +235,7 @@ export function LifetimeStatsCard() {
                   <div className="flex items-center justify-between">
                     <span className={m3SectionLabel}>Your Profile</span>
                     {savedNotice && (
-                      <span className="text-[11px] font-semibold text-lime-400 flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-accent-icon flex items-center gap-1">
                         <Check className="w-3 h-3" />
                         Saved
                       </span>
@@ -264,7 +264,7 @@ export function LifetimeStatsCard() {
                       type="button"
                       onClick={handleSaveProfile}
                       disabled={!editName.trim() || !profileDirty}
-                      className="px-3 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 disabled:bg-surface-container-highest disabled:text-zinc-500 text-zinc-950 font-bold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+                      className="px-3 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 disabled:bg-surface-container-highest disabled:text-ink-subtle text-zinc-950 font-bold text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
                     >
                       Save
                     </button>
@@ -275,7 +275,7 @@ export function LifetimeStatsCard() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className={m3SectionLabel}>Featured Order</span>
-                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                    <span className="text-[11px] font-mono tabular-nums text-ink-muted">
                       {visibleKeys.length}/3 slots
                     </span>
                   </div>
@@ -287,13 +287,13 @@ export function LifetimeStatsCard() {
                       return (
                         <div
                           key={key}
-                          className="bg-surface-container-low border border-lime-400/35 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
+                          className="bg-surface-container-low border border-accent/35 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
                         >
                           <div className="flex items-center gap-1 min-w-0">
-                            <span className="text-[10px] font-mono tabular-nums text-lime-400 shrink-0">
+                            <span className="text-[10px] font-mono tabular-nums text-accent-icon shrink-0">
                               {index + 1}.
                             </span>
-                            <span className="text-xs font-semibold text-zinc-100 truncate">
+                            <span className="text-xs font-semibold text-ink truncate">
                               {meta.shortLabel}
                             </span>
                           </div>
@@ -303,7 +303,7 @@ export function LifetimeStatsCard() {
                               type="button"
                               disabled={index === 0}
                               onClick={() => handleMoveFeaturedStat(index, -1)}
-                              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              className="p-1 rounded-lg text-ink-muted hover:text-ink-strong hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                               aria-label={`Move ${meta.shortLabel} left`}
                               title="Move left"
                             >
@@ -313,7 +313,7 @@ export function LifetimeStatsCard() {
                               type="button"
                               disabled={index === visibleKeys.length - 1}
                               onClick={() => handleMoveFeaturedStat(index, 1)}
-                              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              className="p-1 rounded-lg text-ink-muted hover:text-ink-strong hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                               aria-label={`Move ${meta.shortLabel} right`}
                               title="Move right"
                             >
@@ -323,7 +323,7 @@ export function LifetimeStatsCard() {
                               type="button"
                               disabled={!canRemove}
                               onClick={() => handleRemoveFeaturedStat(key)}
-                              className="p-1 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              className="p-1 rounded-lg text-ink-muted hover:text-danger-ink hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                               aria-label={`Remove ${meta.shortLabel} from featured stats`}
                               title={
                                 canRemove
@@ -344,7 +344,7 @@ export function LifetimeStatsCard() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className={m3SectionLabel}>All Metrics</span>
-                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                    <span className="text-[11px] font-mono tabular-nums text-ink-muted">
                       {visibleKeys.length}/3 selected
                     </span>
                   </div>
@@ -360,10 +360,10 @@ export function LifetimeStatsCard() {
                           key={opt.key}
                           className={`flex items-center justify-between gap-1 rounded-xl border text-xs font-semibold transition-colors ${
                             selected
-                              ? 'bg-lime-400/12 border-lime-400/45 text-lime-200'
+                              ? 'bg-accent/12 border-accent/45 text-accent-ink'
                               : disabled
-                                ? 'bg-surface-container-low border-outline-variant text-zinc-600'
-                                : 'bg-surface-container-low border-outline-variant text-zinc-300 hover:border-outline hover:bg-surface-container-high'
+                                ? 'bg-surface-container-low border-outline-variant text-ink-faint'
+                                : 'bg-surface-container-low border-outline-variant text-ink-tertiary hover:border-outline hover:bg-surface-container-high'
                           }`}
                         >
                           <button
@@ -378,7 +378,7 @@ export function LifetimeStatsCard() {
                           >
                             <span className="truncate">{opt.pickerLabel}</span>
                             {!selected && (
-                              <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                              <span className="text-[10px] font-mono text-ink-subtle shrink-0">
                                 +
                               </span>
                             )}
@@ -389,7 +389,7 @@ export function LifetimeStatsCard() {
                               type="button"
                               disabled={visibleKeys.length <= 1}
                               onClick={() => handleRemoveFeaturedStat(opt.key)}
-                              className="pr-2 py-1.5 text-lime-300 hover:text-rose-400 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
+                              className="pr-2 py-1.5 text-accent-ink hover:text-danger-ink disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
                               aria-label={`Remove ${opt.pickerLabel}`}
                               title={
                                 visibleKeys.length > 1
@@ -408,13 +408,13 @@ export function LifetimeStatsCard() {
 
                 {/* Unmark "Me" Action */}
                 <div className="pt-2.5 border-t border-outline-variant flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-zinc-400">
+                  <span className="text-[11px] text-ink-muted">
                     Stop tracking career stats for {canonicalMePlayer.name}
                   </span>
                   <button
                     type="button"
                     onClick={handleUnmarkFromDrawer}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/12 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors cursor-pointer shrink-0"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-danger/12 hover:bg-danger/20 text-danger-ink border border-danger/30 transition-colors cursor-pointer shrink-0"
                     title="Unmark Me and reset career stats"
                   >
                     <UserMinus className="w-3.5 h-3.5" />

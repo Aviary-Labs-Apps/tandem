@@ -136,10 +136,10 @@ export function SavedPlayersPicker({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold text-zinc-200 hover:bg-surface-container-high cursor-pointer transition-colors"
+        className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold text-ink-secondary hover:bg-surface-container-high cursor-pointer transition-colors"
       >
         <span className="inline-flex items-center gap-2.5">
-          <Bookmark className="w-4 h-4 text-lime-400" />
+          <Bookmark className="w-4 h-4 text-accent-icon" />
           <span>
             Saved {isFixed && availableSavedPairs.length > 0 ? 'Pairs & ' : ''}
             Players{showStandaloneMeChip ? ' & Me' : ''} ({quickAddCount})
@@ -149,7 +149,7 @@ export function SavedPlayersPicker({
           animate={{ rotate: isOpen ? 180 : 0 }}
           transition={transitionMaterialStandard}
         >
-          <ChevronDown className="w-4 h-4 text-zinc-400" />
+          <ChevronDown className="w-4 h-4 text-ink-muted" />
         </motion.div>
       </button>
 
@@ -166,9 +166,9 @@ export function SavedPlayersPicker({
               {/* Saved Fixed-Partner Pairs Quick-Add Section */}
               {isFixed && availableSavedPairs.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
-                      <Users className="w-3 h-3 text-lime-400" />
+                  <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                    <span className="inline-flex items-center gap-1 font-semibold text-ink-tertiary">
+                      <Users className="w-3 h-3 text-accent-icon" />
                       <span>Saved Pairs</span>
                     </span>
                     <span>Tap to add team</span>
@@ -193,19 +193,19 @@ export function SavedPlayersPicker({
                         }}
                         className={`${m3CardInteractive} p-2.5 rounded-xl flex flex-col justify-between gap-1.5 min-w-0 ${
                           editingPairId === pair.id
-                            ? 'bg-surface-container-highest border-lime-400 text-white'
-                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant text-zinc-200 hover:border-lime-400/45 hover:text-white'
+                            ? 'bg-surface-container-highest border-accent text-ink-strong'
+                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant text-ink-secondary hover:border-accent/45 hover:text-ink-strong'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-lime-400">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent-icon">
                             <Plus className="w-3 h-3 shrink-0" /> Pair
                           </span>
                           <div className="flex items-center gap-0.5 shrink-0">
                             <button
                               type="button"
                               onClick={(e) => handleStartEditPair(e, pair)}
-                              className={`${m3IconButton} p-1 text-zinc-500`}
+                              className={`${m3IconButton} p-1 text-ink-subtle`}
                               title={`Edit ${pair.p1Name} & ${pair.p2Name}`}
                             >
                               <Pencil className="w-3 h-3" />
@@ -219,7 +219,7 @@ export function SavedPlayersPicker({
                                 }
                                 handleDeleteSavedPair(pair.id);
                               }}
-                              className={`${m3IconButton} p-1 text-zinc-500 hover:text-rose-400`}
+                              className={`${m3IconButton} p-1 text-ink-subtle hover:text-danger-ink`}
                               title={`Remove ${pair.p1Name} & ${pair.p2Name}`}
                             >
                               <X className="w-3 h-3" />
@@ -232,7 +232,7 @@ export function SavedPlayersPicker({
                             {pair.p1Name} &amp; {pair.p2Name}
                           </span>
                           {pair.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-lime-300/90 shrink-0">
+                            <span className="text-[10px] font-mono tabular-nums text-accent-ink shrink-0">
                               {pair.dupr.toFixed(2)}
                             </span>
                           )}
@@ -247,7 +247,7 @@ export function SavedPlayersPicker({
                       initialP1Name={editingSavedPair.p1Name}
                       initialP2Name={editingSavedPair.p2Name}
                       initialDupr={editingSavedPair.dupr}
-                      className="p-2.5 rounded-xl bg-surface-container-low border border-lime-400/45 space-y-2"
+                      className="p-2.5 rounded-xl bg-surface-container-low border border-accent/45 space-y-2"
                       inputBgClassName="bg-surface-container"
                       onSave={(cleanP1, cleanP2, validDupr) => {
                         handleUpdateSavedPairRecord(
@@ -267,7 +267,7 @@ export function SavedPlayersPicker({
               {/* Individual Saved Players Quick-Add Section */}
               {hasIndividualTiles && (
                 <div className="space-y-2">
-                  <div className="text-[11px] text-zinc-400">
+                  <div className="text-[11px] text-ink-muted">
                     {isFixed
                       ? 'Tap two individual players to pair them into a fixed team:'
                       : 'Tap any tile to add them to the roster:'}
@@ -296,7 +296,7 @@ export function SavedPlayersPicker({
                             }
                           }
                         }}
-                        className="p-2.5 rounded-xl border border-lime-400/50 bg-lime-400/15 hover:bg-lime-400/20 text-lime-100 flex flex-col justify-between gap-1.5 transition-colors cursor-pointer min-w-0"
+                        className="p-2.5 rounded-xl border border-accent/50 bg-accent/15 hover:bg-accent/20 text-ink flex flex-col justify-between gap-1.5 transition-colors cursor-pointer min-w-0"
                         title="Quick-add yourself to the roster"
                       >
                         <div className="flex items-center justify-between gap-1">
@@ -306,7 +306,7 @@ export function SavedPlayersPicker({
                           <button
                             type="button"
                             onClick={handleClearMeProfile}
-                            className="p-0.5 rounded-full text-lime-200/80 hover:text-rose-300 hover:bg-surface-container-highest transition-colors cursor-pointer"
+                            className="p-0.5 rounded-full text-ink-muted hover:text-danger-ink hover:bg-surface-container-highest transition-colors cursor-pointer"
                             title="Clear saved Me profile"
                           >
                             <X className="w-3 h-3" />
@@ -317,7 +317,7 @@ export function SavedPlayersPicker({
                             {canonicalMePlayer.name}
                           </span>
                           {canonicalMePlayer.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-lime-300 shrink-0">
+                            <span className="text-[10px] font-mono tabular-nums text-accent-ink shrink-0">
                               {canonicalMePlayer.dupr.toFixed(2)}
                             </span>
                           )}
@@ -344,17 +344,17 @@ export function SavedPlayersPicker({
                         }}
                         className={`${m3CardInteractive} p-2.5 rounded-xl flex flex-col justify-between gap-1.5 min-w-0 ${
                           editingSavedId === sp.id
-                            ? 'bg-surface-container-highest border-lime-400 text-white'
-                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant text-zinc-300 hover:border-outline hover:text-white'
+                            ? 'bg-surface-container-highest border-accent text-ink-strong'
+                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant text-ink-tertiary hover:border-outline hover:text-ink-strong'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <Plus className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                          <Plus className="w-3.5 h-3.5 text-accent-icon shrink-0" />
                           <div className="flex items-center gap-0.5 shrink-0">
                             <button
                               type="button"
                               onClick={(e) => handleStartEdit(e, sp)}
-                              className={`${m3IconButton} p-1 text-zinc-500`}
+                              className={`${m3IconButton} p-1 text-ink-subtle`}
                               title={`Edit ${sp.name}`}
                             >
                               <Pencil className="w-3 h-3" />
@@ -368,7 +368,7 @@ export function SavedPlayersPicker({
                                 }
                                 handleDeleteSavedPlayer(sp.id);
                               }}
-                              className={`${m3IconButton} p-1 text-zinc-500 hover:text-rose-400`}
+                              className={`${m3IconButton} p-1 text-ink-subtle hover:text-danger-ink`}
                               title={`Remove ${sp.name} from saved players`}
                             >
                               <X className="w-3 h-3" />
@@ -380,7 +380,7 @@ export function SavedPlayersPicker({
                             {sp.name}
                           </span>
                           {sp.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-zinc-400 shrink-0">
+                            <span className="text-[10px] font-mono tabular-nums text-ink-muted shrink-0">
                               {sp.dupr.toFixed(2)}
                             </span>
                           )}
@@ -395,7 +395,7 @@ export function SavedPlayersPicker({
                       initialName={editingSavedPlayer.name}
                       initialDupr={editingSavedPlayer.dupr}
                       namePlaceholder="Saved name"
-                      className="p-2.5 rounded-xl bg-surface-container-low border border-lime-400/45 flex items-center gap-2"
+                      className="p-2.5 rounded-xl bg-surface-container-low border border-accent/45 flex items-center gap-2"
                       inputBgClassName="bg-surface-container"
                       onMarkMe={() => {
                         handleToggleSavedPlayerIsMe(editingSavedPlayer.id);

@@ -78,7 +78,7 @@ export function InlinePlayerEditForm({
         <button
           type="button"
           onClick={onMarkMe}
-          className="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer bg-surface-container-high text-zinc-300 border-outline hover:text-white hover:bg-surface-container-highest transition-colors"
+          className="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer bg-surface-container-high text-ink-tertiary border-outline hover:text-ink-strong hover:bg-surface-container-highest transition-colors"
         >
           Me
         </button>
@@ -93,7 +93,7 @@ export function InlinePlayerEditForm({
         <button
           type="button"
           onClick={onCancel}
-          className="shrink-0 px-2.5 py-1.5 bg-surface-container-highest hover:bg-zinc-700/80 text-zinc-200 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+          className="shrink-0 px-2.5 py-1.5 bg-surface-tonal hover:bg-surface-tonal-hover text-ink-secondary rounded-lg text-xs font-semibold cursor-pointer transition-colors"
         >
           Cancel
         </button>
@@ -208,7 +208,7 @@ export function InlinePairEditForm({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 px-2.5 py-1.5 bg-surface-container-highest hover:bg-zinc-700/80 text-zinc-200 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+            className="shrink-0 px-2.5 py-1.5 bg-surface-tonal hover:bg-surface-tonal-hover text-ink-secondary rounded-lg text-xs font-semibold cursor-pointer transition-colors"
           >
             Cancel
           </button>

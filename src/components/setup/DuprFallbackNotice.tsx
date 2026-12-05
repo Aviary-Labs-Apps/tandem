@@ -109,8 +109,8 @@ export function DuprFallbackNotice({
 
   if (duprSummary.allUnrated) {
     return (
-      <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center gap-2 text-[11px] sm:text-xs text-amber-200">
-        <Info className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+      <div className="px-3.5 py-2.5 rounded-xl bg-warning/10 border border-warning/30 flex items-center gap-2 text-[11px] sm:text-xs text-warning-ink-soft">
+        <Info className="w-3.5 h-3.5 text-warning-ink shrink-0" />
         <span className="truncate">
           No players have a rating; will use Social Mix.
         </span>
@@ -120,8 +120,8 @@ export function DuprFallbackNotice({
 
   return (
     <div className={`${m3NestedSurface} px-3.5 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3`}>
-      <div className="flex items-center gap-1.5 min-w-0 text-[11px] sm:text-xs text-zinc-300">
-        <Info className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+      <div className="flex items-center gap-1.5 min-w-0 text-[11px] sm:text-xs text-ink-tertiary">
+        <Info className="w-3.5 h-3.5 text-accent-icon shrink-0" />
         <span className="truncate">
           {duprSummary.hasCustomOverride
             ? `Unrated players match at custom (${duprSummary.effectiveFallbackDupr.toFixed(2)})`
@@ -134,7 +134,7 @@ export function DuprFallbackNotice({
       <div className="flex items-center justify-end gap-1.5 shrink-0">
         <label
           htmlFor="unrated-fallback-dupr"
-          className="text-[11px] text-zinc-400 whitespace-nowrap"
+          className="text-[11px] text-ink-muted whitespace-nowrap"
         >
           Override
         </label>
@@ -152,7 +152,7 @@ export function DuprFallbackNotice({
             onBlur={handleFallbackInputBlur}
             aria-label="Custom DUPR override for unrated players"
             className={`${m3Input} bg-surface-container w-20 px-2.5 py-1 font-mono tabular-nums text-xs ${
-              duprSummary.hasCustomOverride ? 'border-lime-400/50 pr-6' : ''
+              duprSummary.hasCustomOverride ? 'border-accent/50 pr-6' : ''
             }`}
           />
           {duprSummary.hasCustomOverride && (

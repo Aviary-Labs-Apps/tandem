@@ -72,17 +72,17 @@ export function FormatAccordion({
             setShowSelectedModeTip(false);
           }
         }}
-        className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold text-zinc-200 hover:bg-surface-container-high cursor-pointer transition-colors"
+        className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold text-ink-secondary hover:bg-surface-container-high cursor-pointer transition-colors"
       >
         <span className="inline-flex items-center gap-2.5">
-          <SlidersHorizontal className="w-4 h-4 text-lime-400" />
+          <SlidersHorizontal className="w-4 h-4 text-accent-icon" />
           <span>Format &amp; Customization Options</span>
         </span>
         <motion.div
           animate={{ rotate: showRules ? 180 : 0 }}
           transition={transitionMaterialStandard}
         >
-          <ChevronDown className="w-4 h-4 text-zinc-400" />
+          <ChevronDown className="w-4 h-4 text-ink-muted" />
         </motion.div>
       </button>
 
@@ -130,7 +130,7 @@ export function FormatAccordion({
               </div>
 
               {isKotc && (
-                <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/30 text-xs text-amber-200 leading-relaxed">
+                <div className="p-3 rounded-xl bg-warning/10 border border-warning/30 text-xs text-warning-ink-soft leading-relaxed">
                   Winners move up a court (winners on the Challenge Court stay on top);
                   losers move down a court (losers on the bottom court stay).{' '}
                   {isFixed
@@ -165,7 +165,7 @@ export function FormatAccordion({
 
                   {settings.roundMode === 'fixed_count' && (
                     <div>
-                      <label className="block text-xs font-medium text-zinc-400 mb-1.5">
+                      <label className="block text-xs font-medium text-ink-muted mb-1.5">
                         Total Rounds
                       </label>
                       <div className="flex items-center border border-outline bg-surface-container-low rounded-xl overflow-hidden h-[42px]">
@@ -177,11 +177,11 @@ export function FormatAccordion({
                               targetRounds: Math.max(1, s.targetRounds - 1),
                             }))
                           }
-                          className="px-3.5 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
+                          className="px-3.5 h-full hover:bg-surface-container-high font-bold text-ink-tertiary cursor-pointer transition-colors"
                         >
                           −
                         </button>
-                        <div className="flex-1 text-center font-bold tabular-nums text-sm text-white">
+                        <div className="flex-1 text-center font-bold tabular-nums text-sm text-ink-strong">
                           {settings.targetRounds}
                         </div>
                         <button
@@ -192,7 +192,7 @@ export function FormatAccordion({
                               targetRounds: Math.min(25, s.targetRounds + 1),
                             }))
                           }
-                          className="px-3.5 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
+                          className="px-3.5 h-full hover:bg-surface-container-high font-bold text-ink-tertiary cursor-pointer transition-colors"
                         >
                           +
                         </button>
@@ -204,8 +204,8 @@ export function FormatAccordion({
 
               <label className="flex items-center justify-between pt-1 cursor-pointer">
                 <div>
-                  <div className="font-semibold text-zinc-200">Allow Crowd Score Entry</div>
-                  <div className="text-xs text-zinc-400">
+                  <div className="font-semibold text-ink-secondary">Allow Crowd Score Entry</div>
+                  <div className="text-xs text-ink-muted">
                     Let anyone with the room code submit or override court scores
                   </div>
                 </div>
@@ -218,7 +218,7 @@ export function FormatAccordion({
                       crowdScoring: e.target.checked,
                     }))
                   }
-                  className="w-5 h-5 accent-lime-400 rounded cursor-pointer"
+                  className="w-5 h-5 accent-accent rounded cursor-pointer"
                 />
               </label>
             </div>

@@ -25,7 +25,7 @@ export function BugReportButton({ variant = 'footer' }: BugReportButtonProps) {
       <button
         type="button"
         onClick={openBugDrop}
-        className={`${m3ButtonOutlined} p-2 text-zinc-400 hover:text-lime-300 shrink-0`}
+        className={`${m3ButtonOutlined} p-2 text-ink-muted hover:text-accent-icon shrink-0`}
         title="Report a bug or suggest a feature"
         aria-label="Report a bug or suggest a feature"
       >
@@ -39,7 +39,7 @@ export function BugReportButton({ variant = 'footer' }: BugReportButtonProps) {
       <button
         type="button"
         onClick={openBugDrop}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-500 hover:text-zinc-200 hover:bg-surface-container transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-ink-subtle hover:text-ink-secondary hover:bg-surface-container transition-colors cursor-pointer"
       >
         <Bug className="w-3.5 h-3.5" />
         <span>Report a bug or suggest a feature</span>

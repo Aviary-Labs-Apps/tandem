@@ -77,12 +77,12 @@ export function SavedRosterDrawer() {
               }
             }}
             aria-expanded={isOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-zinc-100 hover:bg-surface-container-high transition-colors cursor-pointer"
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-ink hover:bg-surface-container-high transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <Bookmark className="w-4 h-4 text-lime-400" />
+              <Bookmark className="w-4 h-4 text-accent-icon" />
               <span>Saved Roster</span>
-              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-zinc-400">
+              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-ink-muted">
                 {totalCount}
               </span>
             </span>
@@ -90,7 +90,7 @@ export function SavedRosterDrawer() {
               animate={{ rotate: isOpen ? 180 : 0 }}
               transition={transitionMaterialStandard}
             >
-              <ChevronDown className="w-4 h-4 text-zinc-400" />
+              <ChevronDown className="w-4 h-4 text-ink-muted" />
             </motion.div>
           </button>
 
@@ -108,7 +108,7 @@ export function SavedRosterDrawer() {
                   {savedPairs.length > 0 && (
                     <div className="space-y-1.5">
                       <div className={`flex items-center gap-1.5 px-1 ${m3SectionLabel}`}>
-                        <Users className="w-3 h-3 text-lime-400" />
+                        <Users className="w-3 h-3 text-accent-icon" />
                         <span>Saved Pairs ({savedPairs.length})</span>
                       </div>
 
@@ -141,11 +141,11 @@ export function SavedRosterDrawer() {
                               className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-semibold text-zinc-100 truncate">
+                                <span className="font-semibold text-ink truncate">
                                   {pair.p1Name} &amp; {pair.p2Name}
                                 </span>
                                 {pair.dupr !== undefined && (
-                                  <span className="font-mono tabular-nums text-[11px] bg-lime-400/12 border border-lime-400/30 text-lime-300 px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="font-mono tabular-nums text-[11px] bg-accent/12 border border-accent/30 text-accent-ink px-1.5 py-0.5 rounded-md shrink-0">
                                     {pair.dupr.toFixed(2)}
                                   </span>
                                 )}
@@ -169,7 +169,7 @@ export function SavedRosterDrawer() {
                                     }
                                     handleDeleteSavedPair(pair.id);
                                   }}
-                                  className={`${m3IconButton} p-1.5 hover:text-rose-400`}
+                                  className={`${m3IconButton} p-1.5 hover:text-danger-ink`}
                                   title={`Delete ${pair.p1Name} & ${pair.p2Name}`}
                                   aria-label={`Delete ${pair.p1Name} & ${pair.p2Name}`}
                                 >
@@ -188,7 +188,7 @@ export function SavedRosterDrawer() {
                     <div className="space-y-1.5">
                       {savedPairs.length > 0 && (
                         <div className={`flex items-center gap-1.5 px-1 ${m3SectionLabel}`}>
-                          <Bookmark className="w-3 h-3 text-lime-400" />
+                          <Bookmark className="w-3 h-3 text-accent-icon" />
                           <span>Individual Players ({savedPlayers.length})</span>
                         </div>
                       )}
@@ -220,11 +220,11 @@ export function SavedRosterDrawer() {
                               className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-semibold text-zinc-100 truncate">
+                                <span className="font-semibold text-ink truncate">
                                   {sp.name}
                                 </span>
                                 {sp.dupr !== undefined && (
-                                  <span className="font-mono tabular-nums text-[11px] bg-surface-container-high border border-outline-variant text-zinc-300 px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="font-mono tabular-nums text-[11px] bg-surface-container-high border border-outline-variant text-ink-tertiary px-1.5 py-0.5 rounded-md shrink-0">
                                     {sp.dupr.toFixed(2)}
                                   </span>
                                 )}
@@ -239,7 +239,7 @@ export function SavedRosterDrawer() {
                                   className={`${m3FilterChip} px-2 py-0.5 text-[10px] ${
                                     sp.isMe
                                       ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                                      : 'bg-surface-container text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
+                                      : 'bg-surface-container text-ink-tertiary border-outline hover:bg-surface-container-high hover:text-ink-strong'
                                   }`}
                                   title={
                                     sp.isMe
@@ -264,7 +264,7 @@ export function SavedRosterDrawer() {
                                     if (editingId === sp.id) setEditingId(null);
                                     handleDeleteSavedPlayer(sp.id);
                                   }}
-                                  className={`${m3IconButton} p-1.5 hover:text-rose-400`}
+                                  className={`${m3IconButton} p-1.5 hover:text-danger-ink`}
                                   title={`Delete ${sp.name}`}
                                   aria-label={`Delete ${sp.name}`}
                                 >

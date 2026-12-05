@@ -237,7 +237,7 @@ export function DraftRosterEditor({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <label className={`inline-flex items-center gap-1.5 ${m3SectionLabel}`}>
-          <Users className="w-3.5 h-3.5 text-lime-400" />{' '}
+          <Users className="w-3.5 h-3.5 text-accent-icon" />{' '}
           {isFixed
             ? `Fixed Teams (${draftFixedTeams.length})`
             : `Players (${draftPlayers.length})`}
@@ -245,7 +245,7 @@ export function DraftRosterEditor({
         <button
           type="button"
           onClick={onToggleBulkPaste}
-          className="text-xs font-semibold text-lime-400 hover:text-lime-300 cursor-pointer transition-colors"
+          className="text-xs font-semibold text-accent-icon hover:text-accent-ink cursor-pointer transition-colors"
         >
           {showBulkPaste ? 'Single Entry' : 'Paste List from Text'}
         </button>
@@ -267,7 +267,7 @@ export function DraftRosterEditor({
           <button
             type="button"
             onClick={handleBulkImport}
-            className={`${m3ButtonOutlined} px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-white text-xs`}
+            className={`${m3ButtonOutlined} px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-ink-strong text-xs`}
           >
             {isFixed ? 'Add Pasted Teams' : 'Add Pasted Players'}
           </button>
@@ -304,7 +304,7 @@ export function DraftRosterEditor({
             />
             <button
               type="submit"
-              className={`${m3ButtonOutlined} shrink-0 px-4 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-white text-sm inline-flex items-center gap-1`}
+              className={`${m3ButtonOutlined} shrink-0 px-4 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-ink-strong text-sm inline-flex items-center gap-1`}
             >
               <Plus className="w-4 h-4" /> Add Team
             </button>
@@ -332,7 +332,7 @@ export function DraftRosterEditor({
           />
           <button
             type="submit"
-            className={`${m3ButtonOutlined} shrink-0 px-3.5 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-white text-sm inline-flex items-center gap-1`}
+            className={`${m3ButtonOutlined} shrink-0 px-3.5 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-ink-strong text-sm inline-flex items-center gap-1`}
           >
             <Plus className="w-4 h-4" /> Add
           </button>
@@ -342,15 +342,15 @@ export function DraftRosterEditor({
       {/* Animated Auto-Scrolling Roster List */}
       {!hasEntries ? (
         <div className="py-8 px-4 text-center rounded-xl border border-dashed border-outline bg-surface-container-low">
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-muted">
             {isFixed ? (
               <>
-                Add at least <span className="text-zinc-200 font-semibold">2 teams</span> to
+                Add at least <span className="text-ink-secondary font-semibold">2 teams</span> to
                 generate your first round.
               </>
             ) : (
               <>
-                Add at least <span className="text-zinc-200 font-semibold">4 players</span> to
+                Add at least <span className="text-ink-secondary font-semibold">4 players</span> to
                 generate your first round.
               </>
             )}
@@ -422,14 +422,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono tabular-nums text-zinc-500 w-5 shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-ink-subtle w-5 shrink-0">
                           {idx + 1}.
                         </span>
-                        <span className="font-semibold text-zinc-100 truncate">
+                        <span className="font-semibold text-ink truncate">
                           {team.p1.name} &amp; {team.p2.name}
                         </span>
                         {team.dupr !== undefined && (
-                          <span className="text-xs font-mono tabular-nums bg-lime-400/12 border border-lime-400/30 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs font-mono tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
                             {team.dupr.toFixed(2)}
                           </span>
                         )}
@@ -446,8 +446,8 @@ export function DraftRosterEditor({
                           }
                           className={`${m3IconButton} p-1.5 ${
                             isSavedPair
-                              ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
-                              : 'text-zinc-500'
+                              ? 'text-accent-icon bg-accent/15 hover:bg-accent/20 hover:text-accent-ink'
+                              : 'text-ink-subtle'
                           }`}
                           title={
                             isSavedPair
@@ -464,7 +464,7 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => setEditingDraftId(team.teamId)}
-                          className={`${m3IconButton} p-1.5 text-zinc-500`}
+                          className={`${m3IconButton} p-1.5 text-ink-subtle`}
                           title="Edit team"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -477,7 +477,7 @@ export function DraftRosterEditor({
                             }
                             onRemoveFixedTeam(team.teamId);
                           }}
-                          className={`${m3IconButton} p-1.5 text-zinc-500 hover:text-rose-400`}
+                          className={`${m3IconButton} p-1.5 text-ink-subtle hover:text-danger-ink`}
                           title="Remove team"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -532,14 +532,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono tabular-nums text-zinc-500 w-5 shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-ink-subtle w-5 shrink-0">
                           {idx + 1}.
                         </span>
-                        <span className="font-semibold text-zinc-100 truncate">
+                        <span className="font-semibold text-ink truncate">
                           {p.name}
                         </span>
                         {p.dupr && (
-                          <span className="text-xs font-mono tabular-nums bg-lime-400/12 border border-lime-400/30 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs font-mono tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
                             {p.dupr.toFixed(2)}
                           </span>
                         )}
@@ -551,8 +551,8 @@ export function DraftRosterEditor({
                             onClick={() => onToggleManualSavePlayer(p)}
                             className={`${m3IconButton} p-1.5 ${
                               isSavedRegular
-                                ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
-                                : 'text-zinc-500'
+                                ? 'text-accent-icon bg-accent/15 hover:bg-accent/20 hover:text-accent-ink'
+                                : 'text-ink-subtle'
                             }`}
                             title={
                               isSavedRegular
@@ -574,7 +574,7 @@ export function DraftRosterEditor({
                           className={`${m3FilterChip} px-2.5 py-1 text-[11px] ${
                             isMe
                               ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                              : 'bg-surface-container text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
+                              : 'bg-surface-container text-ink-tertiary border-outline hover:bg-surface-container-high hover:text-ink-strong'
                           }`}
                           title="Mark as Me to track your lifetime stats"
                         >
@@ -584,7 +584,7 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => setEditingDraftId(p.id)}
-                          className={`${m3IconButton} p-1.5 text-zinc-500`}
+                          className={`${m3IconButton} p-1.5 text-ink-subtle`}
                           title="Edit player"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -597,7 +597,7 @@ export function DraftRosterEditor({
                             }
                             onRemoveRotatingPlayer(p, linkedSaved?.id, isMe);
                           }}
-                          className={`${m3IconButton} p-1.5 text-zinc-500 hover:text-rose-400`}
+                          className={`${m3IconButton} p-1.5 text-ink-subtle hover:text-danger-ink`}
                           title="Remove player"
                         >
                           <Trash2 className="w-4 h-4" />

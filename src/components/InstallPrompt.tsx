@@ -91,11 +91,11 @@ export function InstallPrompt() {
         />
 
         <div className="flex-1">
-          <h2 className="text-sm font-semibold text-white">Install Tandem</h2>
+          <h2 className="text-sm font-semibold text-ink-strong">Install Tandem</h2>
 
           {deferredPrompt ? (
             <>
-              <p className="mt-0.5 text-xs text-zinc-400">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Add Tandem to your home screen for quick full-screen court access.
               </p>
               <button
@@ -108,14 +108,14 @@ export function InstallPrompt() {
               </button>
             </>
           ) : (
-            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+            <p className="mt-1 text-xs leading-relaxed text-ink-tertiary">
               Tap{' '}
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-white">
-                <Share className="h-3 w-3 text-lime-400" /> Share
+              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-ink-strong">
+                <Share className="h-3 w-3 text-accent-icon" /> Share
               </span>{' '}
               in your browser bar, then select{' '}
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-white">
-                <PlusSquare className="h-3 w-3 text-lime-400" /> Add to Home Screen
+              <span className="inline-flex items-center gap-1 rounded-md bg-surface-container-highest px-1.5 py-0.5 font-semibold text-ink-strong">
+                <PlusSquare className="h-3 w-3 text-accent-icon" /> Add to Home Screen
               </span>
               .
             </p>

@@ -59,7 +59,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       const games = s?.games ?? 0;
       return `${games} ${games === 1 ? 'game' : 'games'}`;
     },
-    getValueClass: () => 'text-white',
+    getValueClass: () => 'text-ink-strong',
     getCanvasHexColor: () => '#ffffff',
   },
   {
@@ -71,8 +71,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: (s) => `${s?.wins ?? 0}W of ${s?.games ?? 0}`,
     getValueClass: (s) =>
       (s?.games ?? 0) > 0 && (s?.winPct ?? 0) >= 50
-        ? 'text-lime-400'
-        : 'text-zinc-200',
+        ? 'text-accent-icon'
+        : 'text-ink-secondary',
     getCanvasHexColor: () => '#a3e635',
   },
   {
@@ -87,9 +87,9 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'Total margin',
     getValueClass: (s) => {
       const diff = s?.pointDiff ?? 0;
-      if (diff > 0) return 'text-lime-400';
-      if (diff < 0) return 'text-rose-400';
-      return 'text-zinc-200';
+      if (diff > 0) return 'text-accent-icon';
+      if (diff < 0) return 'text-danger-ink';
+      return 'text-ink-secondary';
     },
     getCanvasHexColor: (s) =>
       (s?.pointDiff ?? 0) > 0
@@ -110,7 +110,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       return n === 1 ? 'Session title' : 'Session titles';
     },
     getValueClass: (s) =>
-      (s?.firstPlaceFinishes ?? 0) > 0 ? 'text-lime-400' : 'text-white',
+      (s?.firstPlaceFinishes ?? 0) > 0 ? 'text-accent-icon' : 'text-ink-strong',
     getCanvasHexColor: (s) =>
       (s?.firstPlaceFinishes ?? 0) > 0 ? '#a3e635' : '#ffffff',
   },
@@ -122,7 +122,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     formatValue: (s) => `${s?.podiumFinishes ?? 0}`,
     getSubLabel: () => 'Top 3 finishes',
     getValueClass: (s) =>
-      (s?.podiumFinishes ?? 0) > 0 ? 'text-lime-300' : 'text-white',
+      (s?.podiumFinishes ?? 0) > 0 ? 'text-accent-ink' : 'text-ink-strong',
     getCanvasHexColor: (s) =>
       (s?.podiumFinishes ?? 0) > 0 ? '#bef264' : '#ffffff',
   },
@@ -133,7 +133,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     pickerLabel: 'Sessions Played',
     formatValue: (s) => `${s?.sessionsCount ?? 0}`,
     getSubLabel: () => 'Events played',
-    getValueClass: () => 'text-white',
+    getValueClass: () => 'text-ink-strong',
     getCanvasHexColor: () => '#ffffff',
   },
   {
@@ -148,9 +148,9 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'Per game',
     getValueClass: (s) => {
       const avg = s?.avgPointDiff ?? 0;
-      if (avg > 0) return 'text-lime-400';
-      if (avg < 0) return 'text-rose-400';
-      return 'text-zinc-200';
+      if (avg > 0) return 'text-accent-icon';
+      if (avg < 0) return 'text-danger-ink';
+      return 'text-ink-secondary';
     },
     getCanvasHexColor: (s) =>
       (s?.avgPointDiff ?? 0) > 0
@@ -175,8 +175,8 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
         : '2-pt games',
     getValueClass: (s) =>
       s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
-        ? 'text-lime-400'
-        : 'text-zinc-500',
+        ? 'text-accent-icon'
+        : 'text-ink-subtle',
     getCanvasHexColor: (s) =>
       s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
         ? '#a3e635'
@@ -191,7 +191,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       (s?.currentStreak ?? 0) > 0 ? `${s!.currentStreak}W` : '0',
     getSubLabel: () => 'Active run',
     getValueClass: (s) =>
-      (s?.currentStreak ?? 0) > 0 ? 'text-lime-400' : 'text-zinc-300',
+      (s?.currentStreak ?? 0) > 0 ? 'text-accent-icon' : 'text-ink-tertiary',
     getCanvasHexColor: (s) =>
       (s?.currentStreak ?? 0) > 0 ? '#a3e635' : '#d4d4d8',
   },
@@ -204,7 +204,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       (s?.bestStreak ?? 0) > 0 ? `${s!.bestStreak}W` : '0',
     getSubLabel: () => 'All-time run',
     getValueClass: (s) =>
-      (s?.bestStreak ?? 0) > 0 ? 'text-lime-300' : 'text-zinc-300',
+      (s?.bestStreak ?? 0) > 0 ? 'text-accent-ink' : 'text-ink-tertiary',
     getCanvasHexColor: (s) =>
       (s?.bestStreak ?? 0) > 0 ? '#bef264' : '#d4d4d8',
   },
@@ -215,7 +215,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     pickerLabel: 'Total Points Scored',
     formatValue: (s) => `${s?.pointsFor ?? 0}`,
     getSubLabel: () => 'Career points',
-    getValueClass: () => 'text-zinc-100',
+    getValueClass: () => 'text-ink',
     getCanvasHexColor: () => '#f4f4f5',
     isMono: true,
   },
