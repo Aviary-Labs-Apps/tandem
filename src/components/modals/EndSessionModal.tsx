@@ -45,28 +45,28 @@ export function EndSessionModal({
       <ModalHeader
         title="End Round Robin?"
         subtitle="Finalize standings and lock scores for all players"
-        icon={<Flag className="w-4 h-4 text-lime-400" />}
+        icon={<Flag className="w-4 h-4 text-accent-icon" />}
         onClose={onClose}
       />
 
       <div className="grid grid-cols-2 gap-2.5">
         <div className={`${m3NestedSurface} p-3`}>
           <p className={m3SectionLabel}>Rounds Played</p>
-          <p className="text-xl font-bold tabular-nums text-white mt-0.5">
+          <p className="text-xl font-bold tabular-nums text-ink-strong mt-0.5">
             {session.rounds.length}
           </p>
         </div>
         <div className={`${m3NestedSurface} p-3`}>
           <p className={m3SectionLabel}>Finalized Games</p>
-          <p className="text-xl font-bold tabular-nums text-lime-400 mt-0.5">
+          <p className="text-xl font-bold tabular-nums text-accent-ink mt-0.5">
             {totalFinalGames}
           </p>
         </div>
       </div>
 
       {unfinishedInLatestRound > 0 && latestRound ? (
-        <div className="p-3.5 rounded-xl bg-amber-400/10 border border-amber-400/30 text-xs text-amber-200 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-xl bg-warning/10 border border-warning/30 text-xs text-warning-ink-soft flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
           <span>
             {unfinishedInLatestRound}{' '}
             {unfinishedInLatestRound === 1 ? 'court' : 'courts'} in Round{' '}
@@ -77,8 +77,8 @@ export function EndSessionModal({
           </span>
         </div>
       ) : (
-        <div className={`${m3NestedSurface} p-3.5 text-xs text-zinc-300 flex items-start gap-2.5`}>
-          <Trophy className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+        <div className={`${m3NestedSurface} p-3.5 text-xs text-ink-tertiary flex items-start gap-2.5`}>
+          <Trophy className="w-4 h-4 text-accent-icon shrink-0 mt-0.5" />
           <span>
             All scores in Round {latestRound?.roundNumber ?? session.rounds.length}{' '}
             are final. Ending will lock the session and open the final

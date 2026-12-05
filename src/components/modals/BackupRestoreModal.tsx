@@ -97,7 +97,7 @@ export function BackupRestoreModal({
       <ModalHeader
         title="Restore Local Backup"
         subtitle="Import saved players, templates, career stats, and recent rooms."
-        icon={<Database className="w-4 h-4 text-lime-400" />}
+        icon={<Database className="w-4 h-4 text-accent-icon" />}
         onClose={handleClose}
       />
 
@@ -129,21 +129,21 @@ export function BackupRestoreModal({
         }}
         className={`p-5 rounded-xl border border-dashed text-center space-y-2 transition-colors cursor-pointer ${
           isDragging
-            ? 'border-lime-400 bg-lime-400/12'
-            : 'border-outline bg-surface-container-low hover:border-lime-400/45 hover:bg-surface-container'
+            ? 'border-accent bg-accent/12'
+            : 'border-outline bg-surface-container-low hover:border-accent/45 hover:bg-surface-container'
         }`}
       >
         <div className="w-10 h-10 rounded-full bg-surface-container-high border border-outline-variant flex items-center justify-center mx-auto">
           {selectedFileName ? (
-            <FileJson className="w-5 h-5 text-lime-400" />
+            <FileJson className="w-5 h-5 text-accent-icon" />
           ) : (
-            <Upload className="w-4 h-4 text-zinc-300" />
+            <Upload className="w-4 h-4 text-ink-tertiary" />
           )}
         </div>
-        <div className="text-xs font-semibold text-zinc-200 truncate px-2">
+        <div className="text-xs font-semibold text-ink-secondary truncate px-2">
           {selectedFileName || 'Choose a tandem-backup.json file'}
         </div>
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-[11px] text-ink-muted">
           {selectedFileName
             ? 'Click to select a different backup file'
             : 'Tap to browse or drag & drop your exported JSON'}
@@ -152,8 +152,8 @@ export function BackupRestoreModal({
 
       {/* Validation Error */}
       {parseResult && !parseResult.ok && (
-        <div className="p-3.5 rounded-xl bg-rose-500/12 border border-rose-500/35 flex items-start gap-2.5 text-xs text-rose-300">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+        <div className="p-3.5 rounded-xl bg-danger/12 border border-danger/35 flex items-start gap-2.5 text-xs text-danger-ink">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-danger-ink" />
           <span>{parseResult.error}</span>
         </div>
       )}
@@ -162,8 +162,8 @@ export function BackupRestoreModal({
       {parseResult && parseResult.ok && (
         <div className="space-y-3">
           <div className={`${m3NestedSurface} p-3.5 space-y-2`}>
-            <div className="flex items-center justify-between text-[11px] text-zinc-400">
-              <span className={`${m3SectionLabel} text-lime-300`}>
+            <div className="flex items-center justify-between text-[11px] text-ink-muted">
+              <span className={`${m3SectionLabel} text-accent-ink`}>
                 Backup Contents
               </span>
               {formattedExportDate && (
@@ -173,18 +173,18 @@ export function BackupRestoreModal({
 
             <div className="grid grid-cols-2 gap-2 text-xs pt-0.5">
               <div className="px-2.5 py-2 rounded-lg bg-surface-container border border-outline-variant">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                <div className="text-[10px] uppercase tracking-wider text-ink-muted">
                   Me Profile
                 </div>
-                <div className="font-semibold text-zinc-100 truncate">
+                <div className="font-semibold text-ink truncate">
                   {parseResult.summary.meName || 'None'}
                 </div>
               </div>
               <div className="px-2.5 py-2 rounded-lg bg-surface-container border border-outline-variant">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                <div className="text-[10px] uppercase tracking-wider text-ink-muted">
                   Saved Roster
                 </div>
-                <div className="font-semibold tabular-nums text-zinc-100">
+                <div className="font-semibold tabular-nums text-ink">
                   {parseResult.summary.savedPlayersCount} player
                   {parseResult.summary.savedPlayersCount === 1 ? '' : 's'}
                   {parseResult.summary.savedPairsCount > 0 &&
@@ -194,18 +194,18 @@ export function BackupRestoreModal({
                 </div>
               </div>
               <div className="px-2.5 py-2 rounded-lg bg-surface-container border border-outline-variant">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                <div className="text-[10px] uppercase tracking-wider text-ink-muted">
                   Career Sessions
                 </div>
-                <div className="font-semibold tabular-nums text-zinc-100">
+                <div className="font-semibold tabular-nums text-ink">
                   {parseResult.summary.trackedSessionsCount}
                 </div>
               </div>
               <div className="px-2.5 py-2 rounded-lg bg-surface-container border border-outline-variant">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                <div className="text-[10px] uppercase tracking-wider text-ink-muted">
                   Templates &amp; Rooms
                 </div>
-                <div className="font-semibold tabular-nums text-zinc-100">
+                <div className="font-semibold tabular-nums text-ink">
                   {parseResult.summary.savedTemplatesCount} template
                   {parseResult.summary.savedTemplatesCount === 1 ? '' : 's'} •{' '}
                   {parseResult.summary.recentSessionsCount} room
@@ -247,13 +247,13 @@ export function BackupRestoreModal({
               className="w-full p-3.5 rounded-xl bg-surface-container-low hover:bg-surface-container-highest border border-outline text-left flex items-center gap-3 transition-colors cursor-pointer"
             >
               <div className="w-8 h-8 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center shrink-0">
-                <RefreshCw className="w-3.5 h-3.5 text-zinc-300" />
+                <RefreshCw className="w-3.5 h-3.5 text-ink-tertiary" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-zinc-100">
+                <div className="text-xs font-bold text-ink">
                   Replace All Local Data
                 </div>
-                <div className="text-[11px] text-zinc-400">
+                <div className="text-[11px] text-ink-muted">
                   Overwrite this browser&apos;s roster, templates &amp; stats
                   with the backup file.
                 </div>

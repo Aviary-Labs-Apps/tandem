@@ -27,15 +27,15 @@ export function SwitchMeModal({
         <>
           <ModalHeader
             title={'Switch "Me" Player'}
-            icon={<User className="w-4 h-4 text-lime-400" />}
+            icon={<User className="w-4 h-4 text-accent-icon" />}
             subtitle={
               <>
                 Replace{' '}
-                <span className="text-zinc-200 font-semibold">
+                <span className="text-ink-secondary font-semibold">
                   {currentMeName}
                 </span>{' '}
                 with{' '}
-                <span className="text-lime-300 font-semibold">
+                <span className="text-accent-ink font-semibold">
                   {incomingPlayer.name}
                 </span>
               </>
@@ -43,9 +43,9 @@ export function SwitchMeModal({
             onClose={onClose}
           />
 
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+          <p className="text-xs sm:text-sm text-ink-tertiary leading-relaxed">
             You already have{' '}
-            <span className="font-semibold text-white">{currentMeName}</span>{' '}
+            <span className="font-semibold text-ink-strong">{currentMeName}</span>{' '}
             set as &ldquo;Me&rdquo;. What would you like to do with their
             profile?
           </p>
@@ -54,18 +54,18 @@ export function SwitchMeModal({
             <button
               type="button"
               onClick={onSwapToRoster}
-              className="w-full py-3 px-4 rounded-xl bg-lime-400/12 hover:bg-lime-400/20 border border-lime-400/35 text-lime-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-accent/12 hover:bg-accent/20 border border-accent/35 text-accent-ink text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <ArrowLeftRight className="w-4 h-4 text-lime-400 shrink-0" />
+              <ArrowLeftRight className="w-4 h-4 text-accent-icon shrink-0" />
               <span>Swap Players (Move {currentMeName} to Roster)</span>
             </button>
 
             <button
               type="button"
               onClick={onReplaceAndDelete}
-              className="w-full py-3 px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/35 text-rose-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-danger/12 hover:bg-danger/20 border border-danger/35 text-danger-ink text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+              <Trash2 className="w-4 h-4 text-danger-ink shrink-0" />
               <span>Replace &amp; Delete {currentMeName}</span>
             </button>
 

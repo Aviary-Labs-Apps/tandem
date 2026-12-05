@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { LeaderboardRow, Player, TournamentSession } from '../../types';
+import { useThemeContext } from '../../context/ThemeContext';
 import { renderResultsCardBlob } from '../../utils/resultsCardCanvas';
 import { m3NestedSurface } from '../ui/surfaces';
 import { ModalHeader, ModalShell } from './ModalShell';
@@ -23,6 +24,7 @@ export function ShareResultsModal({
   activeSessionMeId,
   onClose,
 }: ShareResultsModalProps) {
+  const { theme } = useThemeContext();
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -37,7 +39,13 @@ export function ShareResultsModal({
     setGenerating(true);
     setError(null);
 
-    renderResultsCardBlob(session, leaderboard, playerLookup, activeSessionMeId)
+    renderResultsCardBlob(
+      session,
+      leaderboard,
+      playerLookup,
+      activeSessionMeId,
+      theme
+    )
       .then((blob) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
@@ -60,7 +68,7 @@ export function ShareResultsModal({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [isOpen, session, leaderboard, playerLookup, activeSessionMeId]);
+  }, [isOpen, session, leaderboard, playerLookup, activeSessionMeId, theme]);
 
   const fileName = `${session.title
     .toLowerCase()
@@ -71,18 +79,18 @@ export function ShareResultsModal({
     <ModalShell isOpen={isOpen} onClose={onClose} size="md">
       <ModalHeader
         title="Share Results Card"
-        icon={<Trophy className="w-4 h-4 text-lime-400" />}
+        icon={<Trophy className="w-4 h-4 text-accent-icon" />}
         onClose={onClose}
       />
 
       {/* Card Preview Surface */}
       <div className={`${m3NestedSurface} p-2.5 flex items-center justify-center min-h-[280px]`}>
         {generating ? (
-          <div className="text-xs text-zinc-400 py-16">
+          <div className="text-xs text-ink-muted py-16">
             Rendering podium card...
           </div>
         ) : error ? (
-          <div className="text-xs text-rose-300 py-16 text-center px-4">
+          <div className="text-xs text-danger-ink py-16 text-center px-4">
             {error}
           </div>
         ) : previewUrl ? (

@@ -4,6 +4,7 @@ import { Check, Trophy } from 'lucide-react';
 import { CareerStatKey, MeProfile } from '../../types';
 import { LifetimeStats } from '../../constants/careerStats';
 import { transitionMaterialStandard } from '../../constants/ui';
+import { useThemeContext } from '../../context/ThemeContext';
 import {
   CareerShareMode,
   renderCareerStatsCardBlob,
@@ -32,6 +33,7 @@ export function ShareCareerStatsModal({
   highlightedStats,
   onClose,
 }: ShareCareerStatsModalProps) {
+  const { theme } = useThemeContext();
   const hasHighlighted = highlightedStats.length > 0;
   const [shareMode, setShareMode] = useState<CareerShareMode>(
     hasHighlighted ? 'highlighted' : 'all'
@@ -71,7 +73,8 @@ export function ShareCareerStatsModal({
         meProfile,
         stats,
         highlightedStats,
-        mode
+        mode,
+        theme
       );
       if (cancelled) return;
       const url = URL.createObjectURL(blob);
@@ -106,7 +109,7 @@ export function ShareCareerStatsModal({
       cancelled = true;
       createdUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [isOpen, meProfile, stats, highlightedStats]);
+  }, [isOpen, meProfile, stats, highlightedStats, theme]);
 
   const activePreview = previews[shareMode] ?? null;
   const fallbackMode: CareerShareMode =
@@ -139,7 +142,7 @@ export function ShareCareerStatsModal({
       <ModalHeader
         title="Share Career Stats"
         subtitle="Choose highlighted or full breakdown"
-        icon={<Trophy className="w-4 h-4 text-lime-400" />}
+        icon={<Trophy className="w-4 h-4 text-accent-icon" />}
         onClose={onClose}
       />
 
@@ -155,10 +158,10 @@ export function ShareCareerStatsModal({
           onClick={() => handleSelectMode('highlighted')}
           className={`py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
             !hasHighlighted
-              ? 'text-zinc-600 cursor-not-allowed'
+              ? 'text-ink-faint cursor-not-allowed'
               : isSelectedHighlighted
-              ? 'bg-lime-400/15 text-lime-300 cursor-pointer'
-              : 'text-zinc-400 hover:bg-surface-container-highest hover:text-zinc-200 cursor-pointer'
+              ? 'bg-accent/15 text-accent-ink cursor-pointer'
+              : 'text-ink-muted hover:bg-surface-container-highest hover:text-ink-secondary cursor-pointer'
           }`}
         >
           {isSelectedHighlighted && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -170,8 +173,8 @@ export function ShareCareerStatsModal({
           onClick={() => handleSelectMode('all')}
           className={`py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
             !isSelectedHighlighted
-              ? 'bg-lime-400/15 text-lime-300'
-              : 'text-zinc-400 hover:bg-surface-container-highest hover:text-zinc-200'
+              ? 'bg-accent/15 text-accent-ink'
+              : 'text-ink-muted hover:bg-surface-container-highest hover:text-ink-secondary'
           }`}
         >
           {!isSelectedHighlighted && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -184,7 +187,7 @@ export function ShareCareerStatsModal({
         <AnimatePresence mode="wait" initial={false}>
           {displayedPreview && displayedMode ? (
             <motion.img
-              key={displayedMode}
+              key={`${theme}-${displayedMode}`}
               src={displayedPreview.url}
               alt={`${meProfile.name} career stats card`}
               initial={{ opacity: 0 }}
@@ -200,7 +203,7 @@ export function ShareCareerStatsModal({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="text-xs text-zinc-400 py-16"
+              className="text-xs text-ink-muted py-16"
             >
               Rendering career card...
             </motion.div>
@@ -211,7 +214,7 @@ export function ShareCareerStatsModal({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="text-xs text-rose-300 py-16 text-center px-4"
+              className="text-xs text-danger-ink py-16 text-center px-4"
             >
               {error}
             </motion.div>

@@ -38,11 +38,11 @@ export function ScoreOverrideModal({
           <ModalHeader
             eyebrow={`Court ${pendingOverride.courtDisplay} • Manual Override`}
             title={`Finalize ${pendingOverride.scoreA}-${pendingOverride.scoreB} Score?`}
-            icon={<ShieldCheck className="w-5 h-5 text-lime-400" />}
+            icon={<ShieldCheck className="w-5 h-5 text-accent-icon" />}
             subtitle={
               <>
                 This bypasses the{' '}
-                <span className="text-zinc-200 font-semibold">{ruleShortLabel}</span> rule and
+                <span className="text-ink-secondary font-semibold">{ruleShortLabel}</span> rule and
                 counts this match as official in the leaderboard standings.
               </>
             }
@@ -53,8 +53,8 @@ export function ScoreOverrideModal({
               <span
                 className={`truncate ${
                   pendingOverride.scoreA > pendingOverride.scoreB
-                    ? 'font-bold text-white'
-                    : 'text-zinc-400'
+                    ? 'font-bold text-ink-strong'
+                    : 'text-ink-muted'
                 }`}
               >
                 {pendingOverride.teamANames}
@@ -62,8 +62,8 @@ export function ScoreOverrideModal({
               <span
                 className={`font-mono tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
                   pendingOverride.scoreA > pendingOverride.scoreB
-                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                    : 'text-zinc-400'
+                    ? 'bg-accent/15 text-accent-ink border border-accent/30'
+                    : 'text-ink-muted'
                 }`}
               >
                 {pendingOverride.scoreA}
@@ -73,8 +73,8 @@ export function ScoreOverrideModal({
               <span
                 className={`truncate ${
                   pendingOverride.scoreB > pendingOverride.scoreA
-                    ? 'font-bold text-white'
-                    : 'text-zinc-400'
+                    ? 'font-bold text-ink-strong'
+                    : 'text-ink-muted'
                 }`}
               >
                 {pendingOverride.teamBNames}
@@ -82,8 +82,8 @@ export function ScoreOverrideModal({
               <span
                 className={`font-mono tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
                   pendingOverride.scoreB > pendingOverride.scoreA
-                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                    : 'text-zinc-400'
+                    ? 'bg-accent/15 text-accent-ink border border-accent/30'
+                    : 'text-ink-muted'
                 }`}
               >
                 {pendingOverride.scoreB}

@@ -1,4 +1,6 @@
 import { CareerStatKey } from '../types';
+import type { AppTheme } from '../context/ThemeContext';
+import { getCanvasTheme } from './ui';
 
 export interface LifetimeStats {
   wins: number;
@@ -44,7 +46,7 @@ export interface StatDisplayMeta {
   formatValue: (stats: LifetimeStats | null) => string;
   getSubLabel?: (stats: LifetimeStats | null) => string | undefined;
   getValueClass: (stats: LifetimeStats | null) => string;
-  getCanvasHexColor: (stats: LifetimeStats | null) => string;
+  getCanvasHexColor: (stats: LifetimeStats | null, theme?: AppTheme) => string;
   isMono?: boolean;
 }
 
@@ -60,7 +62,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       return `${games} ${games === 1 ? 'game' : 'games'}`;
     },
     getValueClass: () => 'text-ink-strong',
-    getCanvasHexColor: () => '#ffffff',
+    getCanvasHexColor: (_s, theme = 'dark') => getCanvasTheme(theme).textStrong,
   },
   {
     key: 'winPct',
@@ -73,7 +75,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       (s?.games ?? 0) > 0 && (s?.winPct ?? 0) >= 50
         ? 'text-accent-icon'
         : 'text-ink-secondary',
-    getCanvasHexColor: () => '#a3e635',
+    getCanvasHexColor: (_s, theme = 'dark') => getCanvasTheme(theme).primary,
   },
   {
     key: 'pointDiff',
@@ -91,12 +93,14 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       if (diff < 0) return 'text-danger-ink';
       return 'text-ink-secondary';
     },
-    getCanvasHexColor: (s) =>
-      (s?.pointDiff ?? 0) > 0
-        ? '#a3e635'
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.pointDiff ?? 0) > 0
+        ? palette.primary
         : (s?.pointDiff ?? 0) < 0
-        ? '#fda4af'
-        : '#f4f4f5',
+        ? palette.danger
+        : palette.textPrimary;
+    },
     isMono: true,
   },
   {
@@ -111,8 +115,12 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     },
     getValueClass: (s) =>
       (s?.firstPlaceFinishes ?? 0) > 0 ? 'text-accent-icon' : 'text-ink-strong',
-    getCanvasHexColor: (s) =>
-      (s?.firstPlaceFinishes ?? 0) > 0 ? '#a3e635' : '#ffffff',
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.firstPlaceFinishes ?? 0) > 0
+        ? palette.primary
+        : palette.textStrong;
+    },
   },
   {
     key: 'podiums',
@@ -123,8 +131,12 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'Top 3 finishes',
     getValueClass: (s) =>
       (s?.podiumFinishes ?? 0) > 0 ? 'text-accent-ink' : 'text-ink-strong',
-    getCanvasHexColor: (s) =>
-      (s?.podiumFinishes ?? 0) > 0 ? '#bef264' : '#ffffff',
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.podiumFinishes ?? 0) > 0
+        ? palette.primaryInkSoft
+        : palette.textStrong;
+    },
   },
   {
     key: 'sessions',
@@ -134,7 +146,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     formatValue: (s) => `${s?.sessionsCount ?? 0}`,
     getSubLabel: () => 'Events played',
     getValueClass: () => 'text-ink-strong',
-    getCanvasHexColor: () => '#ffffff',
+    getCanvasHexColor: (_s, theme = 'dark') => getCanvasTheme(theme).textStrong,
   },
   {
     key: 'avgPointDiff',
@@ -152,12 +164,14 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       if (avg < 0) return 'text-danger-ink';
       return 'text-ink-secondary';
     },
-    getCanvasHexColor: (s) =>
-      (s?.avgPointDiff ?? 0) > 0
-        ? '#a3e635'
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.avgPointDiff ?? 0) > 0
+        ? palette.primary
         : (s?.avgPointDiff ?? 0) < 0
-        ? '#fda4af'
-        : '#f4f4f5',
+        ? palette.danger
+        : palette.textPrimary;
+    },
     isMono: true,
   },
   {
@@ -177,10 +191,12 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
       s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
         ? 'text-accent-icon'
         : 'text-ink-subtle',
-    getCanvasHexColor: (s) =>
-      s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
-        ? '#a3e635'
-        : '#71717a',
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return s?.clutchWinPct !== null && s?.clutchWinPct !== undefined
+        ? palette.primary
+        : palette.textMuted;
+    },
   },
   {
     key: 'currentStreak',
@@ -192,8 +208,12 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'Active run',
     getValueClass: (s) =>
       (s?.currentStreak ?? 0) > 0 ? 'text-accent-icon' : 'text-ink-tertiary',
-    getCanvasHexColor: (s) =>
-      (s?.currentStreak ?? 0) > 0 ? '#a3e635' : '#d4d4d8',
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.currentStreak ?? 0) > 0
+        ? palette.primary
+        : palette.textStatSoft;
+    },
   },
   {
     key: 'bestStreak',
@@ -205,8 +225,12 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'All-time run',
     getValueClass: (s) =>
       (s?.bestStreak ?? 0) > 0 ? 'text-accent-ink' : 'text-ink-tertiary',
-    getCanvasHexColor: (s) =>
-      (s?.bestStreak ?? 0) > 0 ? '#bef264' : '#d4d4d8',
+    getCanvasHexColor: (s, theme = 'dark') => {
+      const palette = getCanvasTheme(theme);
+      return (s?.bestStreak ?? 0) > 0
+        ? palette.primaryInkSoft
+        : palette.textStatSoft;
+    },
   },
   {
     key: 'pointsFor',
@@ -216,7 +240,7 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     formatValue: (s) => `${s?.pointsFor ?? 0}`,
     getSubLabel: () => 'Career points',
     getValueClass: () => 'text-ink',
-    getCanvasHexColor: () => '#f4f4f5',
+    getCanvasHexColor: (_s, theme = 'dark') => getCanvasTheme(theme).textPrimary,
     isMono: true,
   },
 ];

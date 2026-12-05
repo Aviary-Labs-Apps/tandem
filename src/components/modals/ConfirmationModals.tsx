@@ -41,13 +41,13 @@ export function MeRemovalModal() {
         <>
           <ModalHeader
             title={`Remove "${pendingMeRemoval.playerName}" as Me?`}
-            icon={<AlertTriangle className="w-5 h-5 text-amber-300" />}
+            icon={<AlertTriangle className="w-5 h-5 text-warning-ink" />}
             subtitle={
               <>
                 This player is currently marked as{' '}
-                <span className="font-semibold text-lime-300">Me</span>. Removing them will
+                <span className="font-semibold text-accent-ink">Me</span>. Removing them will
                 also remove your{' '}
-                <span className="font-semibold text-white">career stats section</span> from
+                <span className="font-semibold text-ink-strong">career stats section</span> from
                 the home screen.
               </>
             }
@@ -64,7 +64,7 @@ export function MeRemovalModal() {
             <button
               type="button"
               onClick={() => executeConfirmedMeRemoval(pendingMeRemoval)}
-              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
               Confirm &amp; Remove
             </button>
@@ -96,7 +96,7 @@ export function UnmarkMeModal() {
             subtitle={
               <>
                 This will clear the career stats card on your home screen. Choose whether to keep{' '}
-                <span className="font-semibold text-zinc-200">
+                <span className="font-semibold text-ink-secondary">
                   {resolvedMeProfile.name}
                 </span>{' '}
                 on your saved roster or delete them completely.
@@ -109,16 +109,16 @@ export function UnmarkMeModal() {
             <button
               type="button"
               onClick={handleUnmarkMeToRoster}
-              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-outline bg-surface-container-low hover:border-lime-400/50 hover:bg-surface-container-highest text-left transition-colors cursor-pointer"
+              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-outline bg-surface-container-low hover:border-accent/50 hover:bg-surface-container-highest text-left transition-colors cursor-pointer"
             >
-              <div className="mt-0.5 p-2 rounded-lg bg-lime-400/15 border border-lime-400/30 text-lime-400 shrink-0">
+              <div className="mt-0.5 p-2 rounded-lg bg-accent/15 border border-accent/30 text-accent-icon shrink-0">
                 <Users className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-sm font-semibold text-white">
+                <div className="text-sm font-semibold text-ink-strong">
                   Unmark &amp; Move to Roster
                 </div>
-                <div className="mt-0.5 text-xs text-zinc-400 leading-relaxed">
+                <div className="mt-0.5 text-xs text-ink-muted leading-relaxed">
                   Removes &ldquo;Me&rdquo; tracking and keeps{' '}
                   {resolvedMeProfile.name} in your saved roster.
                 </div>
@@ -128,16 +128,16 @@ export function UnmarkMeModal() {
             <button
               type="button"
               onClick={handleRemoveMeCompletely}
-              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] hover:border-rose-500/55 hover:bg-rose-500/[0.15] text-left transition-colors cursor-pointer"
+              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-danger/35 bg-danger/10 hover:border-danger/55 hover:bg-danger/15 text-left transition-colors cursor-pointer"
             >
-              <div className="mt-0.5 p-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-400 shrink-0">
+              <div className="mt-0.5 p-2 rounded-lg bg-danger/15 border border-danger/30 text-danger-ink shrink-0">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-sm font-semibold text-rose-300">
+                <div className="text-sm font-semibold text-danger-ink">
                   Remove Player Entirely
                 </div>
-                <div className="mt-0.5 text-xs text-rose-300/75 leading-relaxed">
+                <div className="mt-0.5 text-xs text-danger-ink/85 leading-relaxed">
                   Unmarks &ldquo;Me&rdquo; and permanently removes{' '}
                   {resolvedMeProfile.name} from your saved roster.
                 </div>
@@ -177,13 +177,13 @@ export function SessionRemovalModal({
         <>
           <ModalHeader
             title={`Remove ${pendingRemoval.displayName}?`}
-            icon={<AlertTriangle className="w-5 h-5 text-amber-300" />}
+            icon={<AlertTriangle className="w-5 h-5 text-warning-ink" />}
             subtitle={
               pendingRemoval.hasScoredMatches ? (
                 <>
                   Completed match scores stay on record so opponents&apos; standings remain
                   accurate, while{' '}
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-ink-strong">
                     {pendingRemoval.displayName}
                   </span>{' '}
                   is removed from the leaderboard and future rounds.
@@ -191,7 +191,7 @@ export function SessionRemovalModal({
               ) : (
                 <>
                   This will remove{' '}
-                  <span className="font-semibold text-white">
+                  <span className="font-semibold text-ink-strong">
                     {pendingRemoval.displayName}
                   </span>{' '}
                   from the session and update any unplayed matchups.
@@ -212,7 +212,7 @@ export function SessionRemovalModal({
               <button
                 type="button"
                 onClick={onMarkResting}
-                className={`${m3ButtonOutlined} flex-1 py-2.5 px-4 rounded-full text-xs text-zinc-100`}
+                className={`${m3ButtonOutlined} flex-1 py-2.5 px-4 rounded-full text-xs text-ink`}
               >
                 Mark Resting
               </button>
@@ -220,7 +220,7 @@ export function SessionRemovalModal({
             <button
               type="button"
               onClick={onConfirmRemove}
-              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs font-bold transition-colors cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-full text-xs font-bold transition-colors cursor-pointer"
             >
               Remove
             </button>

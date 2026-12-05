@@ -37,13 +37,13 @@ export function ShareSessionModal({
         onClose={onClose}
       />
 
-      <div className="flex justify-center p-5 bg-white rounded-2xl mx-auto w-fit">
+      <div className="flex justify-center p-5 bg-white border border-outline-variant rounded-2xl mx-auto w-fit">
         <QRCodeSVG value={shareUrl} size={164} />
       </div>
 
       <div className="text-center">
         <div className={m3SectionLabel}>Room Code</div>
-        <div className="text-3xl font-mono tabular-nums font-bold tracking-[0.2em] text-lime-400 mt-1">
+        <div className="text-3xl font-mono tabular-nums font-bold tracking-[0.2em] text-accent-ink mt-1">
           {sessionCode}
         </div>
       </div>

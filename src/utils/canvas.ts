@@ -1,3 +1,7 @@
+import type { AppTheme } from '../context/ThemeContext';
+import { buildTandemLogoDataUri } from '../constants/logo';
+import { getCanvasTheme } from '../constants/ui';
+
 /**
  * Draws a rounded rectangle path onto a 2D canvas context, falling back to quadratic curves
  * when `ctx.roundRect` is unavailable.
@@ -50,7 +54,9 @@ export function fitTextWithEllipsis(
 export function loadLogoImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -63,9 +69,10 @@ export function loadLogoImage(src: string): Promise<HTMLImageElement | null> {
 export async function drawTandemLogoHeader(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
-  fontStack: string
+  fontStack: string,
+  theme: AppTheme = 'dark'
 ): Promise<void> {
-  const logoImg = await loadLogoImage('/tandem-text-logo.svg');
+  const logoImg = await loadLogoImage(buildTandemLogoDataUri(theme));
   if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
     const targetH = 44;
     const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
@@ -79,7 +86,7 @@ export async function drawTandemLogoHeader(
       drawH
     );
   } else {
-    ctx.fillStyle = '#fafafa';
+    ctx.fillStyle = getCanvasTheme(theme).textPrimary;
     ctx.font = `600 34px ${fontStack}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

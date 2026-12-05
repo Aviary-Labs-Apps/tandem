@@ -1,11 +1,12 @@
 import { CareerStatKey, MeProfile } from '../types';
+import type { AppTheme } from '../context/ThemeContext';
 import {
   ALL_CAREER_STATS,
   LifetimeStats,
   STAT_META_MAP,
   StatDisplayMeta,
 } from '../constants/careerStats';
-import { CANVAS_THEME } from '../constants/ui';
+import { getCanvasTheme } from '../constants/ui';
 import { DEFAULT_HIGHLIGHTED_STATS } from './parsers';
 import {
   canvasToPngBlob,
@@ -20,7 +21,8 @@ export async function renderCareerStatsCardBlob(
   meProfile: MeProfile,
   stats: LifetimeStats | null,
   highlightedStats: CareerStatKey[],
-  mode: CareerShareMode
+  mode: CareerShareMode,
+  theme: AppTheme = 'dark'
 ): Promise<Blob> {
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
@@ -37,30 +39,31 @@ export async function renderCareerStatsCardBlob(
     throw new Error('Canvas 2D context unavailable.');
   }
 
-  const fontStack = CANVAS_THEME.fontSans;
-  const monoStack = CANVAS_THEME.fontMono;
+  const palette = getCanvasTheme(theme);
+  const fontStack = palette.fontSans;
+  const monoStack = palette.fontMono;
 
-  // 1. Flat Material dark surface background & crisp outer card border
-  ctx.fillStyle = CANVAS_THEME.surface;
+  // 1. Flat Material surface background & crisp outer card border
+  ctx.fillStyle = palette.surface;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   drawRoundedRect(ctx, 36, 36, WIDTH - 72, HEIGHT - 72, 24);
-  ctx.strokeStyle = CANVAS_THEME.outlineVariant;
+  ctx.strokeStyle = palette.outlineVariant;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // 2. Top Tandem Logo Header
-  await drawTandemLogoHeader(ctx, WIDTH, fontStack);
+  await drawTandemLogoHeader(ctx, WIDTH, fontStack, theme);
 
   // 3. Eyebrow Label + Player Name + Metadata Container
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.fillStyle = CANVAS_THEME.primary;
+  ctx.fillStyle = palette.primary;
   ctx.font = `700 17px ${fontStack}`;
   ctx.fillText('CAREER STATS', WIDTH / 2, 162);
 
-  ctx.fillStyle = CANVAS_THEME.textPrimary;
+  ctx.fillStyle = palette.textPrimary;
   ctx.font = `700 50px ${fontStack}`;
   const cleanName = fitTextWithEllipsis(ctx, meProfile.name, WIDTH - 160);
   ctx.fillText(cleanName, WIDTH / 2, 214);
@@ -85,13 +88,13 @@ export async function renderCareerStatsCardBlob(
   const metaPillY = 262;
 
   drawRoundedRect(ctx, metaPillX, metaPillY, metaPillW, metaPillH, 12);
-  ctx.fillStyle = CANVAS_THEME.surfaceContainer;
+  ctx.fillStyle = palette.surfaceContainer;
   ctx.fill();
-  ctx.strokeStyle = CANVAS_THEME.outlineVariant;
+  ctx.strokeStyle = palette.outlineVariant;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = CANVAS_THEME.textSecondary;
+  ctx.fillStyle = palette.textSecondary;
   ctx.fillText(
     fitTextWithEllipsis(ctx, metaText, metaPillW - 32),
     WIDTH / 2,
@@ -123,11 +126,11 @@ export async function renderCareerStatsCardBlob(
 
       // Solid Material surface container
       drawRoundedRect(ctx, x, cardY, cardW, cardH, 20);
-      ctx.fillStyle = CANVAS_THEME.surfaceContainer;
+      ctx.fillStyle = palette.surfaceContainer;
       ctx.fill();
 
       drawRoundedRect(ctx, x, cardY, cardW, cardH, 20);
-      ctx.strokeStyle = CANVAS_THEME.primaryBorder;
+      ctx.strokeStyle = palette.primaryBorder;
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -142,12 +145,12 @@ export async function renderCareerStatsCardBlob(
         pillBarH,
         2
       );
-      ctx.fillStyle = CANVAS_THEME.primary;
+      ctx.fillStyle = palette.primary;
       ctx.fill();
 
       // Stat Label
       ctx.textAlign = 'center';
-      ctx.fillStyle = CANVAS_THEME.textSecondary;
+      ctx.fillStyle = palette.textSecondary;
       ctx.font = `700 19px ${fontStack}`;
       ctx.fillText(meta.label.toUpperCase(), cx, cardY + 92);
 
@@ -161,7 +164,7 @@ export async function renderCareerStatsCardBlob(
           : valueText.length >= 6
           ? 56
           : 68;
-      ctx.fillStyle = meta.getCanvasHexColor(stats);
+      ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
       ctx.font = `700 ${baseValueSize}px ${
         meta.isMono ? monoStack : fontStack
       }`;
@@ -174,7 +177,7 @@ export async function renderCareerStatsCardBlob(
       // Sub-label caption
       const subLabel = meta.getSubLabel?.(stats);
       if (subLabel) {
-        ctx.fillStyle = CANVAS_THEME.textMuted;
+        ctx.fillStyle = palette.textMuted;
         ctx.font = `600 18px ${fontStack}`;
         ctx.fillText(
           fitTextWithEllipsis(ctx, subLabel, cardW - 40),
@@ -218,25 +221,25 @@ export async function renderCareerStatsCardBlob(
 
       drawRoundedRect(ctx, x, heroY, heroCardW, heroCardH, 18);
       ctx.fillStyle = isPinned
-        ? CANVAS_THEME.primaryContainerTint
-        : CANVAS_THEME.surfaceContainer;
+        ? palette.primaryContainerTint
+        : palette.surfaceContainer;
       ctx.fill();
 
       drawRoundedRect(ctx, x, heroY, heroCardW, heroCardH, 18);
       ctx.strokeStyle = isPinned
-        ? CANVAS_THEME.primaryBorder
-        : CANVAS_THEME.outlineVariant;
+        ? palette.primaryBorder
+        : palette.outlineVariant;
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = CANVAS_THEME.textSecondary;
+      ctx.fillStyle = palette.textSecondary;
       ctx.font = `700 16px ${fontStack}`;
       ctx.fillText(meta.label.toUpperCase(), cx, heroY + 46);
 
       const valueText = meta.formatValue(stats);
       const fontSize = valueText.length >= 6 ? 48 : 56;
-      ctx.fillStyle = meta.getCanvasHexColor(stats);
+      ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
       ctx.font = `700 ${fontSize}px ${meta.isMono ? monoStack : fontStack}`;
       ctx.fillText(
         fitTextWithEllipsis(ctx, valueText, heroCardW - 32),
@@ -246,7 +249,7 @@ export async function renderCareerStatsCardBlob(
 
       const subLabel = meta.getSubLabel?.(stats);
       if (subLabel) {
-        ctx.fillStyle = CANVAS_THEME.textMuted;
+        ctx.fillStyle = palette.textMuted;
         ctx.font = `600 15px ${fontStack}`;
         ctx.fillText(
           fitTextWithEllipsis(ctx, subLabel, heroCardW - 32),
@@ -270,30 +273,30 @@ export async function renderCareerStatsCardBlob(
       const y = gridY + row * (cellH + rowGap);
 
       drawRoundedRect(ctx, x, y, cellW, cellH, 16);
-      ctx.fillStyle = CANVAS_THEME.surfaceContainer;
+      ctx.fillStyle = palette.surfaceContainer;
       ctx.fill();
 
       drawRoundedRect(ctx, x, y, cellW, cellH, 16);
-      ctx.strokeStyle = CANVAS_THEME.outlineVariant;
+      ctx.strokeStyle = palette.outlineVariant;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       // Left side: Label + Sub-caption
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#e4e4e7';
+      ctx.fillStyle = palette.textTertiary;
       ctx.font = `700 22px ${fontStack}`;
       ctx.fillText(meta.label, x + 28, y + 54);
 
       const subLabel = meta.getSubLabel?.(stats);
       if (subLabel) {
-        ctx.fillStyle = CANVAS_THEME.textMuted;
+        ctx.fillStyle = palette.textMuted;
         ctx.font = `400 16px ${fontStack}`;
         ctx.fillText(subLabel, x + 28, y + 92);
       }
 
       // Right side: Stat Value
       ctx.textAlign = 'right';
-      ctx.fillStyle = meta.getCanvasHexColor(stats);
+      ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
       ctx.font = `700 36px ${meta.isMono ? monoStack : fontStack}`;
       ctx.fillText(meta.formatValue(stats), x + cellW - 28, y + cellH / 2 + 2);
     });
@@ -301,7 +304,7 @@ export async function renderCareerStatsCardBlob(
 
   // 5. Footer Caption
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#52525b';
+  ctx.fillStyle = palette.textFooter;
   ctx.font = `400 18px ${fontStack}`;
   ctx.fillText(
     'Tandem Pickleball  •  Lifetime Career Stats',
