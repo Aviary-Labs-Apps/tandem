@@ -78,7 +78,7 @@ export function validateMatchScore(
     if (high > target) {
       return {
         status: 'invalid',
-        message: `Hard cap is ${target} — maximum score is ${target}.`,
+        message: `Hard cap is ${target}: maximum score is ${target}.`,
       };
     }
     if (high < target) {
@@ -90,7 +90,7 @@ export function validateMatchScore(
     if (diff === 0) {
       return {
         status: 'invalid',
-        message: `Hard cap is ${target} — game cannot end in a ${target}–${target} tie.`,
+        message: `Hard cap is ${target}: game cannot end in a ${target}-${target} tie.`,
       };
     }
     return { status: 'final' };
@@ -109,21 +109,21 @@ export function validateMatchScore(
     }
     return {
       status: 'invalid',
-      message: `Must win by 2 — play continues past ${target} (e.g. ${target + 1}–${target - 1}).`,
+      message: `Must win by 2: play continues past ${target} (e.g. ${target + 1}-${target - 1}).`,
     };
   }
 
   if (diff < 2) {
     return {
       status: 'invalid',
-      message: `Must win by 2 (e.g. ${high + 1}–${high - 1}).`,
+      message: `Must win by 2 (e.g. ${high + 1}-${high - 1}).`,
     };
   }
 
   if (diff > 2) {
     return {
       status: 'invalid',
-      message: `Game ends at ${target} unless tied at ${target - 1}–${target - 1} (win by 2).`,
+      message: `Game ends at ${target} unless tied at ${target - 1}-${target - 1} (win by 2).`,
     };
   }
 

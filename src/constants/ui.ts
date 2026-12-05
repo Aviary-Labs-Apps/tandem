@@ -90,10 +90,3 @@ export const CANVAS_THEME = {
   textMuted: '#71717a',
   danger: '#fda4af',
 } as const;
-
-/**
- * Temporary aliases preserved across views until Phases 2-5 complete migration
- * to the Material easing constants above.
- */
-export const springSmooth = transitionMaterialEmphasized;
-export const easeApple = easeMaterialStandard;
