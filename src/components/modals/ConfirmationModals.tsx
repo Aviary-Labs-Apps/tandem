@@ -1,10 +1,10 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { AlertTriangle, Trash2, Users, X } from 'lucide-react';
+import { AlertTriangle, Trash2, Users } from 'lucide-react';
 import { Player } from '../../types';
 import { useSavedRosterContext } from '../../context/SavedRosterContext';
 import { useMeModalsContext } from '../../context/MeIdentityContext';
-import { ModalShell } from './ModalShell';
+import { m3ButtonOutlined, m3ButtonTonal } from '../ui/surfaces';
+import { ModalHeader, ModalShell } from './ModalShell';
 
 export type PendingMeRemovalAction =
   | { kind: 'delete_saved'; savedId: string; playerName: string }
@@ -39,40 +39,35 @@ export function MeRemovalModal() {
     >
       {pendingMeRemoval && (
         <>
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-white tracking-tight">
-                Remove &quot;{pendingMeRemoval.playerName}&quot; as Me?
-              </h2>
-              <p className="text-xs text-zinc-300 leading-relaxed">
+          <ModalHeader
+            title={`Remove "${pendingMeRemoval.playerName}" as Me?`}
+            icon={<AlertTriangle className="w-5 h-5 text-amber-300" />}
+            subtitle={
+              <>
                 This player is currently marked as{' '}
                 <span className="font-semibold text-lime-300">Me</span>. Removing them will
                 also remove your{' '}
                 <span className="font-semibold text-white">career stats section</span> from
                 the home screen.
-              </p>
-            </div>
-          </div>
+              </>
+            }
+          />
 
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setPendingMeRemoval(null)}
-              className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer"
+              className={`${m3ButtonTonal} flex-1 py-2.5 px-4 text-xs sm:text-sm`}
             >
               Keep Player
             </button>
-            <motion.button
-              whileTap={{ scale: 0.96 }}
+            <button
               type="button"
               onClick={() => executeConfirmedMeRemoval(pendingMeRemoval)}
-              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
               Confirm &amp; Remove
-            </motion.button>
+            </button>
           </div>
         </>
       )}
@@ -93,40 +88,30 @@ export function UnmarkMeModal() {
     <ModalShell
       isOpen={Boolean(showUnmarkMeModal && resolvedMeProfile)}
       onClose={() => setShowUnmarkMeModal(false)}
-      className="relative bg-zinc-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
     >
       {resolvedMeProfile && (
         <>
-          <button
-            type="button"
-            onClick={() => setShowUnmarkMeModal(false)}
-            aria-label="Close modal"
-            className="absolute right-4 top-4 p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalHeader
+            title={`Unmark "${resolvedMeProfile.name}" as Me?`}
+            subtitle={
+              <>
+                This will clear the career stats card on your home screen. Choose whether to keep{' '}
+                <span className="font-semibold text-zinc-200">
+                  {resolvedMeProfile.name}
+                </span>{' '}
+                on your saved roster or delete them completely.
+              </>
+            }
+            onClose={() => setShowUnmarkMeModal(false)}
+          />
 
-          <div className="space-y-1 pr-6">
-            <h2 className="text-base font-bold text-white tracking-tight">
-              Unmark &ldquo;{resolvedMeProfile.name}&rdquo; as Me?
-            </h2>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              This will clear the career stats card on your home screen. Choose whether to keep{' '}
-              <span className="font-semibold text-zinc-200">
-                {resolvedMeProfile.name}
-              </span>{' '}
-              on your saved roster or delete them completely.
-            </p>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            <motion.button
-              whileTap={{ scale: 0.98 }}
+          <div className="space-y-2.5">
+            <button
               type="button"
               onClick={handleUnmarkMeToRoster}
-              className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-white/10 bg-zinc-950/70 hover:border-lime-400/45 hover:bg-zinc-800/80 text-left transition cursor-pointer"
+              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-outline bg-surface-container-low hover:border-lime-400/50 hover:bg-surface-container-highest text-left transition-colors cursor-pointer"
             >
-              <div className="mt-0.5 p-2 rounded-xl bg-lime-400/15 border border-lime-400/25 text-lime-400 shrink-0">
+              <div className="mt-0.5 p-2 rounded-lg bg-lime-400/15 border border-lime-400/30 text-lime-400 shrink-0">
                 <Users className="w-4 h-4" />
               </div>
               <div>
@@ -138,15 +123,14 @@ export function UnmarkMeModal() {
                   {resolvedMeProfile.name} in your saved roster.
                 </div>
               </div>
-            </motion.button>
+            </button>
 
-            <motion.button
-              whileTap={{ scale: 0.98 }}
+            <button
               type="button"
               onClick={handleRemoveMeCompletely}
-              className="w-full flex items-start gap-3 p-3.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.07] hover:border-rose-500/50 hover:bg-rose-500/[0.14] text-left transition cursor-pointer"
+              className="w-full flex items-start gap-3 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] hover:border-rose-500/55 hover:bg-rose-500/[0.15] text-left transition-colors cursor-pointer"
             >
-              <div className="mt-0.5 p-2 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 shrink-0">
+              <div className="mt-0.5 p-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-400 shrink-0">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div>
@@ -158,13 +142,13 @@ export function UnmarkMeModal() {
                   {resolvedMeProfile.name} from your saved roster.
                 </div>
               </div>
-            </motion.button>
+            </button>
           </div>
 
           <button
             type="button"
             onClick={() => setShowUnmarkMeModal(false)}
-            className="w-full py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
+            className={`${m3ButtonTonal} w-full py-2.5 px-4 text-xs`}
           >
             Cancel
           </button>
@@ -191,42 +175,36 @@ export function SessionRemovalModal({
     <ModalShell isOpen={Boolean(pendingRemoval)} onClose={onClose}>
       {pendingRemoval && (
         <>
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-white tracking-tight">
-                Remove {pendingRemoval.displayName}?
-              </h2>
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                {pendingRemoval.hasScoredMatches ? (
-                  <>
-                    Completed match scores stay on record so opponents&apos; standings remain
-                    accurate, while{' '}
-                    <span className="font-semibold text-white">
-                      {pendingRemoval.displayName}
-                    </span>{' '}
-                    is removed from the leaderboard and future rounds.
-                  </>
-                ) : (
-                  <>
-                    This will remove{' '}
-                    <span className="font-semibold text-white">
-                      {pendingRemoval.displayName}
-                    </span>{' '}
-                    from the session and update any unplayed matchups.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
+          <ModalHeader
+            title={`Remove ${pendingRemoval.displayName}?`}
+            icon={<AlertTriangle className="w-5 h-5 text-amber-300" />}
+            subtitle={
+              pendingRemoval.hasScoredMatches ? (
+                <>
+                  Completed match scores stay on record so opponents&apos; standings remain
+                  accurate, while{' '}
+                  <span className="font-semibold text-white">
+                    {pendingRemoval.displayName}
+                  </span>{' '}
+                  is removed from the leaderboard and future rounds.
+                </>
+              ) : (
+                <>
+                  This will remove{' '}
+                  <span className="font-semibold text-white">
+                    {pendingRemoval.displayName}
+                  </span>{' '}
+                  from the session and update any unplayed matchups.
+                </>
+              )
+            }
+          />
 
           <div className="flex flex-col sm:flex-row gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-full text-xs font-semibold transition cursor-pointer"
+              className={`${m3ButtonTonal} flex-1 py-2.5 px-4 text-xs`}
             >
               Cancel
             </button>
@@ -234,19 +212,18 @@ export function SessionRemovalModal({
               <button
                 type="button"
                 onClick={onMarkResting}
-                className="flex-1 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-zinc-100 rounded-full text-xs font-semibold transition cursor-pointer"
+                className={`${m3ButtonOutlined} flex-1 py-2.5 px-4 rounded-full text-xs text-zinc-100`}
               >
                 Mark Resting
               </button>
             )}
-            <motion.button
-              whileTap={{ scale: 0.96 }}
+            <button
               type="button"
               onClick={onConfirmRemove}
-              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs font-bold transition cursor-pointer"
+              className="flex-1 py-2.5 px-4 bg-rose-500 hover:bg-rose-400 text-white rounded-full text-xs font-bold transition-colors cursor-pointer"
             >
               Remove
-            </motion.button>
+            </button>
           </div>
         </>
       )}

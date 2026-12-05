@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Trophy, X } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { LeaderboardRow, Player, TournamentSession } from '../../types';
 import { renderResultsCardBlob } from '../../utils/resultsCardCanvas';
-import { ModalShell } from './ModalShell';
+import { m3NestedSurface } from '../ui/surfaces';
+import { ModalHeader, ModalShell } from './ModalShell';
 import { ShareImageActions } from './ShareImageActions';
 
 interface ShareResultsModalProps {
@@ -67,38 +68,15 @@ export function ShareResultsModal({
     .replace(/(^-|-$)/g, '') || 'tandem'}-results.png`;
 
   return (
-    <ModalShell
-      isOpen={isOpen}
-      onClose={onClose}
-      className="w-full max-w-md bg-zinc-900 border border-white/10 rounded-3xl p-5 shadow-2xl space-y-4"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-lime-400/15 border border-lime-400/30 flex items-center justify-center shrink-0">
-            <Trophy className="w-4 h-4 text-lime-400" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-white tracking-tight">
-              Share Results Card
-            </h2>
-            <p className="text-xs text-zinc-400">
-              Podium summary ready for group chat
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          aria-label="Close modal"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <ModalShell isOpen={isOpen} onClose={onClose} size="md">
+      <ModalHeader
+        title="Share Results Card"
+        icon={<Trophy className="w-4 h-4 text-lime-400" />}
+        onClose={onClose}
+      />
 
       {/* Card Preview Surface */}
-      <div className="rounded-2xl bg-zinc-950 border border-white/10 p-2.5 flex items-center justify-center min-h-[280px]">
+      <div className={`${m3NestedSurface} p-2.5 flex items-center justify-center min-h-[280px]`}>
         {generating ? (
           <div className="text-xs text-zinc-400 py-16">
             Rendering podium card...
@@ -111,7 +89,7 @@ export function ShareResultsModal({
           <img
             src={previewUrl}
             alt="Round robin podium results card"
-            className="w-full max-h-[52vh] object-contain rounded-xl"
+            className="w-full max-h-[52vh] object-contain rounded-lg"
           />
         ) : null}
       </div>
@@ -121,7 +99,7 @@ export function ShareResultsModal({
         blob={imageBlob}
         previewUrl={previewUrl}
         fileName={fileName}
-        shareTitle={`${session.title} — Final Results`}
+        shareTitle={`${session.title} - Final Results`}
         disabled={generating}
         resetKey={isOpen}
       />

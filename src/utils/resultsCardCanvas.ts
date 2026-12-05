@@ -1,4 +1,5 @@
 import { LeaderboardRow, Player, TournamentSession } from '../types';
+import { CANVAS_THEME } from '../constants/ui';
 import {
   canvasToPngBlob,
   drawRoundedRect,
@@ -54,39 +55,23 @@ export async function renderResultsCardBlob(
     throw new Error('Canvas 2D context unavailable.');
   }
 
-  const fontStack =
-    'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const monoStack =
-    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  const fontStack = CANVAS_THEME.fontSans;
+  const monoStack = CANVAS_THEME.fontMono;
 
-  // 1. Base zinc-950 canvas & ambient top radial glow
-  ctx.fillStyle = '#09090b';
+  // 1. Flat Material dark surface canvas & outer border
+  ctx.fillStyle = CANVAS_THEME.surface;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  const ambientGlow = ctx.createRadialGradient(
-    WIDTH / 2,
-    180,
-    40,
-    WIDTH / 2,
-    240,
-    680
-  );
-  ambientGlow.addColorStop(0, 'rgba(163, 230, 53, 0.10)');
-  ambientGlow.addColorStop(1, 'rgba(9, 9, 11, 0)');
-  ctx.fillStyle = ambientGlow;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // Subtle outer frame
-  drawRoundedRect(ctx, 36, 36, WIDTH - 72, HEIGHT - 72, 44);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  drawRoundedRect(ctx, 36, 36, WIDTH - 72, HEIGHT - 72, 24);
+  ctx.strokeStyle = CANVAS_THEME.outlineVariant;
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // 2. Top Logo Header (/tandem-text-logo.svg)
   await drawTandemLogoHeader(ctx, WIDTH, fontStack);
 
-  // 3. Session Title & Metadata Pill
-  ctx.fillStyle = '#ffffff';
+  // 3. Session Title & Metadata Chip
+  ctx.fillStyle = CANVAS_THEME.textPrimary;
   ctx.font = `700 42px ${fontStack}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -119,14 +104,14 @@ export async function renderResultsCardBlob(
   const metaPillX = (WIDTH - metaPillW) / 2;
   const metaPillY = 216;
 
-  drawRoundedRect(ctx, metaPillX, metaPillY, metaPillW, metaPillH, 21);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+  drawRoundedRect(ctx, metaPillX, metaPillY, metaPillW, metaPillH, 12);
+  ctx.fillStyle = CANVAS_THEME.surfaceContainer;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+  ctx.strokeStyle = CANVAS_THEME.outlineVariant;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#a1a1aa';
+  ctx.fillStyle = CANVAS_THEME.textSecondary;
   ctx.fillText(
     fitTextWithEllipsis(ctx, metaText, metaPillW - 32),
     WIDTH / 2,
@@ -144,8 +129,8 @@ export async function renderResultsCardBlob(
   const PODIUM_BOTTOM = requesterEntry && requesterEntry.rank >= 4 ? 1058 : 1120;
 
   if (top3.length === 0) {
-    ctx.fillStyle = '#71717a';
-    ctx.font = `500 26px ${fontStack}`;
+    ctx.fillStyle = CANVAS_THEME.textMuted;
+    ctx.font = `400 26px ${fontStack}`;
     ctx.fillText('No completed matches recorded yet.', WIDTH / 2, 660);
   } else {
     const isTwoSpot = top3.length === 2;
@@ -168,55 +153,27 @@ export async function renderResultsCardBlob(
       const colY = PODIUM_BOTTOM - colH;
       const centerX = colX + colW / 2;
 
-      // Extra radial flourish behind podium card when requester is on the podium
-      if (entry.isMe) {
-        const meGlow = ctx.createRadialGradient(
-          centerX,
-          colY + colH * 0.42,
-          20,
-          centerX,
-          colY + colH * 0.42,
-          colW * 0.95
-        );
-        meGlow.addColorStop(0, 'rgba(163, 230, 53, 0.24)');
-        meGlow.addColorStop(1, 'rgba(163, 230, 53, 0)');
-        ctx.fillStyle = meGlow;
-        ctx.fillRect(colX - 40, colY - 40, colW + 80, colH + 80);
-      }
-
-      // Column Surface
-      drawRoundedRect(ctx, colX, colY, colW, colH, 32);
-      ctx.fillStyle = entry.isMe ? '#1a2218' : '#18181b';
+      // Solid Material Column Surface
+      drawRoundedRect(ctx, colX, colY, colW, colH, 20);
+      ctx.fillStyle = entry.isMe
+        ? CANVAS_THEME.primaryContainerTint
+        : CANVAS_THEME.surfaceContainer;
       ctx.fill();
 
-      // Top inner highlight gradient for 1st place or "Me"
-      if (entry.isMe || entry.rank === 1) {
-        const topSheen = ctx.createLinearGradient(0, colY, 0, colY + 220);
-        topSheen.addColorStop(
-          0,
-          entry.isMe
-            ? 'rgba(163, 230, 53, 0.16)'
-            : 'rgba(163, 230, 53, 0.08)'
-        );
-        topSheen.addColorStop(1, 'rgba(24, 24, 27, 0)');
-        ctx.fillStyle = topSheen;
-        ctx.fill();
-      }
-
       // Column Border
-      drawRoundedRect(ctx, colX, colY, colW, colH, 32);
+      drawRoundedRect(ctx, colX, colY, colW, colH, 20);
       ctx.strokeStyle = entry.isMe
-        ? '#a3e635'
+        ? CANVAS_THEME.primary
         : entry.rank === 1
-        ? 'rgba(163, 230, 53, 0.40)'
-        : 'rgba(255, 255, 255, 0.11)';
+        ? CANVAS_THEME.primaryBorder
+        : CANVAS_THEME.outline;
       ctx.lineWidth = entry.isMe ? 3 : 2;
       ctx.stroke();
 
       // Rank Badge at top of column
       const rankLabel =
         entry.rank === 1 ? '1ST PLACE' : entry.rank === 2 ? '2ND' : '3RD';
-      ctx.font = `800 17px ${fontStack}`;
+      ctx.font = `700 17px ${fontStack}`;
       const badgeTextW = ctx.measureText(rankLabel).width;
       const hasCrown = entry.rank === 1;
       const badgeW = badgeTextW + (hasCrown ? 54 : 34);
@@ -224,35 +181,35 @@ export async function renderResultsCardBlob(
       const badgeX = centerX - badgeW / 2;
       const badgeY = colY + 28;
 
-      drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 18);
+      drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 10);
       ctx.fillStyle =
         entry.rank === 1
-          ? 'rgba(163, 230, 53, 0.16)'
-          : 'rgba(255, 255, 255, 0.07)';
+          ? 'rgba(163, 230, 53, 0.14)'
+          : CANVAS_THEME.surfaceContainerHigh;
       ctx.fill();
 
       if (hasCrown) {
-        drawCrownIcon(ctx, badgeX + 24, badgeY + badgeH / 2, 18, '#a3e635');
-        ctx.fillStyle = '#a3e635';
+        drawCrownIcon(ctx, badgeX + 24, badgeY + badgeH / 2, 18, CANVAS_THEME.primary);
+        ctx.fillStyle = CANVAS_THEME.primary;
         ctx.textAlign = 'left';
         ctx.fillText(rankLabel, badgeX + 40, badgeY + badgeH / 2 + 1);
       } else {
-        ctx.fillStyle = entry.rank === 2 ? '#e4e4e7' : '#a1a1aa';
+        ctx.fillStyle = entry.rank === 2 ? '#e4e4e7' : CANVAS_THEME.textSecondary;
         ctx.textAlign = 'center';
         ctx.fillText(rankLabel, centerX, badgeY + badgeH / 2 + 1);
       }
 
-      // "YOU" Flourish Pill when requester is on the podium
+      // "YOU" Chip when requester is on the podium
       let cursorY = badgeY + badgeH + 22;
       if (entry.isMe) {
-        const youW = 74;
+        const youW = 72;
         const youH = 28;
-        drawRoundedRect(ctx, centerX - youW / 2, cursorY, youW, youH, 14);
-        ctx.fillStyle = '#a3e635';
+        drawRoundedRect(ctx, centerX - youW / 2, cursorY, youW, youH, 8);
+        ctx.fillStyle = CANVAS_THEME.primary;
         ctx.fill();
 
-        ctx.fillStyle = '#09090b';
-        ctx.font = `800 15px ${fontStack}`;
+        ctx.fillStyle = CANVAS_THEME.surface;
+        ctx.font = `700 15px ${fontStack}`;
         ctx.textAlign = 'center';
         ctx.fillText('YOU', centerX, cursorY + youH / 2 + 1);
         cursorY += youH + 20;
@@ -262,7 +219,7 @@ export async function renderResultsCardBlob(
 
       // Player or Fixed Team Names
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = CANVAS_THEME.textPrimary;
       const maxNameW = colW - 36;
 
       if (entry.teamNames) {
@@ -285,19 +242,19 @@ export async function renderResultsCardBlob(
         cursorY += 46;
       }
 
-      // Optional DUPR Pill
+      // Optional DUPR Tag
       if (entry.duprText) {
         ctx.font = `600 16px ${monoStack}`;
         const duprLabel = `DUPR ${entry.duprText}`;
         const duprW = ctx.measureText(duprLabel).width + 24;
         const duprH = 28;
-        drawRoundedRect(ctx, centerX - duprW / 2, cursorY, duprW, duprH, 9);
+        drawRoundedRect(ctx, centerX - duprW / 2, cursorY, duprW, duprH, 8);
         ctx.fillStyle = entry.isMe
           ? 'rgba(163, 230, 53, 0.14)'
-          : 'rgba(255, 255, 255, 0.06)';
+          : CANVAS_THEME.surfaceContainerHigh;
         ctx.fill();
 
-        ctx.fillStyle = entry.isMe ? '#bef264' : '#a1a1aa';
+        ctx.fillStyle = entry.isMe ? '#bef264' : CANVAS_THEME.textSecondary;
         ctx.fillText(duprLabel, centerX, cursorY + duprH / 2 + 1);
       }
 
@@ -305,8 +262,8 @@ export async function renderResultsCardBlob(
       const statsTop = PODIUM_BOTTOM - 286;
 
       ctx.strokeStyle = entry.isMe
-        ? 'rgba(163, 230, 53, 0.22)'
-        : 'rgba(255, 255, 255, 0.08)';
+        ? 'rgba(163, 230, 53, 0.24)'
+        : CANVAS_THEME.outlineVariant;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(colX + 28, statsTop);
@@ -314,31 +271,31 @@ export async function renderResultsCardBlob(
       ctx.stroke();
 
       // Stat 1: Record
-      ctx.fillStyle = '#71717a';
+      ctx.fillStyle = CANVAS_THEME.textMuted;
       ctx.font = `700 14px ${fontStack}`;
       ctx.fillText('RECORD', centerX, statsTop + 34);
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = CANVAS_THEME.textPrimary;
       ctx.font = `700 28px ${monoStack}`;
-      ctx.fillText(`${entry.wins}W – ${entry.losses}L`, centerX, statsTop + 68);
+      ctx.fillText(`${entry.wins}W - ${entry.losses}L`, centerX, statsTop + 68);
 
       // Stat 2: Point Differential
-      ctx.fillStyle = '#71717a';
+      ctx.fillStyle = CANVAS_THEME.textMuted;
       ctx.font = `700 14px ${fontStack}`;
       ctx.fillText('POINT DIFF', centerX, statsTop + 118);
 
       const diffPrefix = entry.pointDiff > 0 ? '+' : '';
       ctx.fillStyle =
         entry.pointDiff > 0
-          ? '#a3e635'
+          ? CANVAS_THEME.primary
           : entry.pointDiff < 0
-          ? '#fda4af'
+          ? CANVAS_THEME.danger
           : '#e4e4e7';
       ctx.font = `700 28px ${monoStack}`;
       ctx.fillText(`${diffPrefix}${entry.pointDiff}`, centerX, statsTop + 152);
 
       // Stat 3: Win %
-      ctx.fillStyle = '#71717a';
+      ctx.fillStyle = CANVAS_THEME.textMuted;
       ctx.font = `700 14px ${fontStack}`;
       ctx.fillText('WIN RATE', centerX, statsTop + 202);
 
@@ -359,19 +316,19 @@ export async function renderResultsCardBlob(
     const stripX = (WIDTH - stripW) / 2;
     const stripY = PODIUM_BOTTOM + 34;
 
-    drawRoundedRect(ctx, stripX, stripY, stripW, stripH, 22);
-    ctx.fillStyle = 'rgba(163, 230, 53, 0.08)';
+    drawRoundedRect(ctx, stripX, stripY, stripW, stripH, 14);
+    ctx.fillStyle = CANVAS_THEME.primaryContainerTint;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(163, 230, 53, 0.34)';
+    ctx.strokeStyle = CANVAS_THEME.primaryBorder;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     const diffPrefix = requesterEntry.pointDiff > 0 ? '+' : '';
-    const summaryText = `Finished #${requesterEntry.rank}   •   ${requesterEntry.wins}W – ${requesterEntry.losses}L   •   ${diffPrefix}${requesterEntry.pointDiff} Diff   •   ${Math.round(requesterEntry.winPct * 100)}% Win`;
+    const summaryText = `Finished #${requesterEntry.rank}   •   ${requesterEntry.wins}W - ${requesterEntry.losses}L   •   ${diffPrefix}${requesterEntry.pointDiff} Diff   •   ${Math.round(requesterEntry.winPct * 100)}% Win`;
 
     ctx.font = `600 21px ${fontStack}`;
     const textW = ctx.measureText(summaryText).width;
-    const pillW = 66;
+    const pillW = 64;
     const totalContentW = pillW + 16 + textW;
     const contentStartX = WIDTH / 2 - totalContentW / 2;
 
@@ -381,17 +338,17 @@ export async function renderResultsCardBlob(
       stripY + (stripH - 30) / 2,
       pillW,
       30,
-      15
+      8
     );
-    ctx.fillStyle = '#a3e635';
+    ctx.fillStyle = CANVAS_THEME.primary;
     ctx.fill();
 
-    ctx.fillStyle = '#09090b';
-    ctx.font = `800 15px ${fontStack}`;
+    ctx.fillStyle = CANVAS_THEME.surface;
+    ctx.font = `700 15px ${fontStack}`;
     ctx.textAlign = 'center';
     ctx.fillText('YOU', contentStartX + pillW / 2, stripY + stripH / 2 + 1);
 
-    ctx.fillStyle = '#f4f4f5';
+    ctx.fillStyle = CANVAS_THEME.textPrimary;
     ctx.font = `600 21px ${fontStack}`;
     ctx.textAlign = 'left';
     ctx.fillText(
@@ -401,10 +358,10 @@ export async function renderResultsCardBlob(
     );
   }
 
-  // 6. Subtle Footer Caption
+  // 6. Footer Caption
   ctx.textAlign = 'center';
   ctx.fillStyle = '#52525b';
-  ctx.font = `500 18px ${fontStack}`;
+  ctx.font = `400 18px ${fontStack}`;
   ctx.fillText(
     `Pickleball Round Robin  •  Room ${session.code}`,
     WIDTH / 2,

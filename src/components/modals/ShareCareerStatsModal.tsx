@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Trophy, X } from 'lucide-react';
+import { Check, Trophy } from 'lucide-react';
 import { CareerStatKey, MeProfile } from '../../types';
 import { LifetimeStats } from '../../constants/careerStats';
-import { easeApple, springSmooth } from '../../constants/ui';
+import { transitionMaterialStandard } from '../../constants/ui';
 import {
   CareerShareMode,
   renderCareerStatsCardBlob,
 } from '../../utils/careerStatsCardCanvas';
-import { ModalShell } from './ModalShell';
+import { m3NestedSurface } from '../ui/surfaces';
+import { ModalHeader, ModalShell } from './ModalShell';
 import { ShareImageActions } from './ShareImageActions';
 
 interface ShareCareerStatsModalProps {
@@ -134,92 +135,63 @@ export function ShareCareerStatsModal({
   };
 
   return (
-    <ModalShell
-      isOpen={isOpen}
-      onClose={onClose}
-      className="w-full max-w-md bg-zinc-900 border border-white/10 rounded-3xl p-5 shadow-2xl space-y-4"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-lime-400/15 border border-lime-400/30 flex items-center justify-center shrink-0">
-            <Trophy className="w-4 h-4 text-lime-400" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-white tracking-tight">
-              Share Career Stats
-            </h2>
-            <p className="text-xs text-zinc-400">
-              Choose highlighted or full breakdown
-            </p>
-          </div>
-        </div>
+    <ModalShell isOpen={isOpen} onClose={onClose} size="md">
+      <ModalHeader
+        title="Share Career Stats"
+        subtitle="Choose highlighted or full breakdown"
+        icon={<Trophy className="w-4 h-4 text-lime-400" />}
+        onClose={onClose}
+      />
+
+      {/* Material 3 2-Segment Toggle */}
+      <div
+        role="group"
+        aria-label="Card layout mode"
+        className="grid grid-cols-2 rounded-xl border border-outline bg-surface-container-low overflow-hidden divide-x divide-outline"
+      >
+        <button
+          type="button"
+          disabled={!hasHighlighted}
+          onClick={() => handleSelectMode('highlighted')}
+          className={`py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            !hasHighlighted
+              ? 'text-zinc-600 cursor-not-allowed'
+              : isSelectedHighlighted
+              ? 'bg-lime-400/15 text-lime-300 cursor-pointer'
+              : 'text-zinc-400 hover:bg-surface-container-highest hover:text-zinc-200 cursor-pointer'
+          }`}
+        >
+          {isSelectedHighlighted && <Check className="w-3.5 h-3.5 shrink-0" />}
+          <span>Highlighted ({highlightedStats.length})</span>
+        </button>
 
         <button
           type="button"
-          onClick={onClose}
-          className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          aria-label="Close modal"
+          onClick={() => handleSelectMode('all')}
+          className={`py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            !isSelectedHighlighted
+              ? 'bg-lime-400/15 text-lime-300'
+              : 'text-zinc-400 hover:bg-surface-container-highest hover:text-zinc-200'
+          }`}
         >
-          <X className="w-4 h-4" />
+          {!isSelectedHighlighted && <Check className="w-3.5 h-3.5 shrink-0" />}
+          <span>All Stats (11)</span>
         </button>
       </div>
 
-      {/* Highlighted vs All Stats Switcher */}
-      <div className="bg-zinc-950 p-1 rounded-full border border-white/10">
-        <div className="relative grid grid-cols-2">
-          <motion.div
-            aria-hidden="true"
-            initial={false}
-            animate={{
-              x: isSelectedHighlighted ? '0%' : '100%',
-            }}
-            transition={springSmooth}
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/2 rounded-full bg-zinc-800 border border-white/10 shadow-sm"
-          />
-
-          <button
-            type="button"
-            disabled={!hasHighlighted}
-            onClick={() => handleSelectMode('highlighted')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-full transition-colors ${
-              !hasHighlighted
-                ? 'text-zinc-600 cursor-not-allowed'
-                : isSelectedHighlighted
-                ? 'text-white cursor-pointer'
-                : 'text-zinc-400 hover:text-zinc-200 cursor-pointer'
-            }`}
-          >
-            Highlighted ({highlightedStats.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectMode('all')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
-              !isSelectedHighlighted
-                ? 'text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            All Stats (11)
-          </button>
-        </div>
-      </div>
-
       {/* Card Preview Surface */}
-      <div className="rounded-2xl bg-zinc-950 border border-white/10 p-2.5 flex items-center justify-center min-h-[280px] overflow-hidden">
+      <div className={`${m3NestedSurface} p-2.5 flex items-center justify-center min-h-[280px] overflow-hidden`}>
         <AnimatePresence mode="wait" initial={false}>
           {displayedPreview && displayedMode ? (
             <motion.img
               key={displayedMode}
               src={displayedPreview.url}
               alt={`${meProfile.name} career stats card`}
-              initial={{ opacity: 0, scale: 0.97, y: 6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: -6 }}
-              transition={{ duration: 0.18, ease: easeApple }}
-              className="w-full max-h-[50vh] object-contain rounded-xl"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={transitionMaterialStandard}
+              className="w-full max-h-[50vh] object-contain rounded-lg"
             />
           ) : generating ? (
             <motion.div
@@ -252,7 +224,7 @@ export function ShareCareerStatsModal({
         blob={activePreview?.blob ?? null}
         previewUrl={activePreview?.url ?? null}
         fileName={fileName}
-        shareTitle={`${meProfile.name} — Tandem Career Stats`}
+        shareTitle={`${meProfile.name} - Tandem Career Stats`}
         disabled={!activePreview}
         resetKey={shareMode}
       />

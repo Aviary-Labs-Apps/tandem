@@ -79,11 +79,11 @@ export async function drawTandemLogoHeader(
       drawH
     );
   } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 34px ${fontStack}`;
+    ctx.fillStyle = '#fafafa';
+    ctx.font = `600 34px ${fontStack}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TANDEM', canvasWidth / 2, 104);
+    ctx.fillText('tandem', canvasWidth / 2, 104);
   }
 }
 

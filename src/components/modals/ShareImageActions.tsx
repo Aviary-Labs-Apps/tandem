@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import { Check, Copy, Download, Share2 } from 'lucide-react';
+import { m3ButtonPrimary, m3ButtonTonal } from '../ui/surfaces';
 
 interface ShareImageActionsProps {
   blob: Blob | null;
@@ -87,37 +87,34 @@ export function ShareImageActions({
     <div className="flex items-center gap-2">
       {canNativeShareFile ? (
         <>
-          <motion.button
-            whileTap={{ scale: 0.97 }}
+          <button
             type="button"
             disabled={disabled || !blob}
             onClick={handleNativeShare}
-            className="flex-1 py-3 px-4 rounded-full bg-lime-400 hover:bg-lime-300 disabled:opacity-50 text-zinc-950 text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-lime-400/10 transition cursor-pointer"
+            className={`${m3ButtonPrimary} flex-1 py-3 px-4 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50`}
           >
             <Share2 className="w-4 h-4" />
             <span>Share Image</span>
-          </motion.button>
-          <motion.button
-            whileTap={{ scale: 0.97 }}
+          </button>
+          <button
             type="button"
             disabled={disabled || !previewUrl}
             onClick={handleDownload}
-            className="p-3 rounded-full bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 border border-white/10 transition cursor-pointer"
+            className={`${m3ButtonTonal} p-3 border border-outline disabled:opacity-50`}
             title="Save PNG"
             aria-label="Save PNG"
           >
             <Download className="w-4 h-4" />
-          </motion.button>
+          </button>
         </>
       ) : (
         <>
           {canCopyImage && (
-            <motion.button
-              whileTap={{ scale: 0.97 }}
+            <button
               type="button"
               disabled={disabled || !blob}
               onClick={handleCopyImage}
-              className="flex-1 py-3 px-4 rounded-full bg-lime-400 hover:bg-lime-300 disabled:opacity-50 text-zinc-950 text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-lime-400/10 transition cursor-pointer"
+              className={`${m3ButtonPrimary} flex-1 py-3 px-4 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50`}
             >
               {copied ? (
                 <>
@@ -130,22 +127,21 @@ export function ShareImageActions({
                   <span>Copy Image</span>
                 </>
               )}
-            </motion.button>
+            </button>
           )}
-          <motion.button
-            whileTap={{ scale: 0.97 }}
+          <button
             type="button"
             disabled={disabled || !previewUrl}
             onClick={handleDownload}
             className={`${
               canCopyImage
-                ? 'px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10'
-                : 'flex-1 px-4 bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold'
-            } py-3 rounded-full disabled:opacity-50 text-sm font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer`}
+                ? `${m3ButtonTonal} px-4 border border-outline`
+                : `${m3ButtonPrimary} flex-1 px-4`
+            } py-3 text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50`}
           >
             <Download className="w-4 h-4" />
             <span>Save PNG</span>
-          </motion.button>
+          </button>
         </>
       )}
     </div>
