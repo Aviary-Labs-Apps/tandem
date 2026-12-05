@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { FixedTeam, Player, SavedPair, SavedPlayer } from '../../types';
+import { transitionMaterialStandard } from '../../constants/ui';
 import { createId } from '../../utils/id';
 import { parseOptionalDupr } from '../../utils/parsers';
 import {
@@ -14,6 +15,14 @@ import {
   InlinePairEditForm,
   InlinePlayerEditForm,
 } from '../shared/InlineRosterEditForms';
+import {
+  m3ButtonOutlined,
+  m3FilterChip,
+  m3IconButton,
+  m3Input,
+  m3NestedSurface,
+  m3SectionLabel,
+} from '../ui/surfaces';
 
 interface DraftRosterEditorProps {
   isFixed: boolean;
@@ -227,7 +236,7 @@ export function DraftRosterEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+        <label className={`inline-flex items-center gap-1.5 ${m3SectionLabel}`}>
           <Users className="w-3.5 h-3.5 text-lime-400" />{' '}
           {isFixed
             ? `Fixed Teams (${draftFixedTeams.length})`
@@ -236,7 +245,7 @@ export function DraftRosterEditor({
         <button
           type="button"
           onClick={onToggleBulkPaste}
-          className="text-xs font-semibold text-lime-400 hover:text-lime-300 cursor-pointer"
+          className="text-xs font-semibold text-lime-400 hover:text-lime-300 cursor-pointer transition-colors"
         >
           {showBulkPaste ? 'Single Entry' : 'Paste List from Text'}
         </button>
@@ -253,16 +262,15 @@ export function DraftRosterEditor({
             }
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
-            className="w-full p-3.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+            className={`${m3Input} w-full p-3.5 text-sm`}
           />
-          <motion.button
-            whileTap={{ scale: 0.96 }}
+          <button
             type="button"
             onClick={handleBulkImport}
-            className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white text-xs font-semibold rounded-full cursor-pointer transition"
+            className={`${m3ButtonOutlined} px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-white text-xs`}
           >
             {isFixed ? 'Add Pasted Teams' : 'Add Pasted Players'}
-          </motion.button>
+          </button>
         </div>
       ) : isFixed ? (
         <form onSubmit={handleAddSingleOrTeam} className="space-y-2">
@@ -273,14 +281,14 @@ export function DraftRosterEditor({
               placeholder="Player 1"
               value={newName}
               onChange={(e) => onNewNameChange(e.target.value)}
-              className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+              className={`${m3Input} min-w-0 flex-1 px-3.5 py-3 text-sm`}
             />
             <input
               type="text"
               placeholder="Player 2"
               value={newPartnerName}
               onChange={(e) => onNewPartnerNameChange(e.target.value)}
-              className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+              className={`${m3Input} min-w-0 flex-1 px-3.5 py-3 text-sm`}
             />
           </div>
           <div className="flex items-center gap-2 w-full">
@@ -292,15 +300,14 @@ export function DraftRosterEditor({
               placeholder="Team DUPR (opt)"
               value={newDupr}
               onChange={(e) => onNewDuprChange(e.target.value)}
-              className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+              className={`${m3Input} min-w-0 flex-1 px-3.5 py-3 text-sm tabular-nums`}
             />
-            <motion.button
-              whileTap={{ scale: 0.95 }}
+            <button
               type="submit"
-              className="shrink-0 px-4 py-3 bg-white/10 hover:bg-white/15 text-white rounded-2xl font-semibold text-sm inline-flex items-center gap-1 cursor-pointer transition"
+              className={`${m3ButtonOutlined} shrink-0 px-4 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-white text-sm inline-flex items-center gap-1`}
             >
               <Plus className="w-4 h-4" /> Add Team
-            </motion.button>
+            </button>
           </div>
         </form>
       ) : (
@@ -311,7 +318,7 @@ export function DraftRosterEditor({
             placeholder="Player name"
             value={newName}
             onChange={(e) => onNewNameChange(e.target.value)}
-            className="min-w-0 flex-1 px-3.5 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+            className={`${m3Input} min-w-0 flex-1 px-3.5 py-3 text-sm`}
           />
           <input
             type="number"
@@ -321,30 +328,29 @@ export function DraftRosterEditor({
             placeholder="DUPR"
             value={newDupr}
             onChange={(e) => onNewDuprChange(e.target.value)}
-            className="w-20 sm:w-24 shrink-0 px-3 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400"
+            className={`${m3Input} w-20 sm:w-24 shrink-0 px-3 py-3 text-sm tabular-nums`}
           />
-          <motion.button
-            whileTap={{ scale: 0.95 }}
+          <button
             type="submit"
-            className="shrink-0 px-3.5 py-3 bg-white/10 hover:bg-white/15 text-white rounded-2xl font-semibold text-sm inline-flex items-center gap-1 cursor-pointer transition"
+            className={`${m3ButtonOutlined} shrink-0 px-3.5 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-white text-sm inline-flex items-center gap-1`}
           >
             <Plus className="w-4 h-4" /> Add
-          </motion.button>
+          </button>
         </form>
       )}
 
       {/* Animated Auto-Scrolling Roster List */}
       {!hasEntries ? (
-        <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-white/10 bg-zinc-950/40">
+        <div className="py-8 px-4 text-center rounded-xl border border-dashed border-outline bg-surface-container-low">
           <p className="text-sm text-zinc-400">
             {isFixed ? (
               <>
-                Add at least <span className="text-zinc-200 font-medium">2 teams</span> to
+                Add at least <span className="text-zinc-200 font-semibold">2 teams</span> to
                 generate your first round.
               </>
             ) : (
               <>
-                Add at least <span className="text-zinc-200 font-medium">4 players</span> to
+                Add at least <span className="text-zinc-200 font-semibold">4 players</span> to
                 generate your first round.
               </>
             )}
@@ -359,7 +365,7 @@ export function DraftRosterEditor({
           onTouchStart={() => {
             pendingScrollToBottomRef.current = false;
           }}
-          className="max-h-64 overflow-y-auto divide-y divide-white/5 border border-white/10 rounded-2xl bg-zinc-950/60"
+          className={`${m3NestedSurface} max-h-64 overflow-y-auto divide-y divide-outline-variant`}
         >
           <AnimatePresence initial={false}>
             {isFixed
@@ -380,7 +386,7 @@ export function DraftRosterEditor({
                         initialP1Name={team.p1.name}
                         initialP2Name={team.p2.name}
                         initialDupr={team.dupr}
-                        className="p-3 bg-zinc-900 space-y-2"
+                        className="p-3 bg-surface-container space-y-2"
                         cancelVariant="text"
                         onSave={(cleanP1, cleanP2, validDupr) => {
                           onUpdateFixedTeam(
@@ -403,7 +409,7 @@ export function DraftRosterEditor({
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
+                      transition={transitionMaterialStandard}
                       onAnimationComplete={() => {
                         if (
                           idx === draftFixedTeams.length - 1 &&
@@ -416,14 +422,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-zinc-500 w-5 shrink-0">
                           {idx + 1}.
                         </span>
-                        <span className="font-medium text-zinc-100 truncate">
+                        <span className="font-semibold text-zinc-100 truncate">
                           {team.p1.name} &amp; {team.p2.name}
                         </span>
                         {team.dupr !== undefined && (
-                          <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs font-mono tabular-nums bg-lime-400/12 border border-lime-400/30 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
                             {team.dupr.toFixed(2)}
                           </span>
                         )}
@@ -438,10 +444,10 @@ export function DraftRosterEditor({
                               team.dupr
                             )
                           }
-                          className={`p-1.5 rounded-full transition cursor-pointer ${
+                          className={`${m3IconButton} p-1.5 ${
                             isSavedPair
-                              ? 'text-lime-400 bg-lime-400/15'
-                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                              ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
+                              : 'text-zinc-500'
                           }`}
                           title={
                             isSavedPair
@@ -458,7 +464,7 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => setEditingDraftId(team.teamId)}
-                          className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
+                          className={`${m3IconButton} p-1.5 text-zinc-500`}
                           title="Edit team"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -471,7 +477,8 @@ export function DraftRosterEditor({
                             }
                             onRemoveFixedTeam(team.teamId);
                           }}
-                          className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
+                          className={`${m3IconButton} p-1.5 text-zinc-500 hover:text-rose-400`}
+                          title="Remove team"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -495,7 +502,7 @@ export function DraftRosterEditor({
                         key={p.id}
                         initialName={p.name}
                         initialDupr={p.dupr}
-                        className="p-3 bg-zinc-900 flex items-center gap-2"
+                        className="p-3 bg-surface-container flex items-center gap-2"
                         onSave={(cleanName, validDupr) => {
                           onUpdateRotatingPlayer(p.id, cleanName, validDupr);
                           setEditingDraftId(null);
@@ -512,7 +519,7 @@ export function DraftRosterEditor({
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
+                      transition={transitionMaterialStandard}
                       onAnimationComplete={() => {
                         if (
                           idx === draftPlayers.length - 1 &&
@@ -525,14 +532,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono text-zinc-500 w-5 shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-zinc-500 w-5 shrink-0">
                           {idx + 1}.
                         </span>
-                        <span className="font-medium text-zinc-100 truncate">
+                        <span className="font-semibold text-zinc-100 truncate">
                           {p.name}
                         </span>
                         {p.dupr && (
-                          <span className="text-xs font-mono bg-lime-400/10 border border-lime-400/25 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs font-mono tabular-nums bg-lime-400/12 border border-lime-400/30 text-lime-300 px-2 py-0.5 rounded-md shrink-0">
                             {p.dupr.toFixed(2)}
                           </span>
                         )}
@@ -542,10 +549,10 @@ export function DraftRosterEditor({
                           <button
                             type="button"
                             onClick={() => onToggleManualSavePlayer(p)}
-                            className={`p-1.5 rounded-full transition cursor-pointer ${
+                            className={`${m3IconButton} p-1.5 ${
                               isSavedRegular
-                                ? 'text-lime-400 bg-lime-400/15'
-                                : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/10'
+                                ? 'text-lime-400 bg-lime-400/15 hover:bg-lime-400/20 hover:text-lime-300'
+                                : 'text-zinc-500'
                             }`}
                             title={
                               isSavedRegular
@@ -564,10 +571,10 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => onToggleDraftPlayerMe(p)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                          className={`${m3FilterChip} px-2.5 py-1 text-[11px] ${
                             isMe
                               ? 'bg-lime-400 text-zinc-950 border-lime-400'
-                              : 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
+                              : 'bg-surface-container text-zinc-300 border-outline hover:bg-surface-container-high hover:text-white'
                           }`}
                           title="Mark as Me to track your lifetime stats"
                         >
@@ -577,7 +584,7 @@ export function DraftRosterEditor({
                         <button
                           type="button"
                           onClick={() => setEditingDraftId(p.id)}
-                          className="text-zinc-500 hover:text-white p-1 cursor-pointer transition"
+                          className={`${m3IconButton} p-1.5 text-zinc-500`}
                           title="Edit player"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -590,7 +597,8 @@ export function DraftRosterEditor({
                             }
                             onRemoveRotatingPlayer(p, linkedSaved?.id, isMe);
                           }}
-                          className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer transition"
+                          className={`${m3IconButton} p-1.5 text-zinc-500 hover:text-rose-400`}
+                          title="Remove player"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

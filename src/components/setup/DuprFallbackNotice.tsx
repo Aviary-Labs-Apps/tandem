@@ -8,6 +8,7 @@ import {
   summarizeDuprRoster,
 } from '../../utils/duprFallback';
 import { parseOptionalDupr } from '../../utils/parsers';
+import { m3IconButton, m3Input, m3NestedSurface } from '../ui/surfaces';
 
 interface DuprFallbackNoticeProps {
   settings: SessionSettings;
@@ -108,17 +109,17 @@ export function DuprFallbackNotice({
 
   if (duprSummary.allUnrated) {
     return (
-      <div className="px-3.5 py-2.5 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-center gap-2 text-[11px] sm:text-xs text-amber-200/90">
+      <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center gap-2 text-[11px] sm:text-xs text-amber-200">
         <Info className="w-3.5 h-3.5 text-amber-300 shrink-0" />
         <span className="truncate">
-          No players have a rating — will use Social Mix.
+          No players have a rating; will use Social Mix.
         </span>
       </div>
     );
   }
 
   return (
-    <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-950/75 border border-white/10 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <div className={`${m3NestedSurface} px-3.5 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3`}>
       <div className="flex items-center gap-1.5 min-w-0 text-[11px] sm:text-xs text-zinc-300">
         <Info className="w-3.5 h-3.5 text-lime-400 shrink-0" />
         <span className="truncate">
@@ -150,17 +151,15 @@ export function DuprFallbackNotice({
             onChange={(e) => handleFallbackInputChange(e.target.value)}
             onBlur={handleFallbackInputBlur}
             aria-label="Custom DUPR override for unrated players"
-            className={`w-20 px-2.5 py-1 rounded-xl border bg-zinc-900 font-mono text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-lime-400 ${
-              duprSummary.hasCustomOverride
-                ? 'border-lime-400/50 pr-6'
-                : 'border-white/10'
+            className={`${m3Input} bg-surface-container w-20 px-2.5 py-1 font-mono tabular-nums text-xs ${
+              duprSummary.hasCustomOverride ? 'border-lime-400/50 pr-6' : ''
             }`}
           />
           {duprSummary.hasCustomOverride && (
             <button
               type="button"
               onClick={handleClearFallbackOverride}
-              className="absolute right-1.5 p-0.5 rounded-full text-zinc-400 hover:text-white cursor-pointer transition"
+              className={`${m3IconButton} absolute right-1 p-0.5`}
               title="Reset to automatic median"
               aria-label="Reset custom unrated DUPR override"
             >

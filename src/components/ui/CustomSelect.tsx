@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Info } from 'lucide-react';
-import { easeApple } from '../../constants/ui';
+import { transitionMaterialStandard } from '../../constants/ui';
+import { m3ElevatedMenu } from './surfaces';
 
 export interface CustomSelectOption<T extends string> {
   value: T;
@@ -99,11 +100,11 @@ export function CustomSelect<T extends string>({
             <AnimatePresence>
               {showSelectedTip && !isOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: 4, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                  transition={{ duration: 0.16, ease: easeApple }}
-                  className="pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-white/15 shadow-xl shadow-black/50 text-xs text-zinc-200 leading-relaxed z-40"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={transitionMaterialStandard}
+                  className={`pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 ${m3ElevatedMenu} text-xs text-zinc-200 leading-relaxed z-40`}
                 >
                   <div className="font-semibold text-lime-300 mb-0.5">
                     {selectedOption.label}
@@ -125,10 +126,10 @@ export function CustomSelect<T extends string>({
           setHoveredValue(null);
           updateSelectedTip(false);
         }}
-        className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-zinc-950 text-left text-zinc-100 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-lime-400 ${
+        className={`w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-surface-container-low text-left text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
           isOpen
-            ? 'border-lime-400/60 ring-2 ring-lime-400/20'
-            : 'border-white/10 hover:border-white/20'
+            ? 'border-lime-400 ring-1 ring-lime-400'
+            : 'border-outline hover:border-zinc-500'
         }`}
       >
         <span className="truncate">{selectedOption?.label}</span>
@@ -143,11 +144,11 @@ export function CustomSelect<T extends string>({
         {isOpen && (
           <motion.div
             role="listbox"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: easeApple }}
-            className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-white/15 shadow-2xl shadow-black/70 p-1.5 space-y-1"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={transitionMaterialStandard}
+            className={`absolute left-0 right-0 mt-1.5 z-40 ${m3ElevatedMenu} p-1.5 space-y-1`}
           >
             {options.map((option) => {
               const isSelected = value === option.value;
@@ -179,10 +180,10 @@ export function CustomSelect<T extends string>({
                       onOpenChange(false);
                       setHoveredValue(null);
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
-                        : 'text-zinc-200 hover:bg-white/[0.06] border border-transparent'
+                        ? 'bg-lime-400/12 text-lime-300 border border-lime-400/35'
+                        : 'text-zinc-200 hover:bg-surface-container-high border border-transparent'
                     }`}
                   >
                     <span className="truncate">{option.label}</span>
@@ -194,11 +195,11 @@ export function CustomSelect<T extends string>({
                   <AnimatePresence>
                     {isHovered && option.description && (
                       <motion.div
-                        initial={{ opacity: 0, y: 4, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                        transition={{ duration: 0.15, ease: easeApple }}
-                        className="pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-lime-400/35 shadow-2xl shadow-black/60 z-50"
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        transition={transitionMaterialStandard}
+                        className={`pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 ${m3ElevatedMenu} border-lime-400/40 z-50`}
                       >
                         <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-lime-300 mb-1">
                           <Info className="w-3 h-3 shrink-0" />

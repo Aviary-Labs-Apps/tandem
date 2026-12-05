@@ -2,12 +2,19 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Check, ChevronDown, Users, X } from 'lucide-react';
 import { SavedMatchTemplate } from '../../types';
-import { easeApple } from '../../constants/ui';
+import { transitionMaterialStandard } from '../../constants/ui';
 import { useMatchTemplatesContext } from '../../context/MatchTemplatesContext';
 import {
   getTemplateBadgeSummary,
   getTemplateRosterSummary,
 } from '../../utils/templates';
+import {
+  m3CardInteractive,
+  m3FilterChip,
+  m3IconButton,
+  m3NestedSurface,
+  m3SectionLabel,
+} from '../ui/surfaces';
 
 interface SavedTemplatesBarProps {
   onApplyTemplate: (template: SavedMatchTemplate) => void;
@@ -37,20 +44,20 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: 0.22, ease: easeApple }}
-      className="rounded-2xl bg-zinc-950/80 border border-white/10 overflow-hidden"
+      transition={transitionMaterialStandard}
+      className={`${m3NestedSurface} overflow-hidden`}
     >
       {/* Collapsible Header Trigger */}
       <button
         type="button"
         onClick={() => setIsExpanded((prev) => !prev)}
         aria-expanded={isExpanded}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-surface-container-high transition-colors cursor-pointer"
       >
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 min-w-0">
+        <div className={`flex items-center gap-1.5 ${m3SectionLabel} min-w-0`}>
           <Bookmark className="w-3.5 h-3.5 text-lime-400 shrink-0" />
           <span className="truncate">
             Saved Templates ({savedTemplates.length})
@@ -61,10 +68,11 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
           <AnimatePresence>
             {appliedTemplate && (
               <motion.span
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-lime-300 bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 rounded-full"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={transitionMaterialStandard}
+                className={`${m3FilterChip} inline-flex items-center gap-1 text-[11px] font-bold text-lime-300 bg-lime-400/15 border-lime-400/30 px-2 py-0.5 cursor-default`}
               >
                 <Check className="w-3 h-3" />
                 <span>Applied</span>
@@ -74,7 +82,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
 
           <motion.span
             animate={{ rotate: isExpanded ? 180 : 0 }}
-            transition={{ duration: 0.2, ease: easeApple }}
+            transition={transitionMaterialStandard}
             className="text-zinc-400 flex items-center justify-center"
           >
             <ChevronDown className="w-4 h-4" />
@@ -89,10 +97,10 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.22, ease: easeApple }}
+            transition={transitionMaterialStandard}
             className="overflow-hidden"
           >
-            <div className="px-3.5 pb-3.5 pt-1 border-t border-white/5">
+            <div className="px-3.5 pb-3.5 pt-1 border-t border-outline-variant bg-surface-container">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pt-2">
                 <AnimatePresence initial={false}>
                   {savedTemplates.map((template) => {
@@ -108,10 +116,10 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                       <motion.div
                         key={template.id}
                         layout
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.92 }}
-                        transition={{ duration: 0.18, ease: easeApple }}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={transitionMaterialStandard}
                         onClick={() => handleSelect(template)}
                         role="button"
                         tabIndex={0}
@@ -121,10 +129,10 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                             handleSelect(template);
                           }
                         }}
-                        className={`group px-3 py-2.5 rounded-2xl border flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                        className={`${m3CardInteractive} group px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left ${
                           isJustApplied
-                            ? 'bg-lime-400/10 border-lime-400/45'
-                            : 'bg-zinc-900 hover:bg-zinc-800/90 border-white/10 hover:border-lime-400/45'
+                            ? 'bg-lime-400/12 border-lime-400/45'
+                            : 'bg-surface-container-low hover:bg-surface-container-high border-outline-variant hover:border-lime-400/45'
                         }`}
                       >
                         <div className="min-w-0 space-y-0.5">
@@ -148,7 +156,7 @@ export function SavedTemplatesBar({ onApplyTemplate }: SavedTemplatesBarProps) {
                             e.stopPropagation();
                             handleDeleteMatchTemplate(template.id);
                           }}
-                          className="p-1 rounded-full text-zinc-500 hover:text-rose-400 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                          className={`${m3IconButton} p-1 text-zinc-500 hover:text-rose-400 shrink-0`}
                           title={`Delete template "${template.name}"`}
                           aria-label={`Delete template ${template.name}`}
                         >

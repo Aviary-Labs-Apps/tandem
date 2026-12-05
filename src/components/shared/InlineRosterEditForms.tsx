@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { parseOptionalDupr } from '../../utils/parsers';
+import { m3IconButton, m3Input } from '../ui/surfaces';
 
 interface InlinePlayerEditFormProps {
   initialName: string;
@@ -21,8 +22,8 @@ export function InlinePlayerEditForm({
   initialDupr,
   namePlaceholder = 'Player name',
   duprPlaceholder = 'DUPR',
-  className = 'p-2.5 bg-zinc-900 flex items-center gap-2',
-  inputBgClassName = 'bg-zinc-950',
+  className = 'p-2.5 bg-surface-container flex items-center gap-2',
+  inputBgClassName = 'bg-surface-container-low',
   inputTextSizeClassName = 'text-xs',
   cancelVariant = 'icon',
   onMarkMe,
@@ -60,7 +61,7 @@ export function InlinePlayerEditForm({
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder={namePlaceholder}
-        className={`min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 ${inputBgClassName} ${inputTextSizeClassName} text-white focus:outline-none focus:ring-2 focus:ring-lime-400`}
+        className={`${m3Input} min-w-0 flex-1 px-3 py-1.5 ${inputBgClassName} ${inputTextSizeClassName}`}
         autoFocus
       />
       <input
@@ -71,20 +72,20 @@ export function InlinePlayerEditForm({
         value={dupr}
         onChange={(e) => setDupr(e.target.value)}
         placeholder={duprPlaceholder}
-        className={`w-20 shrink-0 px-2.5 py-1.5 rounded-xl border border-white/15 ${inputBgClassName} ${inputTextSizeClassName} text-white focus:outline-none focus:ring-2 focus:ring-lime-400`}
+        className={`${m3Input} w-20 shrink-0 px-2.5 py-1.5 tabular-nums ${inputBgClassName} ${inputTextSizeClassName}`}
       />
       {onMarkMe && (
         <button
           type="button"
           onClick={onMarkMe}
-          className="shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer bg-zinc-900 text-zinc-400 border-white/10 hover:text-white"
+          className="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer bg-surface-container-high text-zinc-300 border-outline hover:text-white hover:bg-surface-container-highest transition-colors"
         >
           Me
         </button>
       )}
       <button
         type="submit"
-        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer transition"
+        className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-lg text-xs font-bold cursor-pointer transition-colors"
       >
         Save
       </button>
@@ -92,7 +93,7 @@ export function InlinePlayerEditForm({
         <button
           type="button"
           onClick={onCancel}
-          className="shrink-0 px-2.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer transition"
+          className="shrink-0 px-2.5 py-1.5 bg-surface-container-highest hover:bg-zinc-700/80 text-zinc-200 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
         >
           Cancel
         </button>
@@ -100,7 +101,7 @@ export function InlinePlayerEditForm({
         <button
           type="button"
           onClick={onCancel}
-          className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer transition"
+          className={`${m3IconButton} shrink-0 p-1.5`}
           title="Cancel edit"
           aria-label="Cancel edit"
         >
@@ -133,8 +134,8 @@ export function InlinePairEditForm({
   p1Placeholder = 'Player 1',
   p2Placeholder = 'Player 2',
   duprPlaceholder = 'Team DUPR (opt)',
-  className = 'p-2.5 bg-zinc-900 space-y-2',
-  inputBgClassName = 'bg-zinc-950',
+  className = 'p-2.5 bg-surface-container space-y-2',
+  inputBgClassName = 'bg-surface-container-low',
   inputTextSizeClassName = 'text-xs',
   cancelVariant = 'icon',
   onSave,
@@ -175,7 +176,7 @@ export function InlinePairEditForm({
           value={p1Name}
           onChange={(e) => setP1Name(e.target.value)}
           placeholder={p1Placeholder}
-          className={`min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 ${inputBgClassName} ${inputTextSizeClassName} text-white focus:outline-none focus:ring-2 focus:ring-lime-400`}
+          className={`${m3Input} min-w-0 flex-1 px-3 py-1.5 ${inputBgClassName} ${inputTextSizeClassName}`}
           autoFocus
         />
         <input
@@ -183,7 +184,7 @@ export function InlinePairEditForm({
           value={p2Name}
           onChange={(e) => setP2Name(e.target.value)}
           placeholder={p2Placeholder}
-          className={`min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 ${inputBgClassName} ${inputTextSizeClassName} text-white focus:outline-none focus:ring-2 focus:ring-lime-400`}
+          className={`${m3Input} min-w-0 flex-1 px-3 py-1.5 ${inputBgClassName} ${inputTextSizeClassName}`}
         />
       </div>
       <div className="flex items-center gap-2">
@@ -195,11 +196,11 @@ export function InlinePairEditForm({
           value={dupr}
           onChange={(e) => setDupr(e.target.value)}
           placeholder={duprPlaceholder}
-          className={`min-w-0 flex-1 px-3 py-1.5 rounded-xl border border-white/15 ${inputBgClassName} ${inputTextSizeClassName} text-white focus:outline-none focus:ring-2 focus:ring-lime-400`}
+          className={`${m3Input} min-w-0 flex-1 px-3 py-1.5 tabular-nums ${inputBgClassName} ${inputTextSizeClassName}`}
         />
         <button
           type="submit"
-          className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-xl text-xs font-bold cursor-pointer transition"
+          className="shrink-0 px-3 py-1.5 bg-lime-400 hover:bg-lime-300 text-zinc-950 rounded-lg text-xs font-bold cursor-pointer transition-colors"
         >
           Save
         </button>
@@ -207,7 +208,7 @@ export function InlinePairEditForm({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 px-2.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold cursor-pointer transition"
+            className="shrink-0 px-2.5 py-1.5 bg-surface-container-highest hover:bg-zinc-700/80 text-zinc-200 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
           >
             Cancel
           </button>
@@ -215,7 +216,7 @@ export function InlinePairEditForm({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 p-1.5 text-zinc-400 hover:text-white cursor-pointer transition"
+            className={`${m3IconButton} shrink-0 p-1.5`}
             title="Cancel edit"
             aria-label="Cancel edit"
           >

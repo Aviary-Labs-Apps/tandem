@@ -9,7 +9,10 @@ import {
   SessionSettings,
   TournamentSession,
 } from '../../types';
-import { DEFAULT_TITLE, easeApple } from '../../constants/ui';
+import {
+  DEFAULT_TITLE,
+  transitionMaterialStandard,
+} from '../../constants/ui';
 import { useDraftSetupContext } from '../../context/DraftSetupContext';
 import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useMeIdentityContext } from '../../context/MeIdentityContext';
@@ -34,6 +37,14 @@ import {
   instantiateTemplatePlayers,
 } from '../../utils/templates';
 import { SaveTemplateModal } from '../modals/SaveTemplateModal';
+import {
+  m3ButtonOutlined,
+  m3ButtonPrimary,
+  m3Card,
+  m3FilterChip,
+  m3Input,
+  m3SectionLabel,
+} from '../ui/surfaces';
 import { DuprFallbackNotice } from './DuprFallbackNotice';
 import { FormatAccordion } from './FormatAccordion';
 import { SavedPlayersPicker } from './SavedPlayersPicker';
@@ -380,41 +391,36 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
       />
 
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: easeApple }}
-        className="min-h-screen bg-zinc-950 text-zinc-100 py-6 px-4"
+        transition={transitionMaterialStandard}
+        className="min-h-screen bg-surface text-zinc-100 py-6 px-4"
       >
         <div className="max-w-xl mx-auto space-y-5">
           {/* Top Navigation Header */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <motion.button
-                whileTap={{ scale: 0.92 }}
+              <button
+                type="button"
                 onClick={onExitSetup}
-                className="p-2.5 rounded-full bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition cursor-pointer shrink-0"
+                className={`${m3ButtonOutlined} p-2.5 rounded-full shrink-0`}
                 title="Save draft & return home"
+                aria-label="Save draft and return home"
               >
                 <ArrowLeft className="w-5 h-5" />
-              </motion.button>
-              <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">
-                  New Round Robin
-                </h1>
-                <p className="text-xs text-zinc-400 truncate">
-                  Add players, set your courts, and launch instantly.
-                </p>
-              </div>
+              </button>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">
+                New Round Robin
+              </h1>
             </div>
 
-            <motion.button
-              whileTap={{ scale: 0.95 }}
+            <button
               type="button"
               onClick={handleSaveTemplateClick}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
+              className={`${m3FilterChip} shrink-0 inline-flex items-center gap-1.5 px-3 py-2 ${
                 templateSavedNotice
-                  ? 'bg-lime-400/15 text-lime-300 border-lime-400/35'
-                  : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-white/10 hover:border-lime-400/40'
+                  ? 'bg-lime-400/12 text-lime-300 border-lime-400/35'
+                  : 'bg-surface-container hover:bg-surface-container-high text-zinc-200 border-outline hover:border-lime-400/45'
               }`}
               title={
                 draftPlayers.length === 0
@@ -433,7 +439,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                   <span>Save Template</span>
                 </>
               )}
-            </motion.button>
+            </button>
           </div>
 
           <AnimatePresence>
@@ -442,7 +448,8 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm font-medium"
+                transition={transitionMaterialStandard}
+                className="p-3.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-rose-300 text-sm font-medium"
               >
                 {error}
               </motion.div>
@@ -450,31 +457,30 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
           </AnimatePresence>
 
           {/* Main Elevated Setup Card */}
-          <div className="bg-zinc-900/90 rounded-3xl border border-white/10 p-5 sm:p-6 space-y-5 shadow-xl shadow-black/30">
+          <div className={`${m3Card} p-5 sm:p-6 space-y-5`}>
             {/* Saved Templates Bar (Only visible when at least one template is saved) */}
             <SavedTemplatesBar onApplyTemplate={handleApplyTemplate} />
 
             {/* Session Title & Courts Stepper */}
             <div className="grid sm:grid-cols-3 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                <label className={`block ${m3SectionLabel} mb-1.5`}>
                   Session Name
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => onTitleChange(e.target.value)}
-                  className="w-full px-4 py-3 rounded-2xl border border-white/10 bg-zinc-950 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-lime-400"
+                  className={`${m3Input} w-full px-4 py-3 text-sm font-semibold`}
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                <label className={`block ${m3SectionLabel} mb-1.5`}>
                   Courts
                 </label>
-                <div className="flex items-center border border-white/10 bg-zinc-950 rounded-2xl overflow-hidden h-[46px]">
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
+                <div className="flex items-center border border-outline bg-surface-container-low rounded-xl overflow-hidden h-[46px]">
+                  <button
                     type="button"
                     onClick={() =>
                       onSettingsChange((s) => ({
@@ -482,15 +488,14 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                         courts: Math.max(1, s.courts - 1),
                       }))
                     }
-                    className="px-4 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer transition"
+                    className="px-4 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
                   >
                     −
-                  </motion.button>
-                  <div className="flex-1 text-center font-bold text-sm text-white">
+                  </button>
+                  <div className="flex-1 text-center font-bold tabular-nums text-sm text-white">
                     {settings.courts}
                   </div>
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
+                  <button
                     type="button"
                     onClick={() =>
                       onSettingsChange((s) => ({
@@ -498,10 +503,10 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                         courts: Math.min(16, s.courts + 1),
                       }))
                     }
-                    className="px-4 h-full hover:bg-white/5 font-bold text-zinc-300 cursor-pointer transition"
+                    className="px-4 h-full hover:bg-surface-container-high font-bold text-zinc-300 cursor-pointer transition-colors"
                   >
                     +
-                  </motion.button>
+                  </button>
                 </div>
               </div>
             </div>
@@ -509,12 +514,12 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
             {/* Optional Custom Court Numbers */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                <label className={`block ${m3SectionLabel}`}>
                   Court Numbers{' '}
                   <span className="text-zinc-500 font-normal">(Optional)</span>
                 </label>
                 {isKotc && (
-                  <span className="text-[11px] text-amber-300 font-medium">
+                  <span className="text-[11px] text-amber-300 font-semibold">
                     1st court = Challenge Court
                   </span>
                 )}
@@ -524,19 +529,19 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                 placeholder={`e.g. ${Array.from(
                   { length: settings.courts },
                   (_, i) => i + 4
-                ).join(', ')} (defaults to 1–${settings.courts})`}
+                ).join(', ')} (defaults to 1-${settings.courts})`}
                 value={courtNumbersInput}
                 onChange={(e) => onCourtNumbersChange(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-2xl border border-white/10 bg-zinc-950 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-lime-400"
+                className={`${m3Input} w-full px-4 py-2.5 text-sm`}
               />
             </div>
 
-            {/* Partner Format Segmented Pill */}
+            {/* Partner Format Segmented Switch */}
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+              <label className={`block ${m3SectionLabel} mb-1.5`}>
                 Partner Format
               </label>
-              <div className="grid grid-cols-2 gap-1 bg-zinc-950 p-1 rounded-2xl border border-white/10">
+              <div className="grid grid-cols-2 gap-1 bg-surface-container-low p-1 rounded-xl border border-outline-variant">
                 <button
                   type="button"
                   onClick={() => {
@@ -545,10 +550,10 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                     setNewDupr('');
                     onPartnerFormatChange('rotating');
                   }}
-                  className={`py-2 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
+                  className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     !isFixed
-                      ? 'bg-zinc-800 text-white shadow-sm border border-white/10'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-surface-container-highest text-white border border-outline'
+                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                   }`}
                 >
                   Rotating Partners
@@ -561,10 +566,10 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                     setNewDupr('');
                     onPartnerFormatChange('fixed');
                   }}
-                  className={`py-2 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
+                  className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     isFixed
-                      ? 'bg-zinc-800 text-white shadow-sm border border-white/10'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-surface-container-highest text-white border border-outline'
+                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                   }`}
                 >
                   Fixed Partners
@@ -660,13 +665,11 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                 onChangeSettings={onSettingsChange}
               />
 
-              <motion.button
-                whileHover={{ scale: canStart ? 1.01 : 1 }}
-                whileTap={{ scale: canStart ? 0.98 : 1 }}
+              <button
                 type="button"
                 disabled={loading || !canStart}
                 onClick={() => handleStartRoundRobin(onSessionCreated)}
-                className="w-full py-4 px-6 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:hover:bg-lime-400 text-zinc-950 font-bold rounded-full shadow-lg shadow-lime-400/10 flex items-center justify-center gap-2 transition cursor-pointer"
+                className={`${m3ButtonPrimary} w-full py-4 px-6 flex items-center justify-center gap-2`}
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>
@@ -678,7 +681,7 @@ export function SetupView({ error, onSessionCreated }: SetupViewProps) {
                     ? `Add ${neededPlayers} More Player${neededPlayers === 1 ? '' : 's'}`
                     : 'Start Round Robin'}
                 </span>
-              </motion.button>
+              </button>
             </div>
           </div>
         </div>
