@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Titillium Web", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Material 3 dark tonal surface hierarchy preserving Tandem's zinc + lime palette */
+  --color-surface: #09090b;
+  --color-surface-container-low: #111114;
+  --color-surface-container: #18181b;
+  --color-surface-container-high: #202024;
+  --color-surface-container-highest: #27272a;
+  --color-outline: #3f3f46;
+  --color-outline-variant: #27272a;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-surface);
+  }
+}
+
 /* Hide default number input spinners for clean courtside score boxes */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
@@ -11,7 +32,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Smooth Apple-inspired scrollbars */
+/* Subtle dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -22,10 +43,10 @@ input[type="number"] {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.28);
 }

@@ -48,10 +48,52 @@ export const DEFAULT_SETTINGS: SessionSettings = {
   crowdScoring: false,
 };
 
-export const springSmooth = {
-  type: 'spring' as const,
-  stiffness: 380,
-  damping: 32,
+/** Material 3 Standard easing for utility reveals and layout transitions. */
+export const easeMaterialStandard = [0.2, 0, 0, 1] as const;
+
+/** Material 3 Emphasized decelerate easing for dialogs and active indicators. */
+export const easeMaterialEmphasized = [0.05, 0.7, 0.1, 1] as const;
+
+export const transitionMaterialStandard = {
+  duration: 0.22,
+  ease: easeMaterialStandard,
 };
 
-export const easeApple = [0.22, 1, 0.36, 1] as const;
+export const transitionMaterialEmphasized = {
+  duration: 0.24,
+  ease: easeMaterialEmphasized,
+};
+
+export const transitionTabIndicator = {
+  duration: 0.2,
+  ease: easeMaterialEmphasized,
+};
+
+/**
+ * Shared canvas palette & font tokens used by share PNG card renderers so
+ * exported images match the app's Material dark tonal surface hierarchy.
+ */
+export const CANVAS_THEME = {
+  fontSans: '"Titillium Web", system-ui, -apple-system, sans-serif',
+  fontMono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  surface: '#09090b',
+  surfaceContainerLow: '#111114',
+  surfaceContainer: '#18181b',
+  surfaceContainerHigh: '#202024',
+  outline: '#3f3f46',
+  outlineVariant: '#27272a',
+  primary: '#a3e635',
+  primaryContainerTint: '#171d16',
+  primaryBorder: 'rgba(163, 230, 53, 0.36)',
+  textPrimary: '#fafafa',
+  textSecondary: '#a1a1aa',
+  textMuted: '#71717a',
+  danger: '#fda4af',
+} as const;
+
+/**
+ * Temporary aliases preserved across views until Phases 2-5 complete migration
+ * to the Material easing constants above.
+ */
+export const springSmooth = transitionMaterialEmphasized;
+export const easeApple = easeMaterialStandard;
