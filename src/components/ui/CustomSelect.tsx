@@ -92,7 +92,7 @@ export function CustomSelect<T extends string>({
       {hasHeader && (
         <div className="flex items-center justify-between mb-1.5">
           {label && (
-            <label className="block text-xs font-medium text-zinc-400">
+            <label className="block text-xs font-medium text-ink-muted">
               {label}
             </label>
           )}
@@ -106,7 +106,7 @@ export function CustomSelect<T extends string>({
               <button
                 type="button"
                 onClick={() => updateSelectedTip(!showSelectedTip)}
-                className="text-zinc-500 hover:text-lime-400 transition cursor-pointer p-0.5 rounded-full"
+                className="text-ink-subtle hover:text-accent-icon transition cursor-pointer p-0.5 rounded-full"
                 aria-label={
                   infoAriaLabel ||
                   (label ? `About ${label.toLowerCase()}` : 'More information')
@@ -121,12 +121,12 @@ export function CustomSelect<T extends string>({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={transitionMaterialStandard}
-                    className={`pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 ${m3ElevatedMenu} text-xs text-zinc-200 leading-relaxed z-40`}
+                    className={`pointer-events-none absolute right-0 bottom-full mb-2 w-60 p-2.5 ${m3ElevatedMenu} text-xs text-ink-secondary leading-relaxed z-40`}
                   >
-                    <div className="font-semibold text-lime-300 mb-0.5">
+                    <div className="font-semibold text-accent-ink mb-0.5">
                       {selectedOption.label}
                     </div>
-                    <p className="text-zinc-300">{selectedOption.description}</p>
+                    <p className="text-ink-tertiary">{selectedOption.description}</p>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -147,22 +147,22 @@ export function CustomSelect<T extends string>({
         }}
         className={
           isCompact
-            ? `inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-lg border bg-surface-container-high text-xs font-semibold text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
+            ? `inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-lg border bg-surface-container-high text-xs font-semibold text-ink transition-colors cursor-pointer focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent ${
                 isOpen
-                  ? 'border-lime-400 ring-1 ring-lime-400 text-lime-200'
-                  : 'border-outline-variant hover:border-outline hover:text-lime-300'
+                  ? 'border-accent ring-1 ring-accent text-accent-ink'
+                  : 'border-outline-variant hover:border-outline hover:text-accent-ink'
               }`
-            : `w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-surface-container-low text-left text-zinc-100 transition-colors cursor-pointer focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 ${
+            : `w-full flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 rounded-xl border bg-surface-container-low text-left text-ink transition-colors cursor-pointer focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent ${
                 isOpen
-                  ? 'border-lime-400 ring-1 ring-lime-400'
-                  : 'border-outline hover:border-zinc-500'
+                  ? 'border-accent ring-1 ring-accent'
+                  : 'border-outline hover:border-outline-strong'
               }`
         }
       >
         <span className="truncate">{selectedOption?.label}</span>
         <ChevronDown
-          className={`${isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-zinc-400 shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-lime-400' : ''
+          className={`${isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-ink-muted shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-accent-icon' : ''
           }`}
         />
       </button>
@@ -212,13 +212,13 @@ export function CustomSelect<T extends string>({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-lime-400/12 text-lime-300 border border-lime-400/35'
-                        : 'text-zinc-200 hover:bg-surface-container-high border border-transparent'
+                        ? 'bg-accent/12 text-accent-ink border border-accent/35'
+                        : 'text-ink-secondary hover:bg-surface-container-high border border-transparent'
                     }`}
                   >
                     <span className="truncate">{option.label}</span>
                     {isSelected && (
-                      <Check className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-accent-icon shrink-0" />
                     )}
                   </button>
 
@@ -229,13 +229,13 @@ export function CustomSelect<T extends string>({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 4 }}
                         transition={transitionMaterialStandard}
-                        className={`pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 ${m3ElevatedMenu} border-lime-400/40 z-50`}
+                        className={`pointer-events-none absolute left-0 sm:left-full sm:ml-2.5 bottom-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 mb-1.5 sm:mb-0 w-full sm:w-64 p-3 ${m3ElevatedMenu} border-accent/40 z-50`}
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-lime-300 mb-1">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-accent-ink mb-1">
                           <Info className="w-3 h-3 shrink-0" />
                           <span className="truncate">{option.label}</span>
                         </div>
-                        <p className="text-xs text-zinc-200 leading-relaxed">
+                        <p className="text-xs text-ink-secondary leading-relaxed">
                           {option.description}
                         </p>
                       </motion.div>

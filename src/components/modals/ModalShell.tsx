@@ -42,7 +42,7 @@ export function ModalShell({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: easeMaterialStandard }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -82,18 +82,18 @@ export function ModalHeader({
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">
         {eyebrow && (
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-lime-400">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-accent-icon">
             {eyebrow}
           </div>
         )}
         <div className="flex items-center gap-2 min-w-0">
           {icon && <span className="shrink-0 flex items-center">{icon}</span>}
-          <h2 className="text-lg font-bold text-white tracking-tight truncate">
+          <h2 className="text-lg font-bold text-ink-strong tracking-tight truncate">
             {title}
           </h2>
         </div>
         {subtitle && (
-          <p className="text-xs text-zinc-400 leading-relaxed">{subtitle}</p>
+          <p className="text-xs text-ink-muted leading-relaxed">{subtitle}</p>
         )}
       </div>
 

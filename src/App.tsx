@@ -11,6 +11,7 @@ import { LandingView } from './components/landing/LandingView';
 import { SetupView } from './components/setup/SetupView';
 import { SessionView } from './components/session/SessionView';
 import { LocalProfileProvider } from './context/LocalProfileContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { useSavedRosterContext } from './context/SavedRosterContext';
 import { useMeModalsContext } from './context/MeIdentityContext';
 import {
@@ -136,20 +137,22 @@ export default function App() {
   }, []);
 
   return (
-    <LocalProfileProvider>
-      <TournamentSessionProvider
-        initialCode={initialCode}
-        onSessionNotFound={handleSessionNotFound}
-        onSessionLoaded={handleSessionLoaded}
-      >
-        <DraftSetupProvider
-          onError={setError}
-          onEnterSetup={handleEnterSetup}
-          onExitToLanding={handleExitToLanding}
+    <ThemeProvider>
+      <LocalProfileProvider>
+        <TournamentSessionProvider
+          initialCode={initialCode}
+          onSessionNotFound={handleSessionNotFound}
+          onSessionLoaded={handleSessionLoaded}
         >
-          <AppContent view={view} setView={setView} error={error} />
-        </DraftSetupProvider>
-      </TournamentSessionProvider>
-    </LocalProfileProvider>
+          <DraftSetupProvider
+            onError={setError}
+            onEnterSetup={handleEnterSetup}
+            onExitToLanding={handleExitToLanding}
+          >
+            <AppContent view={view} setView={setView} error={error} />
+          </DraftSetupProvider>
+        </TournamentSessionProvider>
+      </LocalProfileProvider>
+    </ThemeProvider>
   );
 }

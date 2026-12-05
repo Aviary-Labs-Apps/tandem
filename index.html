@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#09090b" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('tandem_theme');
+          var isLight = stored === 'light';
+          var root = document.documentElement;
+          root.classList.toggle('light', isLight);
+          root.classList.toggle('dark', !isLight);
+          root.style.colorScheme = isLight ? 'light' : 'dark';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', isLight ? '#f1f3f5' : '#09090b');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/tandem-icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +33,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <title>Tandem - Pickleball Round Robin</title>
   </head>
-  <body class="bg-surface text-zinc-100 font-sans antialiased selection:bg-lime-400 selection:text-zinc-950">
+  <body class="bg-surface text-ink font-sans antialiased selection:bg-lime-400 selection:text-zinc-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script
