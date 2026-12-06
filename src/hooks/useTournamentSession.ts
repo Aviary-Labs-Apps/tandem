@@ -26,6 +26,7 @@ import {
   getEffectiveMatchStatus,
   getMatchScoringFormat,
   getScoringRuleSpec,
+  trimUnplayedTrailingRounds,
   validateMatchScore,
 } from '../utils/scoring';
 import { findSavedPlayerByName } from '../utils/players';
@@ -41,7 +42,12 @@ import { PendingSessionRemoval } from '../components/modals/ConfirmationModals';
 
 type SessionHistoryEntry =
   | { kind: 'roster'; players: Player[] }
-  | { kind: 'status'; status: SessionStatus; endedAt?: number }
+  | {
+      kind: 'status';
+      status: SessionStatus;
+      endedAt?: number;
+      prevRounds?: Round[];
+    }
   | {
       kind: 'match_score';
       roundIndex: number;
@@ -309,7 +315,14 @@ export function useTournamentSession({
       case 'roster':
         return { ...live, players: entry.players };
       case 'status':
-        return { ...live, status: entry.status, endedAt: entry.endedAt };
+        return {
+          ...live,
+          status: entry.status,
+          endedAt: entry.endedAt,
+          rounds: entry.prevRounds
+            ? mergeRestoredRoundsWithLiveScores(entry.prevRounds, live.rounds)
+            : live.rounds,
+        };
       case 'match_score':
         return {
           ...live,
@@ -371,7 +384,28 @@ export function useTournamentSession({
     }
 
     if (entry.kind === 'status') {
-      await syncSession(optimisticSession, { statusOnly: true });
+      if (!entry.prevRounds) {
+        await syncSession(optimisticSession, { statusOnly: true });
+        return;
+      }
+      await updateSessionTransaction(session.code, (live) => {
+        const next = applyUndoEntry(live, entry);
+        return next.endedAt === undefined
+          ? {
+              patch: {
+                status: next.status ?? 'active',
+                rounds: next.rounds,
+              },
+              clearFields: ['endedAt'],
+            }
+          : {
+              patch: {
+                status: next.status ?? 'active',
+                endedAt: next.endedAt,
+                rounds: next.rounds,
+              },
+            };
+      });
       return;
     }
 
@@ -664,10 +698,14 @@ export function useTournamentSession({
   const handleEndSession = async () => {
     if (!session || !isHost || isSessionCompleted) return;
 
+    const trimmedRounds = trimUnplayedTrailingRounds(session.rounds);
+    const didTrimRounds = trimmedRounds.length < session.rounds.length;
+
     pushSessionHistory({
       kind: 'status',
       status: session.status ?? 'active',
       endedAt: session.endedAt,
+      prevRounds: didTrimRounds ? cloneValue(session.rounds) : undefined,
     });
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
@@ -677,10 +715,19 @@ export function useTournamentSession({
       ...session,
       status: 'completed',
       endedAt: Date.now(),
+      rounds: trimmedRounds,
     };
 
     setSession(nextSession);
-    await syncSession(nextSession, { statusOnly: true });
+    setSelectedRoundIdx((curr) =>
+      trimmedRounds.length > 0 ? Math.min(curr, trimmedRounds.length - 1) : 0
+    );
+
+    if (didTrimRounds) {
+      await syncSession(nextSession);
+    } else {
+      await syncSession(nextSession, { statusOnly: true });
+    }
   };
 
   const handleTogglePlayerActive = async (player: Player) => {

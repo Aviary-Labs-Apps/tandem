@@ -1,4 +1,4 @@
-import { Match, ScoringFormat, TournamentSession } from '../types';
+import { Match, Round, ScoringFormat, TournamentSession } from '../types';
 
 export interface ScoringRuleSpec {
   target: number;
@@ -180,4 +180,98 @@ export function isSessionFinished(session: TournamentSession): boolean {
           'final'
       )
   );
+}
+
+/**
+ * Returns true when a match has any recorded score, completion flag, or override.
+ */
+export function isMatchTouched(match: Match): boolean {
+  return (
+    match.scoreA !== null ||
+    match.scoreB !== null ||
+    Boolean(match.completed) ||
+    Boolean(match.scoreOverridden)
+  );
+}
+
+/**
+ * Returns the index of the latest round with any scored, completed, or overridden match,
+ * or `-1` when no matches have started yet.
+ */
+export function getLastTouchedRoundIndex(rounds: Round[]): number {
+  for (let i = rounds.length - 1; i >= 0; i--) {
+    if (rounds[i].matches.some(isMatchTouched)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Trims unplayed trailing rounds when ending a session early, always preserving at least
+ * the first round so active court history never becomes empty.
+ */
+export function trimUnplayedTrailingRounds(rounds: Round[]): Round[] {
+  if (rounds.length <= 1) return rounds;
+  const lastTouchedIdx = getLastTouchedRoundIndex(rounds);
+  const keepCount = Math.max(1, lastTouchedIdx + 1);
+  return keepCount < rounds.length ? rounds.slice(0, keepCount) : rounds;
+}
+
+export interface SessionProgressSummary {
+  activeRoundCount: number;
+  totalFinalGames: number;
+  unfinishedInActiveRounds: number;
+  unfinishedRoundNumbers: number[];
+  skippedTrailingRounds: number;
+  skippedRoundStartNumber?: number;
+  skippedRoundEndNumber?: number;
+}
+
+/**
+ * Summarizes finalized games, unfinished courts in active rounds, and unplayed trailing rounds
+ * so confirmation prompts and share cards reflect actual play when ending early.
+ */
+export function summarizeSessionProgress(
+  session: TournamentSession
+): SessionProgressSummary {
+  const lastTouchedIdx = getLastTouchedRoundIndex(session.rounds);
+  const activeRoundCount = lastTouchedIdx >= 0 ? lastTouchedIdx + 1 : 0;
+
+  let totalFinalGames = 0;
+  let unfinishedInActiveRounds = 0;
+  const unfinishedRoundNumbers: number[] = [];
+
+  session.rounds.forEach((round, idx) => {
+    const isActiveRound = idx < activeRoundCount;
+    let roundHasUnfinished = false;
+
+    round.matches.forEach((match) => {
+      const isFinal =
+        getEffectiveMatchStatus(match, session.settings.scoring).status ===
+        'final';
+      if (isFinal) {
+        totalFinalGames++;
+      } else if (isActiveRound) {
+        unfinishedInActiveRounds++;
+        roundHasUnfinished = true;
+      }
+    });
+
+    if (roundHasUnfinished) {
+      unfinishedRoundNumbers.push(round.roundNumber);
+    }
+  });
+
+  const skippedRounds = session.rounds.slice(activeRoundCount);
+
+  return {
+    activeRoundCount,
+    totalFinalGames,
+    unfinishedInActiveRounds,
+    unfinishedRoundNumbers,
+    skippedTrailingRounds: skippedRounds.length,
+    skippedRoundStartNumber: skippedRounds[0]?.roundNumber,
+    skippedRoundEndNumber: skippedRounds[skippedRounds.length - 1]?.roundNumber,
+  };
 }

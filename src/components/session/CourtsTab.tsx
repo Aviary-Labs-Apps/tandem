@@ -22,6 +22,7 @@ import {
   getMatchScoringFormat,
   getScoringRuleSpec,
   isEndlessSession as checkEndlessSession,
+  isSessionFinished as checkSessionFinished,
 } from '../../utils/scoring';
 import { ScoringChangeModal } from '../modals/ScoringChangeModal';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -102,6 +103,8 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
   const canUndo = sessionHistory.length > 0;
   const isKotcSession = session.settings.mode === 'king_of_the_court';
   const isEndlessSession = checkEndlessSession(session);
+  const isScheduledFinished = !isEndlessSession && checkSessionFinished(session);
+  const isViewingLastRound = selectedRoundIdx === session.rounds.length - 1;
   const activeRuleSpec = getScoringRuleSpec(session.settings.scoring);
 
   const finalizedCourtsCount = currentRound.matches.filter(
@@ -640,74 +643,92 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
       )}
 
       {/* Host Next Round & End Session Controls */}
-      {!isCompleted && isHost && selectedRoundIdx === session.rounds.length - 1 && (
+      {!isCompleted && isHost && (
         <div className="space-y-2.5">
-          <AnimatePresence>
-            {roundValidationError && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                transition={transitionMaterialStandard}
-                className="p-3.5 rounded-xl bg-warning/10 border border-warning/35 text-warning-ink-soft text-xs font-medium flex items-start gap-2.5"
-              >
-                <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
-                <span>{roundValidationError}</span>
-              </motion.div>
-            )}
-
-            {confirmIncompleteRound && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                transition={transitionMaterialStandard}
-                className={`${m3Card} p-4 border-warning/40 space-y-3`}
-              >
-                <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+          {isViewingLastRound && (
+            <AnimatePresence>
+              {roundValidationError && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={transitionMaterialStandard}
+                  className="p-3.5 rounded-xl bg-warning/10 border border-warning/35 text-warning-ink-soft text-xs font-medium flex items-start gap-2.5"
+                >
                   <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
-                  <span>
-                    Not all courts in Round {session.rounds.length} have reached a final
-                    score ({activeRuleSpec.shortLabel}). Generate Round{' '}
-                    {session.rounds.length + 1} anyway?
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmIncompleteRound(false)}
-                    className={`${m3ButtonTonal} flex-1 py-2 px-3 text-xs`}
-                  >
-                    Keep Scoring
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGenerateNextRound(true)}
-                    className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-xs font-bold text-zinc-950 transition-colors cursor-pointer"
-                  >
-                    Generate Anyway
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  <span>{roundValidationError}</span>
+                </motion.div>
+              )}
+
+              {confirmIncompleteRound && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={transitionMaterialStandard}
+                  className={`${m3Card} p-4 border-warning/40 space-y-3`}
+                >
+                  <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+                    <AlertTriangle className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
+                    <span>
+                      Not all courts in Round {session.rounds.length} have reached a final
+                      score ({activeRuleSpec.shortLabel}). Generate Round{' '}
+                      {session.rounds.length + 1} anyway?
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmIncompleteRound(false)}
+                      className={`${m3ButtonTonal} flex-1 py-2 px-3 text-xs`}
+                    >
+                      Keep Scoring
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateNextRound(true)}
+                      className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-xs font-bold text-zinc-950 transition-colors cursor-pointer"
+                    >
+                      Generate Anyway
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          )}
+
+          {isEndlessSession && isViewingLastRound && (
+            <button
+              type="button"
+              onClick={() => handleGenerateNextRound(false)}
+              className={`${m3ButtonPrimary} w-full py-3.5 px-6 flex items-center justify-center`}
+            >
+              Generate Round {session.rounds.length + 1}
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={() => handleGenerateNextRound(false)}
-            className={`${m3ButtonPrimary} w-full py-3.5 px-6 flex items-center justify-center`}
+            onClick={() => setShowEndSessionModal(true)}
+            className={
+              isScheduledFinished
+                ? `${m3ButtonPrimary} w-full py-3.5 px-6 flex items-center justify-center gap-2`
+                : `${m3ButtonOutlined} w-full py-3 px-5 rounded-full text-sm text-ink-tertiary hover:text-ink-strong flex items-center justify-center gap-2`
+            }
           >
-            Generate Round {session.rounds.length + 1}
+            <Flag
+              className={`w-4 h-4 ${isScheduledFinished ? '' : 'text-ink-muted'}`}
+            />
+            <span>End Round Robin</span>
           </button>
 
-          {isEndlessSession && (
+          {!isEndlessSession && isViewingLastRound && (
             <button
               type="button"
-              onClick={() => setShowEndSessionModal(true)}
-              className={`${m3ButtonOutlined} w-full py-3 px-5 rounded-full text-sm text-ink-tertiary hover:text-ink-strong flex items-center justify-center gap-2`}
+              onClick={() => handleGenerateNextRound(false)}
+              className={`${m3ButtonTonal} w-full py-3 px-5 text-sm`}
             >
-              <Flag className="w-4 h-4 text-ink-muted" />
-              <span>End Round Robin</span>
+              Add Bonus Round (Round {session.rounds.length + 1})
             </button>
           )}
         </div>

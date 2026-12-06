@@ -1,6 +1,7 @@
 import { LeaderboardRow, Player, TournamentSession } from '../types';
 import type { AppTheme } from '../context/ThemeContext';
 import { getCanvasTheme } from '../constants/ui';
+import { summarizeSessionProgress } from './scoring';
 import {
   canvasToPngBlob,
   drawRoundedRect,
@@ -96,8 +97,13 @@ export async function renderResultsCardBlob(
     session.settings.partnerFormat === 'fixed'
       ? 'Fixed Partners'
       : 'Rotating Partners';
-  const metaText = `${dateLabel}  •  ${session.rounds.length} ${
-    session.rounds.length === 1 ? 'Round' : 'Rounds'
+  const progress = summarizeSessionProgress(session);
+  const roundsCount =
+    progress.activeRoundCount > 0
+      ? progress.activeRoundCount
+      : session.rounds.length;
+  const metaText = `${dateLabel}  •  ${roundsCount} ${
+    roundsCount === 1 ? 'Round' : 'Rounds'
   }  •  ${formatLabel}`;
 
   ctx.font = `600 19px ${fontStack}`;
