@@ -12,9 +12,13 @@ import {
 } from '../types';
 import {
   auth,
+  clearCoHostAccess,
+  clearHostTransfer,
+  createHostTransfer,
   ensureAuthUid,
+  redeemHostInvite,
+  setCoHostTokenHash,
   subscribeToSession,
-  syncSession,
   updateSessionTransaction,
 } from '../firebase';
 import {
@@ -22,6 +26,17 @@ import {
   generateNextRound,
 } from '../engine/matchmaker';
 import { createId } from '../utils/id';
+import {
+  buildSessionShareUrl,
+  generateSecretToken,
+  hashSecretToken,
+  isSessionHostUid,
+} from '../utils/hostTokens';
+import {
+  clearCachedSessionHostTokens,
+  getCachedSessionHostTokens,
+  updateCachedSessionHostTokens,
+} from '../utils/storage';
 import {
   getEffectiveMatchStatus,
   getMatchScoringFormat,
@@ -99,11 +114,11 @@ function recomputeRoundsForScoring(
   }));
 }
 
-function replaceMatchInRounds(
+function applyMatchUpdateInRounds(
   rounds: Round[],
   roundIndex: number,
   matchId: string,
-  prevMatch: Match
+  updater: (match: Match) => Match
 ): Round[] {
   return rounds.map((r, rIdx) => {
     const hasMatchInRound =
@@ -111,7 +126,7 @@ function replaceMatchInRounds(
     if (!hasMatchInRound) return r;
     return {
       ...r,
-      matches: r.matches.map((m) => (m.id === matchId ? prevMatch : m)),
+      matches: r.matches.map((m) => (m.id === matchId ? updater(m) : m)),
     };
   });
 }
@@ -132,8 +147,19 @@ function mergeRestoredRoundsWithLiveScores(
   }));
 }
 
+export interface PendingHostInvite {
+  kind: 'cohost' | 'transfer';
+  token: string;
+}
+
+export interface HostAccessNotice {
+  tone: 'success' | 'info' | 'warning';
+  message: string;
+}
+
 interface UseTournamentSessionOptions {
   initialCode: string;
+  initialPendingInvite?: PendingHostInvite | null;
   savedPlayers: SavedPlayer[];
   setSavedPlayers: (
     next: SavedPlayer[] | ((prev: SavedPlayer[]) => SavedPlayer[])
@@ -151,6 +177,7 @@ interface UseTournamentSessionOptions {
 
 export function useTournamentSession({
   initialCode,
+  initialPendingInvite = null,
   savedPlayers,
   setSavedPlayers,
   updateMeProfile,
@@ -164,6 +191,11 @@ export function useTournamentSession({
     () => auth.currentUser?.uid ?? null
   );
   const [activeCode, setActiveCode] = useState<string>(initialCode);
+  const [pendingInvite, setPendingInvite] =
+    useState<PendingHostInvite | null>(initialPendingInvite);
+  const [hostAccessNotice, setHostAccessNotice] =
+    useState<HostAccessNotice | null>(null);
+  const [tokenCacheTick, setTokenCacheTick] = useState(0);
   const [session, setSession] = useState<TournamentSession | null>(null);
   const [loading, setLoading] = useState<boolean>(!!initialCode);
   const [error, setError] = useState<string>('');
@@ -186,6 +218,10 @@ export function useTournamentSession({
     team: 'A' | 'B';
     time: number;
   } | null>(null);
+  const claimingInviteKeyRef = useRef<string | null>(null);
+  const prevHostStateRef = useRef<{ code: string; isHost: boolean } | null>(
+    null
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
@@ -208,10 +244,32 @@ export function useTournamentSession({
     setShowEndSessionModal(false);
   }, [session?.code]);
 
-  const isHost = useMemo(() => {
-    if (!session || !authUid) return false;
-    return session.hostUid === authUid;
-  }, [session, authUid]);
+  const isHost = useMemo(
+    () => isSessionHostUid(session, authUid),
+    [session, authUid]
+  );
+
+  const isPrimaryHost = Boolean(
+    session && authUid && session.hostUid === authUid
+  );
+  const isCoHost = Boolean(
+    session &&
+      authUid &&
+      session.hostUid !== authUid &&
+      session.coHostUids?.includes(authUid)
+  );
+  const coHostCount = session?.coHostUids?.length ?? 0;
+  const hasPendingTransfer = Boolean(session?.hostTransfer?.tokenHash);
+
+  const hasUnrecoverableCoHostLink = useMemo(() => {
+    void tokenCacheTick;
+    if (!session?.coHostTokenHash) return false;
+    const cached = getCachedSessionHostTokens(session.code);
+    return (
+      !cached?.coHostToken ||
+      cached.coHostTokenHash !== session.coHostTokenHash
+    );
+  }, [session?.code, session?.coHostTokenHash, tokenCacheTick]);
 
   const isSessionCompleted = session?.status === 'completed';
 
@@ -238,6 +296,8 @@ export function useTournamentSession({
         setLoading(false);
         if (!data) {
           setSession(null);
+          setPendingInvite(null);
+          claimingInviteKeyRef.current = null;
           onSessionNotFound(`Room "${activeCode}" was not found or has expired.`);
           return;
         }
@@ -256,6 +316,141 @@ export function useTournamentSession({
 
     return () => unsub();
   }, [activeCode, onSessionNotFound, onSessionLoaded]);
+
+  useEffect(() => {
+    if (!session || !activeCode || session.code !== activeCode || !authUid || !pendingInvite) {
+      return;
+    }
+
+    const claimKey = `${session.code}:${pendingInvite.kind}:${pendingInvite.token}`;
+    if (claimingInviteKeyRef.current === claimKey) {
+      return;
+    }
+    claimingInviteKeyRef.current = claimKey;
+
+    const cleanUrl = `${window.location.pathname}?code=${session.code}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    let active = true;
+    const { kind, token } = pendingInvite;
+
+    void (async () => {
+      try {
+        const result = await redeemHostInvite(session.code, kind, token);
+        if (!active) return;
+
+        switch (result.status) {
+          case 'claimed_cohost':
+            if (result.session.coHostTokenHash) {
+              updateCachedSessionHostTokens(session.code, {
+                coHostToken: token,
+                coHostTokenHash: result.session.coHostTokenHash,
+              });
+              setTokenCacheTick((t) => t + 1);
+            }
+            setSession(result.session);
+            setHostAccessNotice({
+              tone: 'success',
+              message: 'Co-host access enabled. You have full host controls.',
+            });
+            break;
+
+          case 'claimed_transfer':
+            updateCachedSessionHostTokens(session.code, {
+              transferToken: undefined,
+              transferTokenHash: undefined,
+            });
+            setTokenCacheTick((t) => t + 1);
+            setSession(result.session);
+            setHostAccessNotice({
+              tone: 'success',
+              message: 'Host controls passed to you.',
+            });
+            break;
+
+          case 'already_host':
+            if (kind === 'cohost' && result.session.coHostTokenHash) {
+              const expectedHash = await hashSecretToken(token);
+              if (!active) return;
+              if (expectedHash === result.session.coHostTokenHash) {
+                updateCachedSessionHostTokens(session.code, {
+                  coHostToken: token,
+                  coHostTokenHash: result.session.coHostTokenHash,
+                });
+                setTokenCacheTick((t) => t + 1);
+              }
+            }
+            setHostAccessNotice({
+              tone: 'info',
+              message: 'You already have host access for this session.',
+            });
+            break;
+
+          case 'invalid_or_expired':
+            setHostAccessNotice({
+              tone: 'warning',
+              message:
+                'This host invite link is invalid, expired, or has already been used.',
+            });
+            break;
+
+          case 'not_found':
+            break;
+        }
+      } catch {
+        if (!active) return;
+        setHostAccessNotice({
+          tone: 'warning',
+          message: 'Could not claim host invite. Verify Firestore permissions and try again.',
+        });
+      } finally {
+        if (active) {
+          setPendingInvite(null);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [activeCode, authUid, pendingInvite, session]);
+
+  useEffect(() => {
+    const prev = prevHostStateRef.current;
+    if (
+      prev &&
+      session &&
+      prev.code === session.code &&
+      prev.isHost &&
+      !isHost
+    ) {
+      setSessionHistory([]);
+      setShowEndSessionModal(false);
+      setPendingSessionRemoval(null);
+      setRoundValidationError(null);
+      setConfirmIncompleteRound(false);
+      if (!session.settings.crowdScoring) {
+        setPendingScoreOverride(null);
+      }
+      clearCachedSessionHostTokens(session.code);
+      setTokenCacheTick((t) => t + 1);
+      setHostAccessNotice({
+        tone: 'info',
+        message: 'Host controls were passed to another device. You are now viewing live.',
+      });
+    }
+    prevHostStateRef.current = session ? { code: session.code, isHost } : null;
+  }, [session, isHost]);
+
+  useEffect(() => {
+    if (!hostAccessNotice || hostAccessNotice.tone === 'warning') return;
+    const timer = window.setTimeout(() => {
+      setHostAccessNotice((curr) =>
+        curr === hostAccessNotice ? null : curr
+      );
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [hostAccessNotice]);
 
   useEffect(() => {
     if (
@@ -293,11 +488,19 @@ export function useTournamentSession({
     if (!cleaned) return;
     const newUrl = `${window.location.pathname}?code=${cleaned}`;
     window.history.pushState({}, '', newUrl);
+    setPendingInvite(null);
+    setHostAccessNotice(null);
+    claimingInviteKeyRef.current = null;
+    prevHostStateRef.current = null;
     setActiveCode(cleaned);
   }, []);
 
   const resetActiveSession = useCallback(() => {
     setActiveCode('');
+    setPendingInvite(null);
+    setHostAccessNotice(null);
+    claimingInviteKeyRef.current = null;
+    prevHostStateRef.current = null;
     setSession(null);
     setSessionHistory([]);
     lastScoreEditRef.current = null;
@@ -306,6 +509,129 @@ export function useTournamentSession({
     setPendingScoreOverride(null);
     setPendingSessionRemoval(null);
   }, []);
+
+  const dismissHostAccessNotice = useCallback(() => {
+    setHostAccessNotice(null);
+  }, []);
+
+  const ensureCoHostShareUrl = useCallback(async (): Promise<string | null> => {
+    if (!session || !isHost) return null;
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const cached = getCachedSessionHostTokens(session.code);
+    if (
+      session.coHostTokenHash &&
+      cached?.coHostToken &&
+      cached.coHostTokenHash === session.coHostTokenHash
+    ) {
+      return buildSessionShareUrl({
+        baseUrl,
+        code: session.code,
+        mode: 'cohost',
+        token: cached.coHostToken,
+      });
+    }
+    if (session.coHostTokenHash) {
+      return null;
+    }
+
+    const rawToken = generateSecretToken();
+    const tokenHash = await hashSecretToken(rawToken);
+    const updated = await setCoHostTokenHash(session.code, tokenHash);
+    updateCachedSessionHostTokens(session.code, {
+      coHostToken: rawToken,
+      coHostTokenHash: tokenHash,
+    });
+    setTokenCacheTick((t) => t + 1);
+    if (updated) setSession(updated);
+    return buildSessionShareUrl({
+      baseUrl,
+      code: session.code,
+      mode: 'cohost',
+      token: rawToken,
+    });
+  }, [isHost, session]);
+
+  const rotateCoHostLink = useCallback(async (): Promise<string | null> => {
+    if (!session || !isHost) return null;
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const rawToken = generateSecretToken();
+    const tokenHash = await hashSecretToken(rawToken);
+    const updated = await clearCoHostAccess(session.code, {
+      newTokenHash: tokenHash,
+    });
+    updateCachedSessionHostTokens(session.code, {
+      coHostToken: rawToken,
+      coHostTokenHash: tokenHash,
+    });
+    setTokenCacheTick((t) => t + 1);
+    if (updated) setSession(updated);
+    return buildSessionShareUrl({
+      baseUrl,
+      code: session.code,
+      mode: 'cohost',
+      token: rawToken,
+    });
+  }, [isHost, session]);
+
+  const revokeAllCoHosts = useCallback(async (): Promise<void> => {
+    if (!session || !isHost) return;
+    const preserveUid = !isPrimaryHost && authUid ? authUid : undefined;
+    const updated = await clearCoHostAccess(session.code, {
+      clearMembers: true,
+      preserveUid,
+    });
+    updateCachedSessionHostTokens(session.code, {
+      coHostToken: undefined,
+      coHostTokenHash: undefined,
+    });
+    setTokenCacheTick((t) => t + 1);
+    if (updated) setSession(updated);
+  }, [authUid, isHost, isPrimaryHost, session]);
+
+  const createTransferShareUrl = useCallback(async (): Promise<string | null> => {
+    if (!session || !isHost) return null;
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const cached = getCachedSessionHostTokens(session.code);
+    if (
+      session.hostTransfer?.fromUid === authUid &&
+      cached?.transferToken &&
+      cached.transferTokenHash === session.hostTransfer.tokenHash
+    ) {
+      return buildSessionShareUrl({
+        baseUrl,
+        code: session.code,
+        mode: 'transfer',
+        token: cached.transferToken,
+      });
+    }
+
+    const rawToken = generateSecretToken();
+    const tokenHash = await hashSecretToken(rawToken);
+    const updated = await createHostTransfer(session.code, tokenHash);
+    updateCachedSessionHostTokens(session.code, {
+      transferToken: rawToken,
+      transferTokenHash: tokenHash,
+    });
+    setTokenCacheTick((t) => t + 1);
+    if (updated) setSession(updated);
+    return buildSessionShareUrl({
+      baseUrl,
+      code: session.code,
+      mode: 'transfer',
+      token: rawToken,
+    });
+  }, [authUid, isHost, session]);
+
+  const cancelHostTransfer = useCallback(async (): Promise<void> => {
+    if (!session || !isHost) return;
+    const updated = await clearHostTransfer(session.code);
+    updateCachedSessionHostTokens(session.code, {
+      transferToken: undefined,
+      transferTokenHash: undefined,
+    });
+    setTokenCacheTick((t) => t + 1);
+    if (updated) setSession(updated);
+  }, [isHost, session]);
 
   const applyUndoEntry = (
     live: TournamentSession,
@@ -326,11 +652,11 @@ export function useTournamentSession({
       case 'match_score':
         return {
           ...live,
-          rounds: replaceMatchInRounds(
+          rounds: applyMatchUpdateInRounds(
             live.rounds,
             entry.roundIndex,
             entry.matchId,
-            entry.prevMatch
+            () => entry.prevMatch
           ),
         };
       case 'scoring':
@@ -378,23 +704,17 @@ export function useTournamentSession({
         : 0
     );
 
-    if (entry.kind === 'roster') {
-      await syncSession(optimisticSession, { playersOnly: true });
-      return;
-    }
-
-    if (entry.kind === 'status') {
-      if (!entry.prevRounds) {
-        await syncSession(optimisticSession, { statusOnly: true });
-        return;
+    await updateSessionTransaction(session.code, (live) => {
+      const next = applyUndoEntry(live, entry);
+      if (entry.kind === 'roster') {
+        return { patch: { players: next.players } };
       }
-      await updateSessionTransaction(session.code, (live) => {
-        const next = applyUndoEntry(live, entry);
+      if (entry.kind === 'status') {
         return next.endedAt === undefined
           ? {
               patch: {
                 status: next.status ?? 'active',
-                rounds: next.rounds,
+                ...(entry.prevRounds ? { rounds: next.rounds } : {}),
               },
               clearFields: ['endedAt'],
             }
@@ -402,15 +722,10 @@ export function useTournamentSession({
               patch: {
                 status: next.status ?? 'active',
                 endedAt: next.endedAt,
-                rounds: next.rounds,
+                ...(entry.prevRounds ? { rounds: next.rounds } : {}),
               },
             };
-      });
-      return;
-    }
-
-    await updateSessionTransaction(session.code, (live) => {
-      const next = applyUndoEntry(live, entry);
+      }
       if (entry.kind === 'match_score' || entry.kind === 'rounds') {
         return { patch: { rounds: next.rounds } };
       }
@@ -460,7 +775,24 @@ export function useTournamentSession({
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
     setSession(nextSession);
-    await syncSession(nextSession);
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed' || live.settings.scoring === nextScoring) {
+        return null;
+      }
+      return {
+        patch: {
+          settings: {
+            ...live.settings,
+            scoring: nextScoring,
+          },
+          rounds: recomputeRoundsForScoring(
+            live.rounds,
+            live.settings.scoring,
+            nextScoring
+          ),
+        },
+      };
+    });
   };
 
   const handleScoreChange = async (
@@ -497,35 +829,38 @@ export function useTournamentSession({
     const num =
       value === '' ? null : Math.max(0, Math.min(99, parseInt(value, 10) || 0));
 
-    const updatedRounds = session.rounds.map((r, rIdx) => {
-      if (rIdx !== roundIndex) return r;
-      return {
-        ...r,
-        matches: r.matches.map((m) => {
-          if (m.id !== matchId) return m;
-          const nextA = team === 'A' ? num : m.scoreA;
-          const nextB = team === 'B' ? num : m.scoreB;
-          const effectiveScoring = getMatchScoringFormat(
-            m,
-            session.settings.scoring
-          );
-          const validation = validateMatchScore(nextA, nextB, effectiveScoring);
-          return {
-            ...m,
-            scoreA: nextA,
-            scoreB: nextB,
-            scoreOverridden: false,
-            completed: validation.status === 'final',
-          };
-        }),
-      };
-    });
+    const applyScorePatch = (
+      rounds: Round[],
+      fallbackScoring: ScoringFormat
+    ): Round[] =>
+      applyMatchUpdateInRounds(rounds, roundIndex, matchId, (m) => {
+        const nextA = team === 'A' ? num : m.scoreA;
+        const nextB = team === 'B' ? num : m.scoreB;
+        const effectiveScoring = getMatchScoringFormat(m, fallbackScoring);
+        const validation = validateMatchScore(nextA, nextB, effectiveScoring);
+        return {
+          ...m,
+          scoreA: nextA,
+          scoreB: nextB,
+          scoreOverridden: false,
+          completed: validation.status === 'final',
+        };
+      });
 
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
-    const nextSession = { ...session, rounds: updatedRounds };
-    setSession(nextSession);
-    await syncSession(nextSession, { scoresOnly: !isHost });
+    setSession({
+      ...session,
+      rounds: applyScorePatch(session.rounds, session.settings.scoring),
+    });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: {
+          rounds: applyScorePatch(live.rounds, live.settings.scoring),
+        },
+      };
+    });
   };
 
   const handleConfirmScoreOverride = async () => {
@@ -546,30 +881,30 @@ export function useTournamentSession({
       }
     }
 
-    const updatedRounds = session.rounds.map((r, rIdx) => {
-      if (rIdx !== roundIndex) return r;
-      return {
-        ...r,
-        matches: r.matches.map((m) => {
-          if (m.id !== matchId) return m;
-          if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) {
-            return m;
-          }
-          return {
-            ...m,
-            scoreOverridden: true,
-            completed: true,
-          };
-        }),
-      };
-    });
+    const applyOverridePatch = (rounds: Round[]): Round[] =>
+      applyMatchUpdateInRounds(rounds, roundIndex, matchId, (m) => {
+        if (m.scoreA === null || m.scoreB === null || m.scoreA === m.scoreB) {
+          return m;
+        }
+        return {
+          ...m,
+          scoreOverridden: true,
+          completed: true,
+        };
+      });
 
     setPendingScoreOverride(null);
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
-    const nextSession = { ...session, rounds: updatedRounds };
-    setSession(nextSession);
-    await syncSession(nextSession, { scoresOnly: !isHost });
+    setSession({ ...session, rounds: applyOverridePatch(session.rounds) });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: {
+          rounds: applyOverridePatch(live.rounds),
+        },
+      };
+    });
   };
 
   const handleClearScoreOverride = async (
@@ -592,41 +927,41 @@ export function useTournamentSession({
       }
     }
 
-    const updatedRounds = session.rounds.map((r, rIdx) => {
-      if (rIdx !== roundIndex) return r;
-      return {
-        ...r,
-        matches: r.matches.map((m) => {
-          if (m.id !== matchId) return m;
-          const effectiveScoring = getMatchScoringFormat(
-            m,
-            session.settings.scoring
-          );
-          const validation = validateMatchScore(
-            m.scoreA,
-            m.scoreB,
-            effectiveScoring
-          );
-          return {
-            ...m,
-            scoreOverridden: false,
-            completed: validation.status === 'final',
-          };
-        }),
-      };
-    });
+    const clearOverridePatch = (
+      rounds: Round[],
+      fallbackScoring: ScoringFormat
+    ): Round[] =>
+      applyMatchUpdateInRounds(rounds, roundIndex, matchId, (m) => {
+        const effectiveScoring = getMatchScoringFormat(m, fallbackScoring);
+        const validation = validateMatchScore(m.scoreA, m.scoreB, effectiveScoring);
+        return {
+          ...m,
+          scoreOverridden: false,
+          completed: validation.status === 'final',
+        };
+      });
 
     setRoundValidationError(null);
     setConfirmIncompleteRound(false);
-    const nextSession = { ...session, rounds: updatedRounds };
-    setSession(nextSession);
-    await syncSession(nextSession, { scoresOnly: !isHost });
+    setSession({
+      ...session,
+      rounds: clearOverridePatch(session.rounds, session.settings.scoring),
+    });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: {
+          rounds: clearOverridePatch(live.rounds, live.settings.scoring),
+        },
+      };
+    });
   };
 
   const handleGenerateNextRound = async (forceIncomplete = false) => {
     if (!session || !isHost || isSessionCompleted) return;
 
-    const latestRound = session.rounds[session.rounds.length - 1];
+    const baseRoundCount = session.rounds.length;
+    const latestRound = session.rounds[baseRoundCount - 1];
     if (latestRound) {
       const invalidCourts: string[] = [];
       const incompleteCourts: string[] = [];
@@ -659,7 +994,7 @@ export function useTournamentSession({
         setRoundValidationError(
           `Fix or override the score on ${invalidCourts.join(', ')} (${
             ruleSpec.shortLabel
-          }) before generating Round ${session.rounds.length + 1}.`
+          }) before generating Round ${baseRoundCount + 1}.`
         );
         return;
       }
@@ -675,7 +1010,7 @@ export function useTournamentSession({
     setConfirmIncompleteRound(false);
     pushSessionHistory({
       kind: 'rounds',
-      prevRoundCount: session.rounds.length,
+      prevRoundCount: baseRoundCount,
     });
     const nextRound = generateNextRound(
       session.players,
@@ -692,7 +1027,25 @@ export function useTournamentSession({
     };
     setSession(nextSession);
     setSelectedRoundIdx(nextSession.rounds.length - 1);
-    await syncSession(nextSession);
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed' || live.rounds.length !== baseRoundCount) {
+        return null;
+      }
+      const generatedRound = generateNextRound(
+        live.players,
+        live.rounds,
+        live.settings.courts,
+        live.settings.mode,
+        live.settings.partnerFormat || 'rotating',
+        live.settings.courtLabels,
+        live.settings.unratedFallbackDupr
+      );
+      return {
+        patch: {
+          rounds: [...live.rounds, generatedRound],
+        },
+      };
+    });
   };
 
   const handleEndSession = async () => {
@@ -700,6 +1053,7 @@ export function useTournamentSession({
 
     const trimmedRounds = trimUnplayedTrailingRounds(session.rounds);
     const didTrimRounds = trimmedRounds.length < session.rounds.length;
+    const endedAt = Date.now();
 
     pushSessionHistory({
       kind: 'status',
@@ -714,7 +1068,7 @@ export function useTournamentSession({
     const nextSession: TournamentSession = {
       ...session,
       status: 'completed',
-      endedAt: Date.now(),
+      endedAt,
       rounds: trimmedRounds,
     };
 
@@ -723,11 +1077,18 @@ export function useTournamentSession({
       trimmedRounds.length > 0 ? Math.min(curr, trimmedRounds.length - 1) : 0
     );
 
-    if (didTrimRounds) {
-      await syncSession(nextSession);
-    } else {
-      await syncSession(nextSession, { statusOnly: true });
-    }
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      const liveTrimmed = trimUnplayedTrailingRounds(live.rounds);
+      const liveDidTrim = liveTrimmed.length < live.rounds.length;
+      return {
+        patch: {
+          status: 'completed',
+          endedAt,
+          ...(liveDidTrim ? { rounds: liveTrimmed } : {}),
+        },
+      };
+    });
   };
 
   const handleTogglePlayerActive = async (player: Player) => {
@@ -736,21 +1097,32 @@ export function useTournamentSession({
       kind: 'roster',
       players: cloneValue(session.players),
     });
-    const isFixed =
-      session.settings.partnerFormat === 'fixed' || Boolean(player.teamId);
-    const fixedTeam = isFixed
-      ? findFixedTeamByPlayerId(session.players, player.id)
-      : undefined;
 
-    const updatedPlayers = fixedTeam
-      ? toggleFixedTeamActive(session.players, fixedTeam.teamId)
-      : session.players.map((p) =>
-          p.id === player.id ? { ...p, active: !p.active } : p
-        );
+    const togglePlayers = (players: Player[], partnerFormat?: string): Player[] => {
+      const isFixed = partnerFormat === 'fixed' || Boolean(player.teamId);
+      const fixedTeam = isFixed
+        ? findFixedTeamByPlayerId(players, player.id)
+        : undefined;
 
-    const nextSession = { ...session, players: updatedPlayers };
-    setSession(nextSession);
-    await syncSession(nextSession, { playersOnly: true });
+      return fixedTeam
+        ? toggleFixedTeamActive(players, fixedTeam.teamId)
+        : players.map((p) =>
+            p.id === player.id ? { ...p, active: !p.active } : p
+          );
+    };
+
+    setSession({
+      ...session,
+      players: togglePlayers(session.players, session.settings.partnerFormat),
+    });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: {
+          players: togglePlayers(live.players, live.settings.partnerFormat),
+        },
+      };
+    });
   };
 
   const handleRequestRemoveSessionEntry = (player: Player) => {
@@ -789,71 +1161,86 @@ export function useTournamentSession({
       prevRounds: cloneValue(session.rounds),
     });
 
-    const fixedTeam =
-      isFixedTeam && playerIds.length > 0
-        ? findFixedTeamByPlayerId(session.players, playerIds[0])
-        : undefined;
+    const computeRemovalPatch = (
+      players: Player[],
+      rounds: Round[],
+      settings: TournamentSession['settings']
+    ) => {
+      const fixedTeam =
+        isFixedTeam && playerIds.length > 0
+          ? findFixedTeamByPlayerId(players, playerIds[0])
+          : undefined;
 
-    const remainingPlayers = fixedTeam
-      ? removeFixedTeamPlayers(session.players, fixedTeam.teamId)
-      : session.players.filter((p) => !playerIds.includes(p.id));
-    const updatedRounds = [...session.rounds];
+      const remainingPlayers = fixedTeam
+        ? removeFixedTeamPlayers(players, fixedTeam.teamId)
+        : players.filter((p) => !playerIds.includes(p.id));
+      const updatedRounds = [...rounds];
 
-    for (let i = 0; i < updatedRounds.length; i++) {
-      const round = updatedRounds[i];
-      const touchesRemoved =
-        round.byes.some((id) => playerIds.includes(id)) ||
-        round.matches.some((m) =>
-          [...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+      for (let i = 0; i < updatedRounds.length; i++) {
+        const round = updatedRounds[i];
+        const touchesRemoved =
+          round.byes.some((id) => playerIds.includes(id)) ||
+          round.matches.some((m) =>
+            [...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+          );
+
+        if (!touchesRemoved) continue;
+
+        const hasAnyScoresInRound = round.matches.some(
+          (m) => m.scoreA !== null || m.scoreB !== null
         );
 
-      if (!touchesRemoved) continue;
-
-      const hasAnyScoresInRound = round.matches.some(
-        (m) => m.scoreA !== null || m.scoreB !== null
-      );
-
-      if (
-        !hasAnyScoresInRound &&
-        remainingPlayers.filter((p) => p.active).length >= 4
-      ) {
-        const regenerated = generateNextRound(
-          remainingPlayers,
-          updatedRounds.slice(0, i),
-          session.settings.courts,
-          session.settings.mode,
-          session.settings.partnerFormat || 'rotating',
-          session.settings.courtLabels,
-          session.settings.unratedFallbackDupr
-        );
-        updatedRounds[i] = { ...regenerated, roundNumber: round.roundNumber };
-      } else {
-        updatedRounds[i] = {
-          ...round,
-          matches: round.matches.filter(
-            (m) =>
-              m.scoreA !== null ||
-              m.scoreB !== null ||
-              ![...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
-          ),
-          byes: round.byes.filter((id) => !playerIds.includes(id)),
-        };
+        if (
+          !hasAnyScoresInRound &&
+          remainingPlayers.filter((p) => p.active).length >= 4
+        ) {
+          const regenerated = generateNextRound(
+            remainingPlayers,
+            updatedRounds.slice(0, i),
+            settings.courts,
+            settings.mode,
+            settings.partnerFormat || 'rotating',
+            settings.courtLabels,
+            settings.unratedFallbackDupr
+          );
+          updatedRounds[i] = { ...regenerated, roundNumber: round.roundNumber };
+        } else {
+          updatedRounds[i] = {
+            ...round,
+            matches: round.matches.filter(
+              (m) =>
+                m.scoreA !== null ||
+                m.scoreB !== null ||
+                ![...m.teamA, ...m.teamB].some((id) => playerIds.includes(id))
+            ),
+            byes: round.byes.filter((id) => !playerIds.includes(id)),
+          };
+        }
       }
-    }
+
+      return { players: remainingPlayers, rounds: updatedRounds };
+    };
 
     if (activeSessionMeId && playerIds.includes(activeSessionMeId)) {
       clearSessionMeTracking(session.code);
     }
 
-    const nextSession: TournamentSession = {
-      ...session,
-      players: remainingPlayers,
-      rounds: updatedRounds,
-    };
-
+    const optimisticPatch = computeRemovalPatch(
+      session.players,
+      session.rounds,
+      session.settings
+    );
     setPendingSessionRemoval(null);
-    setSession(nextSession);
-    await syncSession(nextSession);
+    setSession({
+      ...session,
+      ...optimisticPatch,
+    });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: computeRemovalPatch(live.players, live.rounds, live.settings),
+      };
+    });
   };
 
   const handleAddLatePlayer = async (
@@ -872,7 +1259,7 @@ export function useTournamentSession({
       const sp1 = findSavedPlayerByName(savedPlayers, rawName);
       const sp2 = findSavedPlayerByName(savedPlayers, rawPartnerName);
 
-      const [p1, p2] = createFixedTeamPlayers({
+      const addedTeam = createFixedTeamPlayers({
         p1Name: rawName,
         p2Name: rawPartnerName,
         dupr: validDupr,
@@ -880,12 +1267,16 @@ export function useTournamentSession({
         p2SavedId: sp2?.id,
       });
 
-      const nextSession = {
+      setSession({
         ...session,
-        players: [...session.players, p1, p2],
-      };
-      setSession(nextSession);
-      await syncSession(nextSession, { playersOnly: true });
+        players: [...session.players, ...addedTeam],
+      });
+      await updateSessionTransaction(session.code, (live) => {
+        if (live.status === 'completed') return null;
+        return {
+          patch: { players: [...live.players, ...addedTeam] },
+        };
+      });
       return;
     }
 
@@ -902,12 +1293,16 @@ export function useTournamentSession({
       active: true,
       savedId: sp?.id,
     };
-    const nextSession = {
+    setSession({
       ...session,
       players: [...session.players, newPlayer],
-    };
-    setSession(nextSession);
-    await syncSession(nextSession, { playersOnly: true });
+    });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return {
+        patch: { players: [...live.players, newPlayer] },
+      };
+    });
   };
 
   const handleUpdateActiveRotating = async (
@@ -921,16 +1316,17 @@ export function useTournamentSession({
       players: cloneValue(session.players),
     });
     const target = session.players.find((p) => p.id === playerId);
-    const updatedPlayers = session.players.map((p) => {
-      if (p.id !== playerId) return p;
-      const nextPlayer: Player = { ...p, name: cleanName };
-      if (validDupr !== undefined) {
-        nextPlayer.dupr = validDupr;
-      } else {
-        delete nextPlayer.dupr;
-      }
-      return nextPlayer;
-    });
+    const patchPlayers = (players: Player[]): Player[] =>
+      players.map((p) => {
+        if (p.id !== playerId) return p;
+        const nextPlayer: Player = { ...p, name: cleanName };
+        if (validDupr !== undefined) {
+          nextPlayer.dupr = validDupr;
+        } else {
+          delete nextPlayer.dupr;
+        }
+        return nextPlayer;
+      });
 
     if (target?.id === activeSessionMeId) {
       updateMeProfile({
@@ -948,9 +1344,11 @@ export function useTournamentSession({
       );
     }
 
-    const nextSession = { ...session, players: updatedPlayers };
-    setSession(nextSession);
-    await syncSession(nextSession, { playersOnly: true });
+    setSession({ ...session, players: patchPlayers(session.players) });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return { patch: { players: patchPlayers(live.players) } };
+    });
   };
 
   const handleUpdateActiveFixedTeam = async (
@@ -967,31 +1365,34 @@ export function useTournamentSession({
     });
     const p1Orig = session.players.find((p) => p.id === p1Id);
     const p2Orig = session.players.find((p) => p.id === p2Id);
-    const fixedTeam =
-      findFixedTeamByPlayerId(session.players, p1Id) ??
-      findFixedTeamByPlayerId(session.players, p2Id);
 
-    const updatedPlayers = fixedTeam
-      ? updateFixedTeamPlayers(session.players, fixedTeam.teamId, {
-          p1Name: fixedTeam.p1.id === p1Id ? cleanP1 : cleanP2,
-          p2Name: fixedTeam.p2.id === p2Id ? cleanP2 : cleanP1,
-          dupr: validDupr,
-        })
-      : session.players.map((p) => {
-          if (p.id === p1Id || p.id === p2Id) {
-            const nextPlayer: Player = {
-              ...p,
-              name: p.id === p1Id ? cleanP1 : cleanP2,
-            };
-            if (validDupr !== undefined) {
-              nextPlayer.dupr = validDupr;
-            } else {
-              delete nextPlayer.dupr;
+    const patchTeamPlayers = (players: Player[]): Player[] => {
+      const fixedTeam =
+        findFixedTeamByPlayerId(players, p1Id) ??
+        findFixedTeamByPlayerId(players, p2Id);
+
+      return fixedTeam
+        ? updateFixedTeamPlayers(players, fixedTeam.teamId, {
+            p1Name: fixedTeam.p1.id === p1Id ? cleanP1 : cleanP2,
+            p2Name: fixedTeam.p2.id === p2Id ? cleanP2 : cleanP1,
+            dupr: validDupr,
+          })
+        : players.map((p) => {
+            if (p.id === p1Id || p.id === p2Id) {
+              const nextPlayer: Player = {
+                ...p,
+                name: p.id === p1Id ? cleanP1 : cleanP2,
+              };
+              if (validDupr !== undefined) {
+                nextPlayer.dupr = validDupr;
+              } else {
+                delete nextPlayer.dupr;
+              }
+              return nextPlayer;
             }
-            return nextPlayer;
-          }
-          return p;
-        });
+            return p;
+          });
+    };
 
     const isP1Me = p1Orig?.id === activeSessionMeId;
     const isP2Me = p2Orig?.id === activeSessionMeId;
@@ -1037,9 +1438,11 @@ export function useTournamentSession({
       );
     }
 
-    const nextSession = { ...session, players: updatedPlayers };
-    setSession(nextSession);
-    await syncSession(nextSession, { playersOnly: true });
+    setSession({ ...session, players: patchTeamPlayers(session.players) });
+    await updateSessionTransaction(session.code, (live) => {
+      if (live.status === 'completed') return null;
+      return { patch: { players: patchTeamPlayers(live.players) } };
+    });
   };
 
   return {
@@ -1052,6 +1455,13 @@ export function useTournamentSession({
     error,
     setError,
     isHost,
+    isPrimaryHost,
+    isCoHost,
+    coHostCount,
+    hasPendingTransfer,
+    hasUnrecoverableCoHostLink,
+    hostAccessNotice,
+    dismissHostAccessNotice,
     isSessionCompleted,
     canEditScores,
     activeSessionMeId,
@@ -1071,6 +1481,11 @@ export function useTournamentSession({
     playerLookup,
     openSessionByCode,
     resetActiveSession,
+    ensureCoHostShareUrl,
+    rotateCoHostLink,
+    revokeAllCoHosts,
+    createTransferShareUrl,
+    cancelHostTransfer,
     handleUndoSessionAction,
     handleUpdateSessionScoring,
     handleScoreChange,

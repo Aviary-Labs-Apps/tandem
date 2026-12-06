@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react';
-import { useTournamentSession } from '../hooks/useTournamentSession';
+import {
+  PendingHostInvite,
+  useTournamentSession,
+} from '../hooks/useTournamentSession';
 import { useCareerStatsContext } from './CareerStatsContext';
 import { useMeIdentityContext } from './MeIdentityContext';
 import { useRecentSessionsActions } from './RecentSessionsContext';
@@ -13,6 +16,7 @@ const TournamentSessionContext = createContext<TournamentSessionState | null>(
 
 interface TournamentSessionProviderProps {
   initialCode: string;
+  initialPendingInvite?: PendingHostInvite | null;
   onSessionNotFound: (msg: string) => void;
   onSessionLoaded: () => void;
   children: React.ReactNode;
@@ -20,6 +24,7 @@ interface TournamentSessionProviderProps {
 
 export function TournamentSessionProvider({
   initialCode,
+  initialPendingInvite = null,
   onSessionNotFound,
   onSessionLoaded,
   children,
@@ -32,6 +37,7 @@ export function TournamentSessionProvider({
 
   const tournament = useTournamentSession({
     initialCode,
+    initialPendingInvite,
     savedPlayers,
     setSavedPlayers,
     updateMeProfile,

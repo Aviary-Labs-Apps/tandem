@@ -18,6 +18,7 @@ import {
   DraftSetupProvider,
   useDraftSetupContext,
 } from './context/DraftSetupContext';
+import type { PendingHostInvite } from './hooks/useTournamentSession';
 import {
   TournamentSessionProvider,
   useTournamentSessionContext,
@@ -118,13 +119,22 @@ function AppContent({ view, setView, error }: AppContentProps) {
 }
 
 export default function App() {
-  const initialCode = useMemo(() => {
+  const initialInvite = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('code')?.toUpperCase() || '';
+    const code = params.get('code')?.trim().toUpperCase() || '';
+    const transfer = params.get('transfer')?.trim() || '';
+    const cohost = params.get('cohost')?.trim() || '';
+    const pendingInvite: PendingHostInvite | null = transfer
+      ? { kind: 'transfer', token: transfer }
+      : cohost
+      ? { kind: 'cohost', token: cohost }
+      : null;
+
+    return { code, pendingInvite };
   }, []);
 
   const [view, setView] = useState<AppView>(
-    initialCode ? 'session' : 'landing'
+    initialInvite.code ? 'session' : 'landing'
   );
   const [error, setError] = useState('');
 
@@ -140,7 +150,8 @@ export default function App() {
     <ThemeProvider>
       <LocalProfileProvider>
         <TournamentSessionProvider
-          initialCode={initialCode}
+          initialCode={initialInvite.code}
+          initialPendingInvite={initialInvite.pendingInvite}
           onSessionNotFound={handleSessionNotFound}
           onSessionLoaded={handleSessionLoaded}
         >

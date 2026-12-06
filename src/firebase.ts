@@ -257,12 +257,13 @@ export async function setCoHostTokenHash(
 
 export async function clearCoHostAccess(
   code: string,
-  options?: { clearMembers?: boolean; newTokenHash?: string }
+  options?: { clearMembers?: boolean; preserveUid?: string; newTokenHash?: string }
 ): Promise<TournamentSession | null> {
   const clearMembers = Boolean(options?.clearMembers);
+  const preserveUid = options?.preserveUid;
   const newTokenHash = options?.newTokenHash;
 
-  return updateSessionTransaction(code, () => {
+  return updateSessionTransaction(code, (live) => {
     const patch: UpdateData<TournamentSession> = {};
     const clearFields: SessionClearableField[] = [];
 
@@ -273,7 +274,11 @@ export async function clearCoHostAccess(
     }
 
     if (clearMembers) {
-      clearFields.push('coHostUids');
+      if (preserveUid && live.coHostUids?.includes(preserveUid)) {
+        patch.coHostUids = [preserveUid];
+      } else {
+        clearFields.push('coHostUids');
+      }
     }
 
     return { patch, clearFields };
