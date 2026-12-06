@@ -316,7 +316,7 @@ export function ShareSessionModal({
           details={
             <div className="text-center">
               <div className={m3SectionLabel}>Room Code</div>
-              <div className="text-3xl font-mono tabular-nums font-bold tracking-[0.2em] text-accent-ink mt-1">
+              <div className="text-3xl tabular-nums font-bold tracking-[0.2em] text-accent-ink mt-1">
                 {sessionCode}
               </div>
             </div>

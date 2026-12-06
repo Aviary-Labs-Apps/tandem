@@ -107,7 +107,7 @@ export function StandingsTab({
                         )}
                       </div>
                       {row.dupr && (
-                        <div className="text-[11px] text-ink-muted font-mono tabular-nums mt-0.5">
+                        <div className="text-[11px] text-ink-muted tabular-nums mt-0.5">
                           DUPR {row.dupr.toFixed(2)}
                           {row.duprDelta !== undefined && row.gamesPlayed > 0 && (
                             <span
@@ -128,11 +128,11 @@ export function StandingsTab({
                     <td className="py-3.5 px-2.5 text-center font-bold tabular-nums text-ink-strong">
                       {Math.round(row.winPct * 100)}%
                     </td>
-                    <td className="py-3.5 px-2.5 text-center font-mono tabular-nums text-xs text-ink-muted">
+                    <td className="py-3.5 px-2.5 text-center tabular-nums text-xs text-ink-muted">
                       {row.pointsFor}
                     </td>
                     <td
-                      className={`py-3.5 px-4 text-right font-mono tabular-nums font-bold ${
+                      className={`py-3.5 px-4 text-right tabular-nums font-bold ${
                         row.pointDiff > 0
                           ? 'text-accent-icon'
                           : row.pointDiff < 0

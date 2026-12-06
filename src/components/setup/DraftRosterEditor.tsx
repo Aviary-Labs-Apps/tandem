@@ -422,14 +422,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono tabular-nums text-ink-subtle w-5 shrink-0">
+                        <span className="text-xs tabular-nums text-ink-subtle w-5 shrink-0">
                           {idx + 1}.
                         </span>
                         <span className="font-semibold text-ink truncate">
                           {team.p1.name} &amp; {team.p2.name}
                         </span>
                         {team.dupr !== undefined && (
-                          <span className="text-xs font-mono tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
                             {team.dupr.toFixed(2)}
                           </span>
                         )}
@@ -532,14 +532,14 @@ export function DraftRosterEditor({
                       className="px-4 py-3 flex items-center justify-between text-sm overflow-hidden gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono tabular-nums text-ink-subtle w-5 shrink-0">
+                        <span className="text-xs tabular-nums text-ink-subtle w-5 shrink-0">
                           {idx + 1}.
                         </span>
                         <span className="font-semibold text-ink truncate">
                           {p.name}
                         </span>
                         {p.dupr && (
-                          <span className="text-xs font-mono tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-xs tabular-nums bg-accent/12 border border-accent/30 text-accent-ink px-2 py-0.5 rounded-md shrink-0">
                             {p.dupr.toFixed(2)}
                           </span>
                         )}

@@ -41,7 +41,6 @@ export async function renderCareerStatsCardBlob(
 
   const palette = getCanvasTheme(theme);
   const fontStack = palette.fontSans;
-  const monoStack = palette.fontMono;
 
   // 1. Flat Material surface background & crisp outer card border
   ctx.fillStyle = palette.surface;
@@ -165,9 +164,7 @@ export async function renderCareerStatsCardBlob(
           ? 56
           : 68;
       ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
-      ctx.font = `700 ${baseValueSize}px ${
-        meta.isMono ? monoStack : fontStack
-      }`;
+      ctx.font = `700 ${baseValueSize}px ${fontStack}`;
       ctx.fillText(
         fitTextWithEllipsis(ctx, valueText, cardW - 40),
         cx,
@@ -240,7 +237,7 @@ export async function renderCareerStatsCardBlob(
       const valueText = meta.formatValue(stats);
       const fontSize = valueText.length >= 6 ? 48 : 56;
       ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
-      ctx.font = `700 ${fontSize}px ${meta.isMono ? monoStack : fontStack}`;
+      ctx.font = `700 ${fontSize}px ${fontStack}`;
       ctx.fillText(
         fitTextWithEllipsis(ctx, valueText, heroCardW - 32),
         cx,
@@ -297,7 +294,7 @@ export async function renderCareerStatsCardBlob(
       // Right side: Stat Value
       ctx.textAlign = 'right';
       ctx.fillStyle = meta.getCanvasHexColor(stats, theme);
-      ctx.font = `700 36px ${meta.isMono ? monoStack : fontStack}`;
+      ctx.font = `700 36px ${fontStack}`;
       ctx.fillText(meta.formatValue(stats), x + cellW - 28, y + cellH / 2 + 2);
     });
   }

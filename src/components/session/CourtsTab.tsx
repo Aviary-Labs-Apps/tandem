@@ -205,7 +205,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
           </div>
 
         <span
-          className={`font-mono tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
+          className={`tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
             finalizedCourtsCount === currentRound.matches.length &&
             currentRound.matches.length > 0
               ? 'bg-accent/12 text-accent-ink border-accent/35'
@@ -382,7 +382,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                             </span>
                           )}
                           {p?.dupr !== undefined && (
-                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[11px] tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}
@@ -407,7 +407,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         e.target.value
                       )
                     }
-                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
+                    className={`w-14 h-12 text-center text-xl font-bold tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
                       isMatchInvalid
                         ? 'border-warning/60 focus:border-warning focus:ring-warning'
                         : 'border-outline focus:border-accent focus:ring-accent'
@@ -447,7 +447,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                             </span>
                           )}
                           {p?.dupr !== undefined && (
-                            <span className="inline-flex items-center leading-none text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
+                            <span className="inline-flex items-center leading-none text-[11px] tabular-nums bg-surface-container-high border border-outline-variant text-ink-muted px-1.5 py-0.5 rounded-md">
                               {p.dupr.toFixed(2)}
                             </span>
                           )}
@@ -472,7 +472,7 @@ export function CourtsTab({ onViewStandings }: CourtsTabProps) {
                         e.target.value
                       )
                     }
-                    className={`w-14 h-12 text-center text-xl font-bold font-mono tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
+                    className={`w-14 h-12 text-center text-xl font-bold tabular-nums rounded-xl border bg-surface-floating text-ink-strong placeholder:text-ink-subtle focus:outline-none focus:ring-1 disabled:opacity-75 transition-colors ${
                       isMatchInvalid
                         ? 'border-warning/60 focus:border-warning focus:ring-warning'
                         : 'border-outline focus:border-accent focus:ring-accent'

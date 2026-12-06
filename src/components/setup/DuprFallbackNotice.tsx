@@ -151,7 +151,7 @@ export function DuprFallbackNotice({
             onChange={(e) => handleFallbackInputChange(e.target.value)}
             onBlur={handleFallbackInputBlur}
             aria-label="Custom DUPR override for unrated players"
-            className={`${m3Input} bg-surface-container w-20 px-2.5 py-1 font-mono tabular-nums text-xs ${
+            className={`${m3Input} bg-surface-container w-20 px-2.5 py-1 tabular-nums text-xs ${
               duprSummary.hasCustomOverride ? 'border-accent/50 pr-6' : ''
             }`}
           />

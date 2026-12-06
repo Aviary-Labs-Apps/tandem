@@ -180,7 +180,7 @@ export function SessionPlayersTab() {
                         {p1.name} &amp; {p2.name}
                       </span>
                       {team.dupr !== undefined && (
-                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
                           {team.dupr.toFixed(2)}
                         </span>
                       )}
@@ -342,7 +342,7 @@ export function SessionPlayersTab() {
                         {p.name}
                       </span>
                       {p.dupr && (
-                        <span className="text-xs font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-xs tabular-nums bg-surface-container-high border border-outline-variant text-ink-tertiary px-2 py-0.5 rounded-md shrink-0">
                           {p.dupr.toFixed(2)}
                         </span>
                       )}

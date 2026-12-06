@@ -149,7 +149,7 @@ export function LifetimeStatsCard() {
               {canonicalMePlayer.name}&apos;s Stats
             </span>
             {canonicalMePlayer.dupr !== undefined && (
-              <span className="text-[11px] font-mono tabular-nums bg-surface-container-high border border-outline-variant text-ink-secondary px-1.5 py-0.5 rounded-md shrink-0">
+              <span className="text-[11px] tabular-nums bg-surface-container-high border border-outline-variant text-ink-secondary px-1.5 py-0.5 rounded-md shrink-0">
                 {canonicalMePlayer.dupr.toFixed(2)}
               </span>
             )}
@@ -205,7 +205,7 @@ export function LifetimeStatsCard() {
                 className={`${m3NestedSurface} px-3 py-2.5 flex flex-col items-center justify-center text-center`}
               >
                 <span
-                  className={`text-lg sm:text-xl font-bold font-mono tabular-nums tracking-tight ${meta.getValueClass(
+                  className={`text-lg sm:text-xl font-bold tabular-nums tracking-tight ${meta.getValueClass(
                     activeStats
                   )}`}
                 >
@@ -258,7 +258,7 @@ export function LifetimeStatsCard() {
                       value={editDupr}
                       onChange={(e) => setEditDupr(e.target.value)}
                       placeholder="DUPR"
-                      className={`${m3Input} w-20 px-2.5 py-2 text-xs font-mono tabular-nums text-center`}
+                      className={`${m3Input} w-20 px-2.5 py-2 text-xs tabular-nums text-center`}
                     />
                     <button
                       type="button"
@@ -275,7 +275,7 @@ export function LifetimeStatsCard() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className={m3SectionLabel}>Featured Order</span>
-                    <span className="text-[11px] font-mono tabular-nums text-ink-muted">
+                    <span className="text-[11px] tabular-nums text-ink-muted">
                       {visibleKeys.length}/3 slots
                     </span>
                   </div>
@@ -290,7 +290,7 @@ export function LifetimeStatsCard() {
                           className="bg-surface-container-low border border-accent/35 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
                         >
                           <div className="flex items-center gap-1 min-w-0">
-                            <span className="text-[10px] font-mono tabular-nums text-accent-icon shrink-0">
+                            <span className="text-[10px] tabular-nums text-accent-icon shrink-0">
                               {index + 1}.
                             </span>
                             <span className="text-xs font-semibold text-ink truncate">
@@ -344,7 +344,7 @@ export function LifetimeStatsCard() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className={m3SectionLabel}>All Metrics</span>
-                    <span className="text-[11px] font-mono tabular-nums text-ink-muted">
+                    <span className="text-[11px] tabular-nums text-ink-muted">
                       {visibleKeys.length}/3 selected
                     </span>
                   </div>
@@ -378,7 +378,7 @@ export function LifetimeStatsCard() {
                           >
                             <span className="truncate">{opt.pickerLabel}</span>
                             {!selected && (
-                              <span className="text-[10px] font-mono text-ink-subtle shrink-0">
+                              <span className="text-[10px] text-ink-subtle shrink-0">
                                 +
                               </span>
                             )}

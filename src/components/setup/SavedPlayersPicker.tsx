@@ -232,7 +232,7 @@ export function SavedPlayersPicker({
                             {pair.p1Name} &amp; {pair.p2Name}
                           </span>
                           {pair.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-accent-ink shrink-0">
+                            <span className="text-[10px] tabular-nums text-accent-ink shrink-0">
                               {pair.dupr.toFixed(2)}
                             </span>
                           )}
@@ -317,7 +317,7 @@ export function SavedPlayersPicker({
                             {canonicalMePlayer.name}
                           </span>
                           {canonicalMePlayer.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-accent-ink shrink-0">
+                            <span className="text-[10px] tabular-nums text-accent-ink shrink-0">
                               {canonicalMePlayer.dupr.toFixed(2)}
                             </span>
                           )}
@@ -380,7 +380,7 @@ export function SavedPlayersPicker({
                             {sp.name}
                           </span>
                           {sp.dupr !== undefined && (
-                            <span className="text-[10px] font-mono tabular-nums text-ink-muted shrink-0">
+                            <span className="text-[10px] tabular-nums text-ink-muted shrink-0">
                               {sp.dupr.toFixed(2)}
                             </span>
                           )}

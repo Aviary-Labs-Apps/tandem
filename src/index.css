@@ -2,6 +2,7 @@
 
 @theme {
   --font-sans: "Titillium Web", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Titillium Web", ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   /* Material 3 dark tonal surface hierarchy preserving Tandem's zinc + lime palette */
   --color-surface: #09090b;

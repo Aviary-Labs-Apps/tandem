@@ -47,7 +47,6 @@ export interface StatDisplayMeta {
   getSubLabel?: (stats: LifetimeStats | null) => string | undefined;
   getValueClass: (stats: LifetimeStats | null) => string;
   getCanvasHexColor: (stats: LifetimeStats | null, theme?: AppTheme) => string;
-  isMono?: boolean;
 }
 
 export const ALL_CAREER_STATS: StatDisplayMeta[] = [
@@ -101,7 +100,6 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
         ? palette.danger
         : palette.textPrimary;
     },
-    isMono: true,
   },
   {
     key: 'firstPlace',
@@ -172,7 +170,6 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
         ? palette.danger
         : palette.textPrimary;
     },
-    isMono: true,
   },
   {
     key: 'clutchWinPct',
@@ -241,7 +238,6 @@ export const ALL_CAREER_STATS: StatDisplayMeta[] = [
     getSubLabel: () => 'Career points',
     getValueClass: () => 'text-ink',
     getCanvasHexColor: (_s, theme = 'dark') => getCanvasTheme(theme).textPrimary,
-    isMono: true,
   },
 ];
 

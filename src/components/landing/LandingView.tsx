@@ -275,7 +275,7 @@ export function LandingView({
                   placeholder="e.g. K7P9M2"
                   value={joinInput}
                   onChange={(e) => setJoinInput(e.target.value.toUpperCase())}
-                  className={`${m3Input} min-w-0 flex-1 px-4 py-3 font-mono font-bold tracking-widest uppercase text-base placeholder:font-sans placeholder:tracking-normal placeholder:font-normal`}
+                  className={`${m3Input} min-w-0 flex-1 px-4 py-3 font-bold tracking-widest uppercase text-base placeholder:tracking-normal placeholder:font-normal`}
                 />
                 <button
                   type="submit"
@@ -354,7 +354,7 @@ export function LandingView({
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="font-mono tabular-nums text-xs font-semibold px-2.5 py-1 rounded-lg bg-surface-container-high text-accent-ink border border-outline-variant mr-0.5">
+                          <span className="tabular-nums text-xs font-semibold px-2.5 py-1 rounded-lg bg-surface-container-high text-accent-ink border border-outline-variant mr-0.5">
                             {item.code}
                           </span>
                           {item.settings && (

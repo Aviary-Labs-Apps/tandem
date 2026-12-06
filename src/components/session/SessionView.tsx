@@ -273,7 +273,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
                 <h1 className="font-bold text-ink-strong text-base sm:text-lg tracking-tight truncate">
                   {session.title}
                 </h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-mono tabular-nums font-semibold bg-accent/12 text-accent-ink border border-accent/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs tabular-nums font-semibold bg-accent/12 text-accent-ink border border-accent/30">
                   {session.code}
                 </span>
               </div>

@@ -60,7 +60,7 @@ export function ScoreOverrideModal({
                 {pendingOverride.teamANames}
               </span>
               <span
-                className={`font-mono tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
+                className={`tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
                   pendingOverride.scoreA > pendingOverride.scoreB
                     ? 'bg-accent/15 text-accent-ink border border-accent/30'
                     : 'text-ink-muted'
@@ -80,7 +80,7 @@ export function ScoreOverrideModal({
                 {pendingOverride.teamBNames}
               </span>
               <span
-                className={`font-mono tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
+                className={`tabular-nums text-sm font-bold px-2 py-0.5 rounded-lg ${
                   pendingOverride.scoreB > pendingOverride.scoreA
                     ? 'bg-accent/15 text-accent-ink border border-accent/30'
                     : 'text-ink-muted'

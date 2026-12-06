@@ -82,7 +82,7 @@ export function SavedRosterDrawer() {
             <span className="inline-flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-accent-icon" />
               <span>Saved Roster</span>
-              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-ink-muted">
+              <span className="text-xs tabular-nums px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-ink-muted">
                 {totalCount}
               </span>
             </span>
@@ -145,7 +145,7 @@ export function SavedRosterDrawer() {
                                   {pair.p1Name} &amp; {pair.p2Name}
                                 </span>
                                 {pair.dupr !== undefined && (
-                                  <span className="font-mono tabular-nums text-[11px] bg-accent/12 border border-accent/30 text-accent-ink px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="tabular-nums text-[11px] bg-accent/12 border border-accent/30 text-accent-ink px-1.5 py-0.5 rounded-md shrink-0">
                                     {pair.dupr.toFixed(2)}
                                   </span>
                                 )}
@@ -224,7 +224,7 @@ export function SavedRosterDrawer() {
                                   {sp.name}
                                 </span>
                                 {sp.dupr !== undefined && (
-                                  <span className="font-mono tabular-nums text-[11px] bg-surface-container-high border border-outline-variant text-ink-tertiary px-1.5 py-0.5 rounded-md shrink-0">
+                                  <span className="tabular-nums text-[11px] bg-surface-container-high border border-outline-variant text-ink-tertiary px-1.5 py-0.5 rounded-md shrink-0">
                                     {sp.dupr.toFixed(2)}
                                   </span>
                                 )}

@@ -175,7 +175,7 @@ export function SaveTemplateModal({
                     <span className="text-sm font-bold text-ink-strong group-hover:text-accent-ink transition-colors">
                       Customization + Roster
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums font-bold px-2 py-0.5 rounded-md bg-accent/20 text-accent-ink shrink-0">
+                    <span className="text-[11px] tabular-nums font-bold px-2 py-0.5 rounded-md bg-accent/20 text-accent-ink shrink-0">
                       {rosterSummary.countLabel}
                     </span>
                   </div>

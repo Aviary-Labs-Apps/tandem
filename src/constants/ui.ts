@@ -85,7 +85,6 @@ export const transitionTabIndicator = {
 
 export interface CanvasThemePalette {
   fontSans: string;
-  fontMono: string;
   surface: string;
   surfaceContainerLow: string;
   surfaceContainer: string;
@@ -112,8 +111,6 @@ export interface CanvasThemePalette {
 
 const CANVAS_FONT_SANS =
   '"Titillium Web", system-ui, -apple-system, sans-serif';
-const CANVAS_FONT_MONO =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /**
  * Shared canvas palette & font tokens used by share PNG card renderers so
@@ -121,7 +118,6 @@ const CANVAS_FONT_MONO =
  */
 export const DARK_CANVAS_THEME: CanvasThemePalette = {
   fontSans: CANVAS_FONT_SANS,
-  fontMono: CANVAS_FONT_MONO,
   surface: '#09090b',
   surfaceContainerLow: '#111114',
   surfaceContainer: '#18181b',
@@ -148,7 +144,6 @@ export const DARK_CANVAS_THEME: CanvasThemePalette = {
 
 export const LIGHT_CANVAS_THEME: CanvasThemePalette = {
   fontSans: CANVAS_FONT_SANS,
-  fontMono: CANVAS_FONT_MONO,
   surface: '#f1f3f5',
   surfaceContainerLow: '#f5f6f8',
   surfaceContainer: '#ffffff',

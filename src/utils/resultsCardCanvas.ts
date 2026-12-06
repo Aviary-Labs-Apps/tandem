@@ -60,7 +60,6 @@ export async function renderResultsCardBlob(
 
   const palette = getCanvasTheme(theme);
   const fontStack = palette.fontSans;
-  const monoStack = palette.fontMono;
 
   // 1. Flat Material surface canvas & outer border
   ctx.fillStyle = palette.surface;
@@ -254,7 +253,7 @@ export async function renderResultsCardBlob(
 
       // Optional DUPR Tag
       if (entry.duprText) {
-        ctx.font = `600 16px ${monoStack}`;
+        ctx.font = `600 16px ${fontStack}`;
         const duprLabel = `DUPR ${entry.duprText}`;
         const duprW = ctx.measureText(duprLabel).width + 24;
         const duprH = 28;
@@ -288,7 +287,7 @@ export async function renderResultsCardBlob(
       ctx.fillText('RECORD', centerX, statsTop + 34);
 
       ctx.fillStyle = palette.textPrimary;
-      ctx.font = `700 28px ${monoStack}`;
+      ctx.font = `700 28px ${fontStack}`;
       ctx.fillText(`${entry.wins}W - ${entry.losses}L`, centerX, statsTop + 68);
 
       // Stat 2: Point Differential
@@ -303,7 +302,7 @@ export async function renderResultsCardBlob(
           : entry.pointDiff < 0
           ? palette.danger
           : palette.textTertiary;
-      ctx.font = `700 28px ${monoStack}`;
+      ctx.font = `700 28px ${fontStack}`;
       ctx.fillText(`${diffPrefix}${entry.pointDiff}`, centerX, statsTop + 152);
 
       // Stat 3: Win %
@@ -312,7 +311,7 @@ export async function renderResultsCardBlob(
       ctx.fillText('WIN RATE', centerX, statsTop + 202);
 
       ctx.fillStyle = palette.textStatSoft;
-      ctx.font = `700 24px ${monoStack}`;
+      ctx.font = `700 24px ${fontStack}`;
       ctx.fillText(
         `${Math.round(entry.winPct * 100)}%`,
         centerX,
