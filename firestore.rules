@@ -1,0 +1,132 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isHostUid(data) {
+      return isSignedIn() && (
+        data.hostUid == request.auth.uid ||
+        request.auth.uid in data.get('coHostUids', [])
+      );
+    }
+
+    function claimMatchesHash(claimPath, expectedKind, expectedHash) {
+      let claim = getAfter(claimPath).data;
+      return claim.kind == expectedKind
+        && claim.token is string
+        && hashing.sha256(claim.token.toUtf8()).toHexString().lower()
+          == expectedHash.lower();
+    }
+
+    function isValidHostUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isHostUid(resource.data)
+        && !changed.hasAny(['hostUid', 'code', 'createdAt', 'expiresAt'])
+        && (!changed.hasAny(['hostTransfer'])
+          || !('hostTransfer' in request.resource.data)
+          || (
+            request.resource.data.hostTransfer is map
+            && request.resource.data.hostTransfer.fromUid == request.auth.uid
+            && request.resource.data.hostTransfer.tokenHash is string
+          ))
+        && (!changed.hasAny(['coHostUids'])
+          || !('coHostUids' in request.resource.data)
+          || (
+            request.resource.data.coHostUids is list
+            && request.resource.data.coHostUids.size() <= 1
+            && (request.resource.data.coHostUids.size() == 0
+              || request.resource.data.coHostUids[0] == request.auth.uid)
+          ));
+    }
+
+    function isCrowdScoringUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isSignedIn()
+        && changed.hasOnly(['rounds'])
+        && resource.data.settings is map
+        && resource.data.settings.crowdScoring == true
+        && resource.data.get('status', 'active') != 'completed';
+    }
+
+    function isValidCoHostClaim(code) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prevCoHosts = resource.data.get('coHostUids', []);
+      let claimPath = /databases/$(database)/documents/sessions/$(code)/claims/$(request.auth.uid);
+      return isSignedIn()
+        && changed.hasOnly(['coHostUids'])
+        && resource.data.get('coHostTokenHash', '') is string
+        && resource.data.get('coHostTokenHash', '') != ''
+        && request.resource.data.coHostUids is list
+        && request.auth.uid in request.resource.data.coHostUids
+        && request.resource.data.coHostUids.hasAll(prevCoHosts)
+        && request.resource.data.coHostUids.removeAll(prevCoHosts).hasOnly([request.auth.uid])
+        && request.resource.data.coHostUids.size() <= prevCoHosts.size() + 1
+        && existsAfter(claimPath)
+        && claimMatchesHash(claimPath, 'cohost', resource.data.coHostTokenHash);
+    }
+
+    function isValidTransferClaim(code) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prevCoHosts = resource.data.get('coHostUids', []);
+      let nextCoHosts = request.resource.data.get('coHostUids', []);
+      let fromUid = resource.data.get('hostTransfer', {}).get('fromUid', '');
+      let expectedHash = resource.data.get('hostTransfer', {}).get('tokenHash', '');
+      let claimPath = /databases/$(database)/documents/sessions/$(code)/claims/$(request.auth.uid);
+      return isSignedIn()
+        && changed.hasOnly(['hostUid', 'coHostUids', 'hostTransfer'])
+        && 'hostTransfer' in resource.data
+        && fromUid is string
+        && fromUid != ''
+        && fromUid != request.auth.uid
+        && expectedHash is string
+        && expectedHash != ''
+        && !('hostTransfer' in request.resource.data)
+        && nextCoHosts is list
+        && !(fromUid in nextCoHosts)
+        && nextCoHosts.removeAll([request.auth.uid]).hasOnly(prevCoHosts)
+        && nextCoHosts.hasAll(prevCoHosts.removeAll([fromUid, request.auth.uid]))
+        && (
+          (fromUid == resource.data.hostUid
+            && request.resource.data.hostUid == request.auth.uid
+            && !(request.auth.uid in nextCoHosts))
+          || (fromUid != resource.data.hostUid
+            && request.resource.data.hostUid == resource.data.hostUid
+            && (request.auth.uid == resource.data.hostUid
+              || request.auth.uid in nextCoHosts))
+        )
+        && existsAfter(claimPath)
+        && claimMatchesHash(claimPath, 'transfer', expectedHash);
+    }
+
+    match /sessions/{code} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && request.resource.data.code == code
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.get('coHostUids', []) is list
+        && request.resource.data.get('coHostUids', []).size() == 0;
+
+      allow update: if isValidHostUpdate()
+        || isCrowdScoringUpdate()
+        || isValidCoHostClaim(code)
+        || isValidTransferClaim(code);
+
+      allow delete: if false;
+
+      match /claims/{uid} {
+        allow read: if false;
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['token', 'kind', 'updatedAt'])
+          && request.resource.data.token is string
+          && request.resource.data.kind in ['cohost', 'transfer']
+          && request.resource.data.updatedAt is number;
+        allow delete: if false;
+      }
+    }
+  }
+}
