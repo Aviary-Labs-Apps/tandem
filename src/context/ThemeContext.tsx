@@ -6,6 +6,11 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import {
+  isBugDropReady,
+  subscribeBugDropReady,
+  syncBugDropTheme,
+} from '../utils/bugdrop';
 
 export type AppTheme = 'dark' | 'light';
 
@@ -42,25 +47,7 @@ function applyThemeToDocument(theme: AppTheme) {
     );
   }
 
-  const bugDropScript = document.querySelector(
-    'script[data-repo="danieledwardharrington/tandem"]'
-  );
-  if (bugDropScript) {
-    bugDropScript.setAttribute('data-theme', theme);
-    bugDropScript.setAttribute('data-bg', isLight ? '#ffffff' : '#18181b');
-    bugDropScript.setAttribute('data-text', isLight ? '#18181b' : '#f4f4f5');
-    bugDropScript.setAttribute(
-      'data-border-color',
-      isLight ? 'rgba(24, 24, 27, 0.14)' : 'rgba(255, 255, 255, 0.12)'
-    );
-    bugDropScript.setAttribute(
-      'data-shadow',
-      isLight
-        ? '0 20px 44px rgba(15, 23, 42, 0.16)'
-        : '0 24px 48px rgba(0, 0, 0, 0.65)'
-    );
-    bugDropScript.setAttribute('data-color', isLight ? '#65a30d' : '#a3e635');
-  }
+  syncBugDropTheme(theme);
 }
 
 interface ThemeContextValue {
@@ -82,6 +69,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage quota or private-mode access errors
     }
+
+    if (isBugDropReady()) return undefined;
+    return subscribeBugDropReady(() => {
+      syncBugDropTheme(theme);
+    });
   }, [theme]);
 
   const setTheme = useCallback((next: AppTheme) => {
