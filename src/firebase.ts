@@ -16,7 +16,8 @@ import {
   Timestamp,
   UpdateData,
 } from 'firebase/firestore';
-import { TournamentSession } from './types';
+import { HostTransferInvite, TournamentSession } from './types';
+import { hashSecretToken, isSessionHostUid } from './utils/hostTokens';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDwyBZ3BLpOkKe8jY2vJp8NlLacDlR9mrc",
@@ -193,9 +194,15 @@ export async function syncSession(
   );
 }
 
+export type SessionClearableField =
+  | 'endedAt'
+  | 'coHostTokenHash'
+  | 'hostTransfer'
+  | 'coHostUids';
+
 /**
  * Applies a patch computed against the latest server session inside a Firestore transaction
- * so host undo actions preserve concurrent updates (such as crowd-scored courts).
+ * so concurrent updates (such as multi-host edits or crowd-scored courts) are preserved.
  */
 export async function updateSessionTransaction(
   code: string,
@@ -203,27 +210,209 @@ export async function updateSessionTransaction(
     live: TournamentSession
   ) => {
     patch: UpdateData<TournamentSession>;
-    clearFields?: ('endedAt')[];
+    clearFields?: SessionClearableField[];
   } | null
-): Promise<void> {
+): Promise<TournamentSession | null> {
   await ensureAuthUid();
   const ref = doc(db, 'sessions', code.toUpperCase());
+  let updatedSession: TournamentSession | null = null;
+
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return;
     const live = snap.data() as TournamentSession;
     const result = updater(live);
-    if (!result) return;
+    if (!result) {
+      updatedSession = live;
+      return;
+    }
     const payload: UpdateData<TournamentSession> = stripUndefined({
       ...result.patch,
     });
+    const nextSnapshot: TournamentSession = {
+      ...live,
+      ...(result.patch as Partial<TournamentSession>),
+    };
     if (result.clearFields) {
       for (const field of result.clearFields) {
         payload[field] = deleteField();
+        delete nextSnapshot[field];
       }
     }
     tx.update(ref, payload);
+    updatedSession = nextSnapshot;
   });
+
+  return updatedSession;
+}
+
+export async function setCoHostTokenHash(
+  code: string,
+  tokenHash: string
+): Promise<TournamentSession | null> {
+  return updateSessionTransaction(code, () => ({
+    patch: { coHostTokenHash: tokenHash } as UpdateData<TournamentSession>,
+  }));
+}
+
+export async function clearCoHostAccess(
+  code: string,
+  options?: { clearMembers?: boolean; newTokenHash?: string }
+): Promise<TournamentSession | null> {
+  const clearMembers = Boolean(options?.clearMembers);
+  const newTokenHash = options?.newTokenHash;
+
+  return updateSessionTransaction(code, () => {
+    const patch: UpdateData<TournamentSession> = {};
+    const clearFields: SessionClearableField[] = [];
+
+    if (newTokenHash) {
+      patch.coHostTokenHash = newTokenHash;
+    } else {
+      clearFields.push('coHostTokenHash');
+    }
+
+    if (clearMembers) {
+      clearFields.push('coHostUids');
+    }
+
+    return { patch, clearFields };
+  });
+}
+
+export async function createHostTransfer(
+  code: string,
+  tokenHash: string
+): Promise<TournamentSession | null> {
+  const fromUid = await ensureAuthUid();
+  const transfer: HostTransferInvite = { tokenHash, fromUid };
+  return updateSessionTransaction(code, () => ({
+    patch: { hostTransfer: transfer },
+  }));
+}
+
+export async function clearHostTransfer(
+  code: string
+): Promise<TournamentSession | null> {
+  return updateSessionTransaction(code, () => ({
+    patch: {},
+    clearFields: ['hostTransfer'],
+  }));
+}
+
+export type RedeemHostInviteResult =
+  | { status: 'claimed_cohost'; session: TournamentSession }
+  | { status: 'claimed_transfer'; session: TournamentSession }
+  | { status: 'already_host'; session: TournamentSession }
+  | { status: 'invalid_or_expired' }
+  | { status: 'not_found' };
+
+/**
+ * Redeems a `?cohost=` or `?transfer=` URL capability token inside a Firestore transaction,
+ * writing an owner-only `/claims/{uid}` proof doc so security rules can verify the SHA-256 hash
+ * without storing plaintext tokens on the public session document.
+ */
+export async function redeemHostInvite(
+  code: string,
+  kind: 'cohost' | 'transfer',
+  rawToken: string
+): Promise<RedeemHostInviteResult> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanCode || !rawToken) {
+    return { status: 'invalid_or_expired' };
+  }
+
+  const uid = await ensureAuthUid();
+  const tokenHash = await hashSecretToken(rawToken);
+  const sessionRef = doc(db, 'sessions', cleanCode);
+  const claimRef = doc(db, 'sessions', cleanCode, 'claims', uid);
+
+  let outcome: RedeemHostInviteResult = { status: 'invalid_or_expired' };
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(sessionRef);
+    if (!snap.exists()) {
+      outcome = { status: 'not_found' };
+      return;
+    }
+
+    const live = snap.data() as TournamentSession;
+
+    if (kind === 'cohost') {
+      if (isSessionHostUid(live, uid)) {
+        outcome = { status: 'already_host', session: live };
+        return;
+      }
+      if (!live.coHostTokenHash || live.coHostTokenHash !== tokenHash) {
+        outcome = { status: 'invalid_or_expired' };
+        return;
+      }
+
+      const nextCoHosts = Array.from(new Set([...(live.coHostUids ?? []), uid]));
+      tx.set(claimRef, {
+        token: rawToken,
+        kind: 'cohost',
+        updatedAt: Date.now(),
+      });
+      tx.update(sessionRef, { coHostUids: nextCoHosts });
+
+      outcome = {
+        status: 'claimed_cohost',
+        session: { ...live, coHostUids: nextCoHosts },
+      };
+      return;
+    }
+
+    if (!live.hostTransfer || live.hostTransfer.tokenHash !== tokenHash) {
+      outcome = { status: 'invalid_or_expired' };
+      return;
+    }
+
+    // Do not burn a pending transfer token if the sender accidentally opens their own link
+    if (uid === live.hostTransfer.fromUid) {
+      outcome = { status: 'already_host', session: live };
+      return;
+    }
+
+    const fromUid = live.hostTransfer.fromUid;
+    const filteredCoHosts = (live.coHostUids ?? []).filter(
+      (id) => id !== uid && id !== fromUid
+    );
+
+    let nextHostUid = live.hostUid;
+    const nextCoHosts = [...filteredCoHosts];
+
+    if (fromUid === live.hostUid) {
+      nextHostUid = uid;
+    } else if (uid !== live.hostUid) {
+      nextCoHosts.push(uid);
+    }
+
+    tx.set(claimRef, {
+      token: rawToken,
+      kind: 'transfer',
+      updatedAt: Date.now(),
+    });
+    tx.update(sessionRef, {
+      hostUid: nextHostUid,
+      coHostUids: nextCoHosts,
+      hostTransfer: deleteField(),
+    });
+
+    const nextSession: TournamentSession = {
+      ...live,
+      hostUid: nextHostUid,
+      coHostUids: nextCoHosts,
+    };
+    delete nextSession.hostTransfer;
+
+    outcome = {
+      status: 'claimed_transfer',
+      session: nextSession,
+    };
+  });
+
+  return outcome;
 }
 
 export function subscribeToSession(

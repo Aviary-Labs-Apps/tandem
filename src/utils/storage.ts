@@ -442,6 +442,85 @@ export function clearAllMySessionSummaries() {
   updateTandemStore({ mySummaries: {} });
 }
 
+export interface CachedSessionHostTokens {
+  coHostToken?: string;
+  coHostTokenHash?: string;
+  transferToken?: string;
+  transferTokenHash?: string;
+  updatedAt: number;
+}
+
+const HOST_TOKENS_STORAGE_KEY = 'tandem_host_tokens';
+const MAX_CACHED_HOST_TOKEN_ROOMS = 10;
+
+function readHostTokensMap(): Record<string, CachedSessionHostTokens> {
+  try {
+    const raw = localStorage.getItem(HOST_TOKENS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, CachedSessionHostTokens>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeHostTokensMap(
+  map: Record<string, CachedSessionHostTokens>
+): void {
+  try {
+    const entries = Object.entries(map)
+      .sort((a, b) => (b[1].updatedAt ?? 0) - (a[1].updatedAt ?? 0))
+      .slice(0, MAX_CACHED_HOST_TOKEN_ROOMS);
+    localStorage.setItem(
+      HOST_TOKENS_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {
+    // Ignore storage quota or private-mode access errors
+  }
+}
+
+export function getCachedSessionHostTokens(
+  code: string
+): CachedSessionHostTokens | null {
+  if (!code) return null;
+  const map = readHostTokensMap();
+  return map[code.toUpperCase()] ?? null;
+}
+
+export function updateCachedSessionHostTokens(
+  code: string,
+  patch: Partial<CachedSessionHostTokens>
+): void {
+  if (!code) return;
+  const normalized = code.toUpperCase();
+  const map = readHostTokensMap();
+  const next: CachedSessionHostTokens = {
+    ...(map[normalized] ?? { updatedAt: Date.now() }),
+    ...patch,
+    updatedAt: Date.now(),
+  };
+
+  if (!next.coHostToken && !next.transferToken) {
+    delete map[normalized];
+  } else {
+    map[normalized] = next;
+  }
+
+  writeHostTokensMap(map);
+}
+
+export function clearCachedSessionHostTokens(code: string): void {
+  if (!code) return;
+  const map = readHostTokensMap();
+  const normalized = code.toUpperCase();
+  if (!(normalized in map)) return;
+  delete map[normalized];
+  writeHostTokensMap(map);
+}
+
 export function removeMySessionSummary(code: string) {
   updateTandemStore((prev) => {
     const nextSummaries = { ...prev.mySummaries };

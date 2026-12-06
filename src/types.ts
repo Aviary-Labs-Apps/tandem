@@ -98,9 +98,17 @@ export interface Round {
   byes: string[]; // Player IDs sitting out
 }
 
+export interface HostTransferInvite {
+  tokenHash: string;
+  fromUid: string;
+}
+
 export interface TournamentSession {
   code: string;
   hostUid: string;
+  coHostUids?: string[];
+  coHostTokenHash?: string;
+  hostTransfer?: HostTransferInvite;
   title: string;
   createdAt: number;
   endedAt?: number;
