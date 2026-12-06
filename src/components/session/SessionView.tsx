@@ -1,15 +1,21 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookmarkPlus,
   Check,
   CheckCircle2,
   Eye,
+  Info,
   Share2,
   ShieldCheck,
+  X,
 } from 'lucide-react';
-import { transitionTabIndicator } from '../../constants/ui';
+import {
+  transitionMaterialStandard,
+  transitionTabIndicator,
+} from '../../constants/ui';
 import { useMatchTemplatesActions } from '../../context/MatchTemplatesContext';
 import { useTournamentSessionContext } from '../../context/TournamentSessionContext';
 import {
@@ -45,11 +51,41 @@ interface SessionViewProps {
   onReturnHome: () => void;
 }
 
+const HOST_NOTICE_STYLES = {
+  success: {
+    container: 'bg-accent/12 border-accent/35 text-accent-ink',
+    icon: ShieldCheck,
+    iconClass: 'text-accent-icon',
+    role: 'status' as const,
+  },
+  warning: {
+    container: 'bg-warning/10 border-warning/30 text-warning-ink-soft',
+    icon: AlertTriangle,
+    iconClass: 'text-warning-ink',
+    role: 'alert' as const,
+  },
+  info: {
+    container: 'bg-surface-container border-outline text-ink-secondary',
+    icon: Info,
+    iconClass: 'text-accent-icon',
+    role: 'status' as const,
+  },
+};
+
 export function SessionView({ onReturnHome }: SessionViewProps) {
   const { handleSaveMatchTemplate } = useMatchTemplatesActions();
   const {
     session,
     isHost,
+    isPrimaryHost,
+    isCoHost,
+    coHostCount,
+    hasPendingTransfer,
+    cachedCoHostShareUrl,
+    cachedTransferShareUrl,
+    hasUnrecoverableCoHostLink,
+    hostAccessNotice,
+    dismissHostAccessNotice,
     isSessionCompleted: isCompleted,
     activeSessionMeId,
     leaderboard,
@@ -60,6 +96,11 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
     setPendingScoreOverride,
     pendingSessionRemoval,
     setPendingSessionRemoval,
+    ensureCoHostShareUrl,
+    rotateCoHostLink,
+    revokeAllCoHosts,
+    createTransferShareUrl,
+    cancelHostTransfer,
     handleConfirmScoreOverride,
     handleEndSession,
     handleTogglePlayerActive,
@@ -76,6 +117,7 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
   const [templateSavedNotice, setTemplateSavedNotice] = useState(false);
   const prevStatusRef = useRef(session?.status);
+  const prevIsHostRef = useRef(isHost);
 
   useEffect(() => {
     if (!session) return;
@@ -84,6 +126,13 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
     }
     prevStatusRef.current = session.status;
   }, [session]);
+
+  useEffect(() => {
+    if (prevIsHostRef.current && !isHost) {
+      setShowShareModal(false);
+    }
+    prevIsHostRef.current = isHost;
+  }, [isHost]);
 
   useEffect(() => {
     if (!templateSavedNotice) return;
@@ -175,6 +224,18 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
             isOpen={showShareModal}
             sessionCode={session.code}
             shareUrl={shareUrl}
+            canManageHostAccess={isHost && !isCompleted}
+            isPrimaryHost={isPrimaryHost}
+            coHostCount={coHostCount}
+            cachedCoHostUrl={cachedCoHostShareUrl}
+            hasUnrecoverableCoHostLink={hasUnrecoverableCoHostLink}
+            cachedTransferUrl={cachedTransferShareUrl}
+            hasPendingTransfer={hasPendingTransfer}
+            onEnsureCoHostUrl={ensureCoHostShareUrl}
+            onRotateCoHostLink={rotateCoHostLink}
+            onRevokeAllCoHosts={revokeAllCoHosts}
+            onCreateTransferUrl={createTransferShareUrl}
+            onCancelTransfer={cancelHostTransfer}
             onClose={() => setShowShareModal(false)}
           />
         </Suspense>
@@ -218,8 +279,9 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-0.5">
                 {isHost ? (
-                  <span className="inline-flex items-center gap-1 text-accent-icon font-semibold">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Host
+                  <span className="inline-flex items-center gap-1 text-accent-ink font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5 text-accent-icon" />{' '}
+                    {isCoHost ? 'Co-Host' : 'Host'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-ink-muted">
@@ -320,6 +382,41 @@ export function SessionView({ onReturnHome }: SessionViewProps) {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 pt-5">
+        <AnimatePresence>
+          {hostAccessNotice && (() => {
+            const noticeStyle = HOST_NOTICE_STYLES[hostAccessNotice.tone];
+            const NoticeIcon = noticeStyle.icon;
+            return (
+              <motion.div
+                key={`${hostAccessNotice.tone}:${hostAccessNotice.message}`}
+                role={noticeStyle.role}
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={transitionMaterialStandard}
+                className={`mb-4 p-3.5 rounded-xl border text-xs flex items-start justify-between gap-3 ${noticeStyle.container}`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <NoticeIcon
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${noticeStyle.iconClass}`}
+                  />
+                  <span className="leading-relaxed">
+                    {hostAccessNotice.message}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissHostAccessNotice}
+                  className="p-1 -m-1 rounded-full opacity-75 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                  aria-label="Dismiss notice"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </motion.div>
+            );
+          })()}
+        </AnimatePresence>
+
         <AnimatePresence mode="wait">
           {activeTab === 'courts' && (
             <CourtsTab onViewStandings={() => setActiveTab('standings')} />

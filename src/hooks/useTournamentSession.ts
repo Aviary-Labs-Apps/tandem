@@ -147,6 +147,10 @@ function mergeRestoredRoundsWithLiveScores(
   }));
 }
 
+function getSessionBaseUrl(): string {
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
 export interface PendingHostInvite {
   kind: 'cohost' | 'transfer';
   token: string;
@@ -261,15 +265,51 @@ export function useTournamentSession({
   const coHostCount = session?.coHostUids?.length ?? 0;
   const hasPendingTransfer = Boolean(session?.hostTransfer?.tokenHash);
 
-  const hasUnrecoverableCoHostLink = useMemo(() => {
+  const cachedCoHostShareUrl = useMemo(() => {
     void tokenCacheTick;
-    if (!session?.coHostTokenHash) return false;
+    if (!session?.coHostTokenHash) return null;
     const cached = getCachedSessionHostTokens(session.code);
-    return (
+    if (
       !cached?.coHostToken ||
       cached.coHostTokenHash !== session.coHostTokenHash
-    );
+    ) {
+      return null;
+    }
+    return buildSessionShareUrl({
+      baseUrl: getSessionBaseUrl(),
+      code: session.code,
+      mode: 'cohost',
+      token: cached.coHostToken,
+    });
   }, [session?.code, session?.coHostTokenHash, tokenCacheTick]);
+
+  const hasUnrecoverableCoHostLink = Boolean(
+    session?.coHostTokenHash && !cachedCoHostShareUrl
+  );
+
+  const cachedTransferShareUrl = useMemo(() => {
+    void tokenCacheTick;
+    if (
+      !session?.hostTransfer ||
+      !authUid ||
+      session.hostTransfer.fromUid !== authUid
+    ) {
+      return null;
+    }
+    const cached = getCachedSessionHostTokens(session.code);
+    if (
+      !cached?.transferToken ||
+      cached.transferTokenHash !== session.hostTransfer.tokenHash
+    ) {
+      return null;
+    }
+    return buildSessionShareUrl({
+      baseUrl: getSessionBaseUrl(),
+      code: session.code,
+      mode: 'transfer',
+      token: cached.transferToken,
+    });
+  }, [authUid, session?.code, session?.hostTransfer, tokenCacheTick]);
 
   const isSessionCompleted = session?.status === 'completed';
 
@@ -516,23 +556,8 @@ export function useTournamentSession({
 
   const ensureCoHostShareUrl = useCallback(async (): Promise<string | null> => {
     if (!session || !isHost) return null;
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const cached = getCachedSessionHostTokens(session.code);
-    if (
-      session.coHostTokenHash &&
-      cached?.coHostToken &&
-      cached.coHostTokenHash === session.coHostTokenHash
-    ) {
-      return buildSessionShareUrl({
-        baseUrl,
-        code: session.code,
-        mode: 'cohost',
-        token: cached.coHostToken,
-      });
-    }
-    if (session.coHostTokenHash) {
-      return null;
-    }
+    if (cachedCoHostShareUrl) return cachedCoHostShareUrl;
+    if (session.coHostTokenHash) return null;
 
     const rawToken = generateSecretToken();
     const tokenHash = await hashSecretToken(rawToken);
@@ -544,16 +569,15 @@ export function useTournamentSession({
     setTokenCacheTick((t) => t + 1);
     if (updated) setSession(updated);
     return buildSessionShareUrl({
-      baseUrl,
+      baseUrl: getSessionBaseUrl(),
       code: session.code,
       mode: 'cohost',
       token: rawToken,
     });
-  }, [isHost, session]);
+  }, [cachedCoHostShareUrl, isHost, session]);
 
   const rotateCoHostLink = useCallback(async (): Promise<string | null> => {
     if (!session || !isHost) return null;
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
     const rawToken = generateSecretToken();
     const tokenHash = await hashSecretToken(rawToken);
     const updated = await clearCoHostAccess(session.code, {
@@ -566,7 +590,7 @@ export function useTournamentSession({
     setTokenCacheTick((t) => t + 1);
     if (updated) setSession(updated);
     return buildSessionShareUrl({
-      baseUrl,
+      baseUrl: getSessionBaseUrl(),
       code: session.code,
       mode: 'cohost',
       token: rawToken,
@@ -590,20 +614,7 @@ export function useTournamentSession({
 
   const createTransferShareUrl = useCallback(async (): Promise<string | null> => {
     if (!session || !isHost) return null;
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const cached = getCachedSessionHostTokens(session.code);
-    if (
-      session.hostTransfer?.fromUid === authUid &&
-      cached?.transferToken &&
-      cached.transferTokenHash === session.hostTransfer.tokenHash
-    ) {
-      return buildSessionShareUrl({
-        baseUrl,
-        code: session.code,
-        mode: 'transfer',
-        token: cached.transferToken,
-      });
-    }
+    if (cachedTransferShareUrl) return cachedTransferShareUrl;
 
     const rawToken = generateSecretToken();
     const tokenHash = await hashSecretToken(rawToken);
@@ -615,12 +626,12 @@ export function useTournamentSession({
     setTokenCacheTick((t) => t + 1);
     if (updated) setSession(updated);
     return buildSessionShareUrl({
-      baseUrl,
+      baseUrl: getSessionBaseUrl(),
       code: session.code,
       mode: 'transfer',
       token: rawToken,
     });
-  }, [authUid, isHost, session]);
+  }, [cachedTransferShareUrl, isHost, session]);
 
   const cancelHostTransfer = useCallback(async (): Promise<void> => {
     if (!session || !isHost) return;
@@ -1459,6 +1470,8 @@ export function useTournamentSession({
     isCoHost,
     coHostCount,
     hasPendingTransfer,
+    cachedCoHostShareUrl,
+    cachedTransferShareUrl,
     hasUnrecoverableCoHostLink,
     hostAccessNotice,
     dismissHostAccessNotice,
