@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Share, PlusSquare, X } from 'lucide-react';
+import { getTandemLogoSrc } from '../constants/logo';
+import { useThemeContext } from '../context/ThemeContext';
 import { m3ButtonPrimary, m3Card, m3IconButton } from './ui/surfaces';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -14,6 +16,7 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISS_KEY = 'tandem_install_prompt_dismissed';
 
 export function InstallPrompt() {
+  const { theme } = useThemeContext();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSPrompt, setShowIOSPrompt] = useState(false);
 
@@ -85,9 +88,9 @@ export function InstallPrompt() {
 
       <div className="flex items-start gap-3 pr-6">
         <img
-          src="/pwa-192x192.png"
+          src={getTandemLogoSrc(theme)}
           alt="Tandem app icon"
-          className="h-11 w-11 shrink-0 rounded-xl border border-outline-variant"
+          className="h-11 w-11 shrink-0 rounded-xl border border-outline-variant bg-surface-container-low object-contain p-1.5"
         />
 
         <div className="flex-1">

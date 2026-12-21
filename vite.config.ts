@@ -9,7 +9,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['tandem-icon.svg', 'tandem-text-logo.svg', 'apple-touch-icon-180x180.png'],
+      includeAssets: [
+        'tandem-logo-dark.png',
+        'tandem-logo-light.png',
+        'favicon.ico',
+        'favicon-dark.png',
+        'favicon-light.png',
+        'apple-touch-icon-180x180.png',
+      ],
       manifest: {
         name: 'Tandem',
         short_name: 'Tandem',

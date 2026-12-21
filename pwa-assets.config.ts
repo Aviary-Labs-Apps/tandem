@@ -15,5 +15,5 @@ export default defineConfig({
       resizeOptions: { background: '#09090b' },
     },
   },
-  images: ['public/tandem-icon.svg'],
+  images: ['public/tandemDarkMode.png'],
 });

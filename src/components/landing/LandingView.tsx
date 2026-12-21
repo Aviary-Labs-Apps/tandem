@@ -149,8 +149,14 @@ export function LandingView({
         >
           {/* Hero Brand Mark */}
           <div className="text-center">
-            <h1 className="flex justify-center">
-              <TandemLogo className="h-32 sm:h-36 w-auto" />
+            <h1 className="flex flex-col items-center">
+              <TandemLogo className="h-28 sm:h-32 w-auto object-contain" alt="" />{' '}
+              <span className="mt-3 text-[54px] font-semibold leading-none tracking-tight text-ink">
+                tandem
+              </span>{' '}
+              <span className="text-[40px] font-normal leading-tight text-ink-muted">
+                round robin
+              </span>
             </h1>
           </div>
 

@@ -1,5 +1,5 @@
 import type { AppTheme } from '../context/ThemeContext';
-import { buildTandemLogoDataUri } from '../constants/logo';
+import { getTandemLogoSrc } from '../constants/logo';
 import { getCanvasTheme } from '../constants/ui';
 
 /**
@@ -72,25 +72,30 @@ export async function drawTandemLogoHeader(
   fontStack: string,
   theme: AppTheme = 'dark'
 ): Promise<void> {
-  const logoImg = await loadLogoImage(buildTandemLogoDataUri(theme));
+  const logoImg = await loadLogoImage(getTandemLogoSrc(theme));
+  const palette = getCanvasTheme(theme);
+  const label = 'tandem';
+  const centerY = 100;
+
+  ctx.fillStyle = palette.textPrimary;
+  ctx.font = `600 44px ${fontStack}`;
+  ctx.textBaseline = 'middle';
+
   if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
-    const targetH = 44;
+    const targetH = 62;
     const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
-    const targetW = Math.min(340, targetH * aspect);
-    const drawH = targetW / aspect;
-    ctx.drawImage(
-      logoImg,
-      (canvasWidth - targetW) / 2,
-      82 + (targetH - drawH) / 2,
-      targetW,
-      drawH
-    );
+    const targetW = targetH * aspect;
+    const gap = 16;
+    const textW = ctx.measureText(label).width;
+    const totalW = targetW + gap + textW;
+    const startX = (canvasWidth - totalW) / 2;
+
+    ctx.drawImage(logoImg, startX, centerY - targetH / 2, targetW, targetH);
+    ctx.textAlign = 'left';
+    ctx.fillText(label, startX + targetW + gap, centerY + 2);
   } else {
-    ctx.fillStyle = getCanvasTheme(theme).textPrimary;
-    ctx.font = `600 34px ${fontStack}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('tandem', canvasWidth / 2, 104);
+    ctx.fillText(label, canvasWidth / 2, centerY);
   }
 }
 
