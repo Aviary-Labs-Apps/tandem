@@ -44,3 +44,7 @@ npm run build      # Typecheck + production build
 ## AI Development Disclosure
 
 Artificial intelligence was used as a collaborative development assistant during the creation of this project, including brainstorming concepts, drafting and refining code, troubleshooting UI and state behavior, and structuring documentation. All changes and final decisions were reviewed and guided during development.
+
+## License
+
+Tandem is licensed under the [MIT License](LICENSE).
