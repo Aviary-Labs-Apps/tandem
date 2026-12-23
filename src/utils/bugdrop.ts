@@ -68,7 +68,7 @@ export function syncBugDropTheme(theme: AppTheme): void {
   const isLight = theme === 'light';
 
   const bugDropScript = document.querySelector(
-    'script[data-repo="danieledwardharrington/tandem"]'
+    'script[data-repo="Aviary-Labs-Apps/tandem"]'
   );
   if (bugDropScript) {
     bugDropScript.setAttribute('data-theme', theme);
